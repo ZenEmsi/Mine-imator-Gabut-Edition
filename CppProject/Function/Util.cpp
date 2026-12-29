@@ -28,7 +28,7 @@ namespace CppProject
 	StringType blend_import(StringType blendPath)
 	{
 		static QString blenderPath;
-		const QString source = QString::fromStdString(blendPath.Str());
+		const QString source = blendPath.QStr();
 		if (!QFileInfo::exists(source) || QFileInfo(source).suffix().compare("blend", Qt::CaseInsensitive) != 0)
 			return StringType("");
 		// Bundled rigs carry a prebuilt runtime cache beside the original .blend,
