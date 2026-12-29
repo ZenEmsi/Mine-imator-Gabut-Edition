@@ -91,6 +91,15 @@ float getShadowVisibility(ShadowReceiver receiver, vec2 offset)
 	return getPCSSVisibility(surfaceDepth, sampleDepth, receiver.bias);
 }
 
+vec2 aveShadowTap(int i, int count)
+{
+	if (uAveX == 0)
+		return uPCSSKernel[i];
+	float angle = float(i) * 2.39996323 + uPCSSKernel[0].x;
+	float radius = sqrt((float(i) + 0.5) / max(1.0, float(count)));
+	return vec2(cos(angle), sin(angle)) * radius;
+}
+
 float filterShadow(ShadowReceiver receiver, float radius, int samples)
 {
 	if (radius <= 0.0)
@@ -102,7 +111,7 @@ float filterShadow(ShadowReceiver receiver, float radius, int samples)
 		if (i >= samples)
 			break;
 
-		vec2 offset = uPCSSKernel[i] * radius;
+		vec2 offset = aveShadowTap(i, samples) * radius;
 		visibility += getShadowVisibility(receiver, offset);
 	}
 
@@ -148,7 +157,7 @@ bool findShadowBlockerDepth(
 			radius = getShadowFilterRadius(receiver, depthSum / blockers, minimumRadius);
 
 		float sampleDepth;
-		if (tryGetShadowBlockerDepth(receiver, uPCSSKernel[i] * radius, sampleDepth))
+		if (tryGetShadowBlockerDepth(receiver, aveShadowTap(i, samples) * radius, sampleDepth))
 		{
 			depthSum += sampleDepth;
 			blockers += 1.0;
@@ -170,6 +179,7 @@ bool findShadowBlockerDepth(
 
 float getPCSSShadow(ShadowReceiver receiver, int quality, float minimumRadius, float centerDepth, float surfaceDepth)
 {
+	if (uAveX != 0) receiver.bias *= uAveShadowBias;
 	if (quality > PCSS_MAX_SAMPLES)
 		quality = PCSS_MAX_SAMPLES;
 	

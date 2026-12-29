@@ -9,6 +9,9 @@ function render_surface_pool_clear()
 	render_surface_specular_base = null
 
 	render_surface_depth = null
+	render_surface_outline_depth = null
+	render_surface_outline_mask = null
+	render_surface_outline_dist = null
 	render_surface_depth_low = null
 	render_surface_volume_front = null
 	render_surface_volume_back = null

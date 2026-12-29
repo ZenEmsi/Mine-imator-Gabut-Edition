@@ -210,7 +210,7 @@ function render_outline_su(surf, depthsurf, normalsurf)
 			render_set_uniform(e_uniform.SU_NORMAL, render_camera_effects[e_value.CAM_FX_OUTLINE_NORMALS] ? render_camera_effects[e_value.CAM_FX_OUTLINE_THRESHOLD] : -1)
 			render_set_uniform(e_uniform.SU_NORMAL_FADE, render_camera_effects[e_value.CAM_FX_OUTLINE_FALLOFF])
 			render_set_uniform_int(e_uniform.SU_BLEND, round(render_camera_effects[e_value.CAM_FX_OUTLINE_BLEND]))
-			render_set_uniform_color(e_uniform.COLOR, render_camera_effects[e_value.CAM_FX_OUTLINE_COLOR], 1)
+			render_set_uniform_color(e_uniform.COLOR, render_camera_effects[e_value.CAM_FX_OUTLINE_SU_COLOR], 1)
 		}
 		draw_surface_exists(surf, 0, 0)
 		with (render_shader_obj)
@@ -220,4 +220,11 @@ function render_outline_su(surf, depthsurf, normalsurf)
 	}
 	surface_reset_target()
 	return render_surface_outline_mask
+}
+
+function action_tl_frame_cam_fx_outline_su_color(value)
+{
+	tl_value_set_start(action_tl_frame_cam_fx_outline_su_color, true)
+	tl_value_set(e_value.CAM_FX_OUTLINE_SU_COLOR, value, false)
+	tl_value_set_done()
 }

@@ -29,6 +29,7 @@ function tl_value_interpolate(valueid, p, valuestart, valueend)
 		case e_value.CAM_FX_BLOOM_BLEND:
 		case e_value.CAM_FX_COLOR_BURN:
 		case e_value.CAM_FX_VIGNETTE_COLOR:
+		case e_value.CAM_FX_OUTLINE_SU_COLOR:
 		case e_value.CAM_FX_OUTLINE_COLOR:
 		case e_value.ENV_SKY_COLOR:
 		case e_value.ENV_SKY_CLOUDS_COLOR:

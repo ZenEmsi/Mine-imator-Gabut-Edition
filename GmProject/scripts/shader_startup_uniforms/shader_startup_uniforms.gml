@@ -268,6 +268,8 @@ function shader_startup_uniforms()
 		"uAveBase",
 		"uAveHighlight",
 		"uAveScatter",
-		"uAveAmount"
+		"uAveAmount",
+		"uAveShadowBias",
+		"uAveHighDesat"
 	]
 }

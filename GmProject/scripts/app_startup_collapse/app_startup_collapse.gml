@@ -17,6 +17,7 @@ function app_startup_collapse()
 	collapse_register("settings/watermark")
 	
 	
+	collapse_register("render/ave_x")
 	collapse_register("render/ssao")
 	collapse_register("render/shadows")
 	collapse_register("render/subsurface")

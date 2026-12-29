@@ -2,6 +2,7 @@
 #define KERNEL_RADIUS 4.5
 
 uniform int uAveX;
+uniform int uSampleAmount;
 uniform float uAveAmount;
 varying vec2 vTexCoord;
 
@@ -34,6 +35,31 @@ void main()
 	vec3 centerNormal = unpackNormal(texture2D(uNormalBuffer, vTexCoord));
 	vec3 centerPos = posFromBuffer(vTexCoord, centerDepth);
 	
+	// 7 x 3 bilateral kernel, transposed on the second pass.
+	if (uAveX >= 2)
+	{
+		vec3 accum = vec3(0.0);
+		float sum = 0.0;
+		float radius = max(0.01, uAveAmount * 3.12 * uScreenSize.y / 480.0);
+		for (int j = -3; j <= 3; j++)
+		{
+			for (int k = -1; k <= 1; k++)
+			{
+				vec2 off = vec2(float(j), float(k));
+				vec2 uv = vTexCoord + (uAveX == 2 ? off.yx : off) * radius * texelSize;
+				float delta = abs(readDepth(uv) - centerDepth);
+				if (delta <= 0.002 && min(uv.x, uv.y) >= 0.0 && max(uv.x, uv.y) <= 1.0)
+				{
+					vec3 n = unpackNormal(texture2D(uNormalBuffer, uv));
+					float w = exp(-dot(off, off) / 8.0 - 120.0 * delta * delta - 32.0 * max(0.0, 1.0 - dot(centerNormal, n)));
+					accum += texture2D(gm_BaseTexture, uv).rgb * w;
+					sum += w;
+				}
+			}
+		}
+		gl_FragColor = vec4(sum > 0.0001 ? accum / sum : texture2D(gm_BaseTexture, vTexCoord).rgb, texture2D(uMask, vTexCoord).a);
+		return;
+	}
 	// Generate random direction
 	float theta, cosTheta, sinTheta;
 	theta = texture2D(uNoiseBuffer, vTexCoord * (uScreenSize / uNoiseSize)).r * TWO_PI;
@@ -79,7 +105,7 @@ void main()
 	
 	float weight = 1.0;
 	vec3 color = texture2D(gm_BaseTexture, vTexCoord).rgb;
-	float sampleAmount = uAveX != 0 ? 27.0 : clamp(ceil(16.0 / sqrt(max(uSamples, 1.0))), 4.0, 16.0);
+	float sampleAmount = uAveX != 0 ? float(uSampleAmount) : clamp(ceil(16.0 / sqrt(max(uSamples, 1.0))), 4.0, 16.0);
 	
 	for (int i = 0; i < SAMPLES; i++)
 	{
@@ -98,11 +124,6 @@ void main()
 		if (sampleWeight >= 0.001)
 		{
 			vec3 neighbor = texture2D(gm_BaseTexture, samplePos).rgb;
-			if (uAveX == 2)
-			{
-				vec3 delta = neighbor - texture2D(gm_BaseTexture, vTexCoord).rgb;
-				sampleWeight *= uAveAmount * exp(-0.125 * dot(tap, tap)) / (1.0 + dot(delta, delta));
-			}
 			color += neighbor * sampleWeight;
 			weight += sampleWeight;
 		}

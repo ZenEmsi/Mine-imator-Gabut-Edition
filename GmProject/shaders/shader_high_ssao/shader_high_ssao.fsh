@@ -1,6 +1,7 @@
-#define SAMPLES 24
+#define SAMPLES 64
 
 uniform int uAveX;
+uniform int uSampleAmount;
 varying vec2 vTexCoord;
 
 uniform sampler2D uDepthBuffer;
@@ -66,14 +67,44 @@ void main()
 	vec3 tangent = kernelBasis * vec3(cos(theta), sin(theta), 0.0);
 	kernelBasis = mat3(tangent, cross(tangent, normal), normal);
 	
+	// AVE-X pairs a contact sample with a full-radius sample.
+	if (uAveX != 0)
+	{
+		float obscured = 0.0;
+		for (int j = 0; j < SAMPLES; j++)
+		{
+			if (j >= uSampleAmount) break;
+			bool closeTap = mod(float(j), 2.0) < 1.0;
+			float radius = uRadius * (closeTap ? uRatio : 1.0);
+			vec3 tap = origin + (kernelBasis * uKernel[j]) * radius;
+			vec4 clipPos = uProjMatrix * vec4(tap, 1.0);
+			vec2 uv = (clipPos.xy / max(0.000001, clipPos.w)) * vec2(0.5, -0.5) + 0.5;
+			if (radius > 0.0 && min(uv.x, uv.y) >= 0.0 && max(uv.x, uv.y) <= 1.0)
+			{
+				float d = readDepth(uv);
+				if (!isDepthBackground(d))
+				{
+					vec3 hit = posFromBuffer(uv, d);
+					vec4 dataN = texture2D(uNormalBuffer, uv);
+					float weight = closeTap ? (1.0 - uRatioBalance) : uRatioBalance;
+					weight *= smoothstep(0.0001, 0.002, tap.z - hit.z - originDepth * 0.001);
+					weight *= max(0.0, 1.0 - length(hit - origin) / radius);
+					weight *= clamp(1.0 - dot(normal, unpackNormal(dataN)), 0.0, 1.0);
+					obscured += weight * getSSAOstrength(uv, dataN.a);
+				}
+			}
+		}
+		float occluded = 1.0 - pow(max(0.0, 1.0 - obscured / float(uSampleAmount)), uPower);
+		gl_FragColor = mix(vec4(1.0), uColor, clamp(occluded * originStrength, 0.0, 1.0));
+		return;
+	}
 	// Calculate occlusion factor
 	float occlusion = 0.0;
 	float contact = 0.0;
 	float bias = originDepth * 50.0;
 	float depthRange = uFar - uNear;
-	for (int i = 0; i < SAMPLES; i++)
+	for (int i = 0; i < 12; i++)
 	{
-		if (uAveX == 0 && i >= 12) break;
 		// Get sample position
 		vec3 samplePos = origin + (kernelBasis * uKernel[i]) * sampleRadius;
 		
@@ -119,7 +150,7 @@ void main()
 	occlusion = mix(occlusion, contact, uRatioBalance);
 	
 	// Raise to power
-	occlusion = clamp(1.0 - pow(max(0.0, 1.0 - occlusion / (uAveX != 0 ? 24.0 : 12.0)), uPower), 0.0, 1.0);
+	occlusion = clamp(1.0 - pow(max(0.0, 1.0 - occlusion / 12.0), uPower), 0.0, 1.0);
 	
 	// Apply strength
 	occlusion *= originStrength;

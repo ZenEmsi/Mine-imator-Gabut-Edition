@@ -12,16 +12,26 @@ function render_fx(finalsurf, scenefx = true, postfx = true, hdr = false)
 	// Start post processing
 	finalsurf = render_fx_start(finalsurf, hdr)
 	
-	// DOF
-	if (render_camera_dof && scenefx && earlyfx)
-		finalsurf = render_fx_dof(finalsurf, hdr)
-	render_fx_update()
-	
-	// Glow
-	if (render_glow && scenefx && earlyfx)
+	if (render_ave_x && render_ave_settings.ave_dof_glow && render_camera_dof && render_glow && scenefx && earlyfx)
+	{
 		finalsurf = render_fx_glow(finalsurf, hdr)
-	render_fx_update()
-	
+		render_fx_update()
+		finalsurf = render_fx_dof(finalsurf, hdr)
+		render_fx_update()
+	}
+	else
+	{
+		// DOF
+		if (render_camera_dof && scenefx && earlyfx)
+			finalsurf = render_fx_dof(finalsurf, hdr)
+		render_fx_update()
+		
+		// Glow
+		if (render_glow && scenefx && earlyfx)
+			finalsurf = render_fx_glow(finalsurf, hdr)
+		render_fx_update()
+	}
+
 	// Bloom
 	if (render_camera_bloom && postfx && earlyfx)
 		finalsurf = render_fx_bloom(finalsurf, hdr)

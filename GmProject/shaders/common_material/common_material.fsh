@@ -331,6 +331,8 @@ uniform int uAveX;
 uniform vec3 uAveBase;
 uniform vec3 uAveHighlight;
 uniform vec3 uAveScatter;
+uniform float uAveShadowBias;
+uniform float uAveHighDesat;
 uniform float uSSSBacklightSpread;
 uniform float uSSSBacklightStrength;
 uniform int uSSSBrightBacklight;
@@ -368,7 +370,7 @@ void handleSubsurfaceHighlight(inout vec3 light, inout vec3 subsurf, vec3 N, vec
 		float cs = 3.0 * (1.0 - g * g) * (1.0 + mu) / (2.0 * (2.0 + g * g) * root * sqrt(root));
 		float peak = max(lightCol.r, max(lightCol.g, lightCol.b));
 		float tint = mix(uAveBase.z, uAveHighlight.z, uAveHighlight.x / max(0.001, uAveBase.x + uAveHighlight.x));
-		vec3 transmitted = mix(lightCol, vec3(peak), mix(tint, 1.0, uAveScatter.y));
+		vec3 transmitted = mix(lightCol, vec3(peak), mix(tint, 1.0, mix(uAveScatter.y, uAveHighDesat, uAveHighlight.x / max(0.001, uAveBase.x + uAveHighlight.x))));
 		light += transmitted * uSSSColor.rgb * transDif * subsurf * cs * mask * uSSSBacklightStrength;
 		light *= mix(vec3(1.0), uSSSColor.rgb, clamp(sss, 0.0, 1.0));
 		return;

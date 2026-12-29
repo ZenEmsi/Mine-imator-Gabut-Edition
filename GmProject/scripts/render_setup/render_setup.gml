@@ -68,12 +68,16 @@ function render_setup(target, camera, owner, wid, hei)
 	// Apply render preset
 	render_apply_settings(render_preset_map[?project_render_preset[renderer_current]], renderer_current)
 
-	render_ave_settings = render_preset_map[?project_render_preset[e_renderer.REALISTIC]].renderer[e_renderer.REALISTIC]
+	render_ave_settings = null
+	if (renderer_current = e_renderer.REALISTIC)
+		render_ave_settings = render_preset_map[?project_render_preset[e_renderer.REALISTIC]].renderer[e_renderer.REALISTIC]
 	render_ave_x = (renderer_current = e_renderer.REALISTIC && render_ave_settings.ave_x)
 	render_ave_denoise = render_ave_x && render_ave_settings.ave_denoise
 	render_ave_ghost = render_ave_x && render_ave_settings.ave_ghost
 	render_ave_probe = render_ave_x && render_ave_settings.ave_probe
 	render_ave_smaa = render_ave_x && render_ave_settings.ave_smaa
+	if (render_ave_x && !render_ave_settings.ave_sss_quality)
+		project_render_subsurface_samples = 0
 	// Update timeline visibility and check which rendering features are in use
 	var checkglow, checkglint, alphahashused, boundsowner, boundsvisible, boundscount, boundsupdate;
 	checkglow = (project_render_glow && renderer_current != e_renderer.QUICK)

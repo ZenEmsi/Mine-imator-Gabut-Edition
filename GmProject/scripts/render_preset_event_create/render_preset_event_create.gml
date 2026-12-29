@@ -42,6 +42,11 @@ function render_preset_event_create()
 		ave_ghost = false
 		ave_probe = false
 		ave_smaa = false
+		ave_sss_quality = true
+		ave_skip_sky = false
+		ave_skip_fog = false
+		ave_fast = false
+		ave_dof_glow = false
 		ave_absorption = 0.25
 		ave_strength = 1
 		ave_sharpness = 0.5
@@ -55,6 +60,12 @@ function render_preset_event_create()
 		ave_filter = 1
 		ave_stride = 1
 		ave_contact = 0.35
+		ave_smooth = 0.6
+		ave_ao_taps = 24
+		ave_blur_taps = 27
+		ave_occlusion = 0
+		ave_mix_high = 0
+		ave_bias = 1
 		samples = 24
 		ssao = true
 		ssao_blur_passes = 2

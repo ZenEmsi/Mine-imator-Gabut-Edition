@@ -33,6 +33,11 @@ function render_preset_apply_settings(settings, renderer)
 			case "ave_ghost": realisticset.ave_ghost = val; break
 			case "ave_probe": realisticset.ave_probe = val; break
 			case "ave_smaa": realisticset.ave_smaa = val; break
+			case "ave_sss_quality": realisticset.ave_sss_quality = val; break
+			case "ave_skip_sky": realisticset.ave_skip_sky = val; break
+			case "ave_skip_fog": realisticset.ave_skip_fog = val; break
+			case "ave_fast": realisticset.ave_fast = val; break
+			case "ave_dof_glow": realisticset.ave_dof_glow = val; break
 			case "ave_absorption": realisticset.ave_absorption = clamp(val, 0, 0.95); break
 			case "ave_strength": realisticset.ave_strength = clamp(val, 0, 5); break
 			case "ave_sharpness": realisticset.ave_sharpness = clamp(val, 0, 1); break
@@ -46,6 +51,12 @@ function render_preset_apply_settings(settings, renderer)
 			case "ave_filter": realisticset.ave_filter = clamp(val, 0, 2); break
 			case "ave_stride": realisticset.ave_stride = clamp(val, 0, 32); break
 			case "ave_contact": realisticset.ave_contact = clamp(val, 0, 1); break
+			case "ave_smooth": realisticset.ave_smooth = clamp(val, 0, 2); break
+			case "ave_ao_taps": realisticset.ave_ao_taps = clamp(val, 0, 64); break
+			case "ave_blur_taps": realisticset.ave_blur_taps = clamp(val, 0, 27); break
+			case "ave_occlusion": realisticset.ave_occlusion = clamp(val, 0, 100000); break
+			case "ave_mix_high": realisticset.ave_mix_high = clamp(val, 0, 1); break
+			case "ave_bias": realisticset.ave_bias = clamp(val, 0, 5); break
 			case "samples": set.samples = val; break
 			case "ssao": set.ssao = val; break
 			case "ssao_blur_passes": set.ssao_blur_passes = clamp(round(val), 0, 8); break

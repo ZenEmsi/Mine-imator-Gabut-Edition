@@ -74,6 +74,56 @@ function action_project_render_ave_smaa(enabled)
 	render_samples = -1
 }
 
+function action_project_render_ave_sss_quality(enabled)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_sss_quality, settings.ave_sss_quality, enabled, true)
+	settings.ave_sss_quality = enabled
+	render_samples = -1
+}
+
+function action_project_render_ave_skip_sky(enabled)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_skip_sky, settings.ave_skip_sky, enabled, true)
+	settings.ave_skip_sky = enabled
+	render_samples = -1
+}
+
+function action_project_render_ave_skip_fog(enabled)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_skip_fog, settings.ave_skip_fog, enabled, true)
+	settings.ave_skip_fog = enabled
+	render_samples = -1
+}
+
+function action_project_render_ave_fast(enabled)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_fast, settings.ave_fast, enabled, true)
+	settings.ave_fast = enabled
+	render_samples = -1
+}
+
+function action_project_render_ave_dof_glow(enabled)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_dof_glow, settings.ave_dof_glow, enabled, true)
+	settings.ave_dof_glow = enabled
+	render_samples = -1
+}
+
 function action_project_render_ave_absorption(value, add)
 {
 	action_project_render_preset_edit_locked()
@@ -214,5 +264,71 @@ function action_project_render_ave_contact(value, add)
 	if (!history_undo && !history_redo)
 		history_set_var(action_project_render_ave_contact, settings.ave_contact, nextval, true)
 	settings.ave_contact = nextval
+	render_samples = -1
+}
+
+function action_project_render_ave_smooth(value, add)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	var nextval = clamp(settings.ave_smooth * add + value, 0, 2);
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_smooth, settings.ave_smooth, nextval, true)
+	settings.ave_smooth = nextval
+	render_samples = -1
+}
+
+function action_project_render_ave_ao_taps(value, add)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	var nextval = clamp(settings.ave_ao_taps * add + value, 0, 64);
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_ao_taps, settings.ave_ao_taps, nextval, true)
+	settings.ave_ao_taps = nextval
+	render_samples = -1
+}
+
+function action_project_render_ave_blur_taps(value, add)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	var nextval = clamp(settings.ave_blur_taps * add + value, 0, 27);
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_blur_taps, settings.ave_blur_taps, nextval, true)
+	settings.ave_blur_taps = nextval
+	render_samples = -1
+}
+
+function action_project_render_ave_occlusion(value, add)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	var nextval = clamp(settings.ave_occlusion * add + value, 0, 100000);
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_occlusion, settings.ave_occlusion, nextval, true)
+	settings.ave_occlusion = nextval
+	render_samples = -1
+}
+
+function action_project_render_ave_mix_high(value, add)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	var nextval = clamp(settings.ave_mix_high * add + value, 0, 1);
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_mix_high, settings.ave_mix_high, nextval, true)
+	settings.ave_mix_high = nextval
+	render_samples = -1
+}
+
+function action_project_render_ave_bias(value, add)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	var nextval = clamp(settings.ave_bias * add + value, 0, 5);
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_bias, settings.ave_bias, nextval, true)
+	settings.ave_bias = nextval
 	render_samples = -1
 }

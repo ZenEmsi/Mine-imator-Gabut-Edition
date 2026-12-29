@@ -193,6 +193,12 @@ function app_startup_interface_tabs()
 		tbx_ave_filter = new_textbox_decimals()
 		tbx_ave_stride = new_textbox_decimals()
 		tbx_ave_contact = new_textbox_decimals()
+		tbx_ave_smooth = new_textbox_decimals()
+		tbx_ave_ao_taps = new_textbox_decimals()
+		tbx_ave_blur_taps = new_textbox_decimals()
+		tbx_ave_occlusion = new_textbox_decimals()
+		tbx_ave_mix_high = new_textbox_decimals()
+		tbx_ave_bias = new_textbox_decimals()
 		tbx_subsurface_samples = new_textbox_integer()
 		tbx_subsurface_backlight_spread = new_textbox_integer()
 		tbx_subsurface_backlight_spread.suffix = "%"
@@ -826,6 +832,7 @@ function app_startup_interface_tabs()
 			tbx_dof_blur_size.suffix = "%"
 			tbx_dof_blur_ratio = new_textbox_integer()
 			tbx_dof_blur_ratio.suffix = "%"
+			tbx_dof_bokeh = new_textbox_decimals()
 			tbx_dof_bias = new_textbox_integer()
 			tbx_dof_bias.suffix = "%"
 			tbx_dof_threshold = new_textbox_decimals()

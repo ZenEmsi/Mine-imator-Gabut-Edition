@@ -45,7 +45,18 @@
 			"ave_ghost_limit": 0.3,
 			"ave_filter": 1,
 			"ave_stride": 2,
-			"ave_contact": 0.35
+			"ave_contact": 0.35,
+			"ave_dof_glow": false,
+			"ave_fast": true,
+			"ave_skip_fog": false,
+			"ave_skip_sky": false,
+			"ave_sss_quality": true,
+			"ave_bias": 1,
+			"ave_mix_high": 0,
+			"ave_occlusion": 32,
+			"ave_blur_taps": 64,
+			"ave_ao_taps": 24,
+			"ave_smooth": 0.6
 		}
 	}
 }

@@ -41,6 +41,11 @@ function render_preset_equals(obj, renderer, allsettings)
 			set.ave_ghost = objset.ave_ghost &&
 			set.ave_probe = objset.ave_probe &&
 			set.ave_smaa = objset.ave_smaa &&
+			set.ave_sss_quality = objset.ave_sss_quality &&
+			set.ave_skip_sky = objset.ave_skip_sky &&
+			set.ave_skip_fog = objset.ave_skip_fog &&
+			set.ave_fast = objset.ave_fast &&
+			set.ave_dof_glow = objset.ave_dof_glow &&
 			set.ave_absorption = objset.ave_absorption &&
 			set.ave_strength = objset.ave_strength &&
 			set.ave_sharpness = objset.ave_sharpness &&
@@ -54,6 +59,12 @@ function render_preset_equals(obj, renderer, allsettings)
 			set.ave_filter = objset.ave_filter &&
 			set.ave_stride = objset.ave_stride &&
 			set.ave_contact = objset.ave_contact &&
+			set.ave_smooth = objset.ave_smooth &&
+			set.ave_ao_taps = objset.ave_ao_taps &&
+			set.ave_blur_taps = objset.ave_blur_taps &&
+			set.ave_occlusion = objset.ave_occlusion &&
+			set.ave_mix_high = objset.ave_mix_high &&
+			set.ave_bias = objset.ave_bias &&
 			set.samples = objset.samples &&
 			set.ssao = objset.ssao &&
 			set.ssao_blur_passes = objset.ssao_blur_passes &&

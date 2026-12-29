@@ -15,6 +15,9 @@ function render_surface_pool_event_create()
 	surface_specular_base = null
 
 	surface_depth = null
+	surface_outline_depth = null
+	surface_outline_mask = null
+	surface_outline_dist = null
 	surface_depth_low = null
 	surface_volume_front = null
 	surface_volume_back = null

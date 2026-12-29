@@ -46,6 +46,8 @@ function shader_ave_lighting_set()
 	if (!render_ave_x)
 		return 0
 	var cfg = render_ave_settings;
+	render_set_uniform(e_uniform.AVE_SHADOW_BIAS, cfg.ave_bias)
+	render_set_uniform(e_uniform.AVE_HIGH_DESAT, cfg.ave_mix_high)
 	render_set_uniform_vec3(e_uniform.AVE_BASE, cfg.ave_strength, cfg.ave_sharpness, cfg.ave_color)
 	render_set_uniform_vec3(e_uniform.AVE_HIGHLIGHT, cfg.ave_high_strength, cfg.ave_high_sharp, cfg.ave_high_color)
 	render_set_uniform_vec3(e_uniform.AVE_SCATTER, cfg.ave_absorption, cfg.ave_desat, cfg.ave_highlight)

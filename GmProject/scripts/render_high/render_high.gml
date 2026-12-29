@@ -244,9 +244,12 @@ function render_high()
 			render_high_reflections(finalsurf)
 		
 		// Fog
-		if (env_fog_show && renderer_current != e_renderer.STANDARD)
-			render_high_fog(finalsurf)
-		render_volumetric_fog(finalsurf, render_surface_depth)
+		if (!(render_ave_x && render_ave_settings.ave_fast && render_ave_settings.ave_skip_fog))
+		{
+			if (env_fog_show && renderer_current != e_renderer.STANDARD)
+				render_high_fog(finalsurf)
+			render_volumetric_fog(finalsurf, render_surface_depth)
+		}
 
 		// Apply HDR effects before tonemapping (DoF, Bloom, Glow, Lens Dirt)
 		render_fx_refresh(true, true, true)

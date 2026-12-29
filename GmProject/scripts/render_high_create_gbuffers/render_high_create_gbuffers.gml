@@ -96,11 +96,13 @@ function render_high_create_gbuffers()
 
 			// Background
 			draw_clear_alpha(c_black, 0)
-			render_world_background()
+			if (!(render_ave_x && render_ave_settings.ave_fast && render_ave_settings.ave_skip_sky))
+				render_world_background()
 
 			// World
 			render_world_start()
-			render_world_sky()
+			if (!(render_ave_x && render_ave_settings.ave_fast && render_ave_settings.ave_skip_sky))
+				render_world_sky()
 			
 			// Enable scene lighting mask rendering
 			combinedmask = render_set_mask_blend(true, render_surface_mask, render_surface_fog)

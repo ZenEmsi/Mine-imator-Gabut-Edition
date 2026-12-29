@@ -20,6 +20,7 @@ function tl_value_is_color(vid)
 			vid = e_value.CAM_FX_BLOOM_BLEND ||
 			vid = e_value.CAM_FX_COLOR_BURN ||
 			vid = e_value.CAM_FX_VIGNETTE_COLOR ||
+			vid = e_value.CAM_FX_OUTLINE_SU_COLOR ||
 			vid = e_value.CAM_FX_OUTLINE_COLOR ||
 			vid = e_value.ENV_SKY_COLOR ||
 			vid = e_value.ENV_SKY_CLOUDS_COLOR ||

@@ -172,6 +172,9 @@ function tab_frame_editor_camera_effect_type(fxtype)
 						tab_control_meter()
 						draw_meter(nameprefix + "dof/bias", dx, dy, dw, round(tl_edit.value[e_value.CAM_FX_DOF_BIAS] * 10), 0, 100, 0, 1, tab.camera_effects.tbx_dof_bias, action_tl_frame_cam_fx_dof_bias)
 						tab_next()
+						tab_control_dragger()
+						draw_dragger(nameprefix + "dof/ave_bokeh", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_DOF_BOKEH], 0.01, 0, 5, 0.7, 0.01, tab.camera_effects.tbx_dof_bokeh, action_tl_frame_cam_fx_dof_bokeh)
+						tab_next()
 
 						tab_control_dragger()
 						draw_dragger(nameprefix + "dof/threshold", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_DOF_THRESHOLD] * 100, .1, 0, no_limit * 100, 0, .1, tab.camera_effects.tbx_dof_threshold, action_tl_frame_cam_fx_dof_threshold)
@@ -609,7 +612,10 @@ function tab_frame_editor_camera_effect_type(fxtype)
 					tab_next()
 				}
 				tab_control_color()
-				draw_button_color(nameprefix + "outline/color", dx, dy, dw, tl_edit.value[e_value.CAM_FX_OUTLINE_COLOR], c_black, false, action_tl_frame_cam_fx_outline_color)
+				if (tl_edit.value[e_value.CAM_FX_OUTLINE_SU])
+					draw_button_color(nameprefix + "outline/color", dx, dy, dw, tl_edit.value[e_value.CAM_FX_OUTLINE_SU_COLOR], c_white, false, action_tl_frame_cam_fx_outline_su_color)
+				else
+					draw_button_color(nameprefix + "outline/color", dx, dy, dw, tl_edit.value[e_value.CAM_FX_OUTLINE_COLOR], c_black, false, action_tl_frame_cam_fx_outline_color)
 				tab_next()
 				
 				tab_collapse_end()

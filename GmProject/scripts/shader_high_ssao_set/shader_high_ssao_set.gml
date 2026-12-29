@@ -21,8 +21,14 @@ function shader_high_ssao_set(wid, hei)
 	render_set_uniform_vec2(e_uniform.SCREEN_SIZE, wid, hei)
 	render_set_uniform(e_uniform.NOISE_SIZE, render_sample_noise_size)
 	
+	var taps = render_ave_x ? clamp(round(render_ave_settings.ave_ao_taps / 2) * 2, 2, 64) : 12;
+	render_set_uniform_int(e_uniform.SAMPLE_AMOUNT, taps)
 	if (render_ave_x)
+	{
+		if (array_length(render_ave_kernel) != taps * 3)
+			render_ave_kernel = render_generate_sample_kernel(taps)
 		render_set_uniform(e_uniform.KERNEL, render_ave_kernel)
+	}
 	else
 		render_set_uniform(e_uniform.KERNEL, render_ssao_kernel)
 	render_set_uniform(e_uniform.RADIUS, app.project_render_ssao_radius)

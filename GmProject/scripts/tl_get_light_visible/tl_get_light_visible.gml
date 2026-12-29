@@ -25,6 +25,13 @@ function tl_get_light_visible(planes)
 	else if (type = e_tl_type.AREA_LIGHT)
 		areasize = sqrt(sqr(max(0, value[e_value.LIGHT_AREA_SIZE_X])) + sqr(max(0, value[e_value.LIGHT_AREA_SIZE_Z]))) * 0.5
 	
+	if (render_ave_x && render_ave_settings.ave_fast && render_ave_settings.ave_occlusion > 0)
+	{
+		var reach = range + areasize + rad + render_ave_settings.ave_occlusion;
+		if (sqr(world_pos[X] - cam_from[X]) + sqr(world_pos[Y] - cam_from[Y]) + sqr(world_pos[Z] - cam_from[Z]) > sqr(reach))
+			return false
+	}
+
 	for (var p = 0; p < 6; p++)
 	{
 		var plane, dis, support;

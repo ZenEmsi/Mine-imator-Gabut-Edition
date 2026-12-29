@@ -99,6 +99,7 @@ function tl_value_clamp(vid, val)
 		case e_value.WIND_INFLUENCE:
 		case e_value.CAM_FX_OUTLINE_OUTER:
 		case e_value.CAM_FX_OUTLINE_INNER: return clamp(val, 0, 10)
+		case e_value.CAM_FX_DOF_BOKEH: return clamp(val, 0, 5)
 		case e_value.CAM_FX_OUTLINE_RADIUS: return clamp(val, 0, 20)
 		case e_value.CAM_FX_OUTLINE_STRENGTH: return clamp(val, 0, 10)
 		case e_value.CAM_FX_OUTLINE_DEPTH: return clamp(val, 0, 1000)

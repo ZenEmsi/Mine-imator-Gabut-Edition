@@ -16,6 +16,7 @@ function shader_high_dof_set(blurbuffer)
 	
 	render_set_uniform(e_uniform.BLUR_SIZE, render_camera_effects[e_value.CAM_FX_DOF_BLUR_SIZE])
 	
+	render_set_uniform(e_uniform.STRENGTH, render_camera_effects[e_value.CAM_FX_DOF_BOKEH])
 	render_set_uniform(e_uniform.BIAS, render_camera_effects[e_value.CAM_FX_DOF_BIAS])
 	render_set_uniform(e_uniform.THRESHOLD, render_camera_effects[e_value.CAM_FX_DOF_THRESHOLD])
 	render_set_uniform(e_uniform.GAIN, render_camera_effects[e_value.CAM_FX_DOF_GAIN])

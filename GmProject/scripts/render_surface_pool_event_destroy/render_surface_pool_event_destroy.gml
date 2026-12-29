@@ -42,7 +42,13 @@ function render_surface_pool_event_destroy()
 	surface_free(surface_depth)
 	surface_depth = null
 	
+	surface_free(surface_outline_depth)
+	surface_free(surface_outline_mask)
+	surface_free(surface_outline_dist)
 	surface_free(surface_depth_low)
+	surface_outline_depth = null
+	surface_outline_mask = null
+	surface_outline_dist = null
 	surface_depth_low = null
 
 	surface_free(surface_volume_front)

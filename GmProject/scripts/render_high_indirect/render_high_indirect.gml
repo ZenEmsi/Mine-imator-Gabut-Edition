@@ -106,6 +106,32 @@ function render_high_indirect()
 	
 	indirectsurf = (app.project_render_indirect_blur_radius > 0 ? render_surface_hdr[0] : render_surface_hdr[1])
 	
+	// Two bilateral sweeps. Neither pass samples the active target.
+	if (render_ave_denoise && render_ave_settings.ave_filter > 0)
+	{
+		for (var sweep = 1; sweep <= 2; sweep++)
+		{
+			var dest = (indirectsurf = render_surface_hdr[0] ? render_surface_hdr[1] : render_surface_hdr[0]);
+			surface_set_target(dest)
+			{
+				draw_clear_alpha(c_black, 0)
+				render_shader_obj = shader_map[?shader_high_indirect_blur]
+				with (render_shader_obj)
+				{
+					shader_set(shader)
+					shader_high_indirect_blur_set(sweep)
+				}
+				gpu_set_blendmode_ext(bm_one, bm_zero)
+				draw_surface_exists(indirectsurf, 0, 0)
+				gpu_set_blendmode(bm_normal)
+				with (render_shader_obj)
+					shader_clear()
+			}
+			surface_reset_target()
+			indirectsurf = dest
+		}
+	}
+
 	// Add
 	surface_set_target(render_surface_shadows)
 	{
