@@ -127,8 +127,12 @@ namespace CppProject
 				continue;
 			const QString name = QString::fromUtf8(rawName);
 			const qsizetype marker = name.indexOf("shaders/");
-			if (marker >= 0 && !roots.contains(name.left(marker + 7)))
-				roots.append(name.left(marker + 7));
+			if (marker >= 0)
+			{
+				const QString root = name.left(marker + QStringLiteral("shaders/").size());
+				if (!roots.contains(root))
+					roots.append(root);
+			}
 
 			const QString lowerName = name.toLower();
 			if (!lowerName.endsWith(".fsh") && !lowerName.endsWith(".vsh") &&
