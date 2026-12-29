@@ -39,7 +39,7 @@ vec4 sampleNeighbor(vec2 sampleCoord, vec3 originPos, vec3 originNormal, vec3 or
 	if (surfaceWeight < 0.001)
 		return vec4(0.0);
 	
-	vec3 sky = aveEnvironment(originPos, originNormal);
+	vec3 sky = pow(uSkyColor.rgb, vec3(uGamma)) * uBackgroundBrightness;
 	vec4 rayData = texture2D(gm_BaseTexture, sampleCoord);
 	vec3 fog = pow(uFogColor.rgb, vec3(uGamma)) * uBackgroundBrightness;
 	vec3 fallback = mix(sky, fog, rayData.a);
