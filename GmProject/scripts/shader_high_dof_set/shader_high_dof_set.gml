@@ -1,5 +1,7 @@
 function shader_high_dof_set(blurbuffer)
 {
+	render_set_uniform(e_uniform.AVE_AMOUNT, render_ave_x ? render_ave_settings.ave_ghost_limit : 1)
+	render_set_uniform_int(e_uniform.AVE_X, render_ave_x ? (render_ave_ghost ? 2 : 1) : 0)
 	texture_set_stage(sampler_handle[e_sampler.BLUR_BUFFER], surface_get_texture(blurbuffer))
 	
 	var pixelvariation = (renderer_current = e_renderer.REALISTIC || app.project_render_dof_realistic_blur);

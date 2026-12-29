@@ -20,7 +20,7 @@ void rayTrace(out vec3 rayData, vec3 rayStart, vec3 rayDir, vec3 n, float jitter
 	
 	// Shallow-angle rays need a thicker target because one depth value can't describe a surface's full shape
 	float grazing		= 1.0 - max(0.0, dot(rayDir, n));
-	float thicknessMultiplier = max(1.0, pow(grazing, 6.0) * 100.0);
+	float thicknessMultiplier = max(1.0, pow(grazing, uAveX != 0 ? 7.0 : 6.0) * 100.0);
 	float rayThickness	= uThickness * thicknessMultiplier;
 	float cameraFacing	= 1.0 - smoothstep(-0.2, 0.2, rayDir.z);
 	rayThickness		*= mix(1.0, 5.0, cameraFacing);
@@ -119,6 +119,9 @@ void rayTrace(out vec3 rayData, vec3 rayStart, vec3 rayDir, vec3 n, float jitter
 	float rayPixelLength = abs(rayPxDis.x);
 	float invRayPixelLength = 1.0 / rayPixelLength;
 	float rayDepthProduct = rayStart.z * rayEnd.z;
+	// AVE-X budgets steps relative to the vertical resolution. Retain 2.1 clipping and refinement.
+	if (uAveX != 0)
+		steps = clamp(256.0 * (uScreenSize.y / 460.0 + uPrecision) * stepScale, 16.0, 1024.0);
 	float nearStepCount = min(8.0, steps);
 	float farStride = max(1.0, (rayPixelLength - nearStepCount) / max(steps - nearStepCount, 1.0));
 	float progressEnd = 0.0;

@@ -36,6 +36,24 @@ function render_preset_equals(obj, renderer, allsettings)
 		objset = obj.renderer[renderer]
 		match = (
 			obj.has_realistic &&
+			set.ave_x = objset.ave_x &&
+			set.ave_denoise = objset.ave_denoise &&
+			set.ave_ghost = objset.ave_ghost &&
+			set.ave_probe = objset.ave_probe &&
+			set.ave_smaa = objset.ave_smaa &&
+			set.ave_absorption = objset.ave_absorption &&
+			set.ave_strength = objset.ave_strength &&
+			set.ave_sharpness = objset.ave_sharpness &&
+			set.ave_desat = objset.ave_desat &&
+			set.ave_color = objset.ave_color &&
+			set.ave_highlight = objset.ave_highlight &&
+			set.ave_high_strength = objset.ave_high_strength &&
+			set.ave_high_sharp = objset.ave_high_sharp &&
+			set.ave_high_color = objset.ave_high_color &&
+			set.ave_ghost_limit = objset.ave_ghost_limit &&
+			set.ave_filter = objset.ave_filter &&
+			set.ave_stride = objset.ave_stride &&
+			set.ave_contact = objset.ave_contact &&
 			set.samples = objset.samples &&
 			set.ssao = objset.ssao &&
 			set.ssao_blur_passes = objset.ssao_blur_passes &&

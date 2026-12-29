@@ -37,6 +37,24 @@ function render_preset_event_create()
 	with (renderer[e_renderer.REALISTIC])
 	{
 		// Performance/quality
+		ave_x = false
+		ave_denoise = false
+		ave_ghost = false
+		ave_probe = false
+		ave_smaa = false
+		ave_absorption = 0.25
+		ave_strength = 1
+		ave_sharpness = 0.5
+		ave_desat = 0
+		ave_color = 0
+		ave_highlight = 0.05
+		ave_high_strength = 0.25
+		ave_high_sharp = 0.5
+		ave_high_color = 0.35
+		ave_ghost_limit = 0.3
+		ave_filter = 1
+		ave_stride = 1
+		ave_contact = 0.35
 		samples = 24
 		ssao = true
 		ssao_blur_passes = 2

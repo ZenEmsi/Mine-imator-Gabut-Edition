@@ -3,6 +3,7 @@
 
 function shader_high_ssao_set(wid, hei)
 {
+	render_set_uniform_int(e_uniform.AVE_X, render_ave_x)
 	texture_set_stage(sampler_handle[e_sampler.DEPTH_BUFFER], surface_get_texture(render_surface_depth))
 	texture_set_stage(sampler_handle[e_sampler.NORMAL_BUFFER], surface_get_texture(render_surface_normal))
 	texture_set_stage(sampler_handle[e_sampler.MATERIAL_BUFFER], surface_get_texture(render_surface_material))
@@ -20,10 +21,13 @@ function shader_high_ssao_set(wid, hei)
 	render_set_uniform_vec2(e_uniform.SCREEN_SIZE, wid, hei)
 	render_set_uniform(e_uniform.NOISE_SIZE, render_sample_noise_size)
 	
-	render_set_uniform(e_uniform.KERNEL, render_ssao_kernel)
+	if (render_ave_x)
+		render_set_uniform(e_uniform.KERNEL, render_ave_kernel)
+	else
+		render_set_uniform(e_uniform.KERNEL, render_ssao_kernel)
 	render_set_uniform(e_uniform.RADIUS, app.project_render_ssao_radius)
 	render_set_uniform(e_uniform.SSAO_RATIO, app.project_render_ssao_ratio)
-	render_set_uniform(e_uniform.SSAO_RATIO_BALANCE, app.project_render_ssao_ratio_balance)
+	render_set_uniform(e_uniform.SSAO_RATIO_BALANCE, render_ave_x ? render_ave_settings.ave_contact : app.project_render_ssao_ratio_balance)
 	render_set_uniform(e_uniform.POWER, app.project_render_ssao_power)
 	render_set_uniform_color(e_uniform.COLOR, app.project_render_ssao_color, 1)
 }

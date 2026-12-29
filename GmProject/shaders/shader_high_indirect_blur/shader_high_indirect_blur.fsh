@@ -1,6 +1,8 @@
-#define SAMPLES 16
+#define SAMPLES 27
 #define KERNEL_RADIUS 4.5
 
+uniform int uAveX;
+uniform float uAveAmount;
 varying vec2 vTexCoord;
 
 uniform sampler2D uDepthBuffer;
@@ -62,8 +64,7 @@ void main()
 	taps[14] = vec2( 2.116917,  -1.789436);
 	taps[15] = vec2(-1.863933,  -2.742254);
 	
-	// (Optional) just adds more density, but 16 is good enough
-	/*
+	// Additional low-sample AVE-X taps
 	taps[16] = vec2(-2.854452,   1.313645);
 	taps[17] = vec2( 3.102514,   1.717692);
 	taps[18] = vec2( 1.915774,  -3.425885);
@@ -75,11 +76,10 @@ void main()
 	taps[24] = vec2(-2.175307,   3.885795);
 	taps[25] = vec2(-4.125739,  -1.283028);
 	taps[26] = vec2( 4.22244,   -1.11029);
-	*/
 	
 	float weight = 1.0;
 	vec3 color = texture2D(gm_BaseTexture, vTexCoord).rgb;
-	float sampleAmount = clamp(ceil(16.0 / sqrt(max(uSamples, 1.0))), 4.0, 16.0);
+	float sampleAmount = uAveX != 0 ? 27.0 : clamp(ceil(16.0 / sqrt(max(uSamples, 1.0))), 4.0, 16.0);
 	
 	for (int i = 0; i < SAMPLES; i++)
 	{
@@ -97,7 +97,13 @@ void main()
 		// A divergent continue here can hang AMD's Direct3D driver
 		if (sampleWeight >= 0.001)
 		{
-			color += texture2D(gm_BaseTexture, samplePos).rgb * sampleWeight;
+			vec3 neighbor = texture2D(gm_BaseTexture, samplePos).rgb;
+			if (uAveX == 2)
+			{
+				vec3 delta = neighbor - texture2D(gm_BaseTexture, vTexCoord).rgb;
+				sampleWeight *= uAveAmount * exp(-0.125 * dot(tap, tap)) / (1.0 + dot(delta, delta));
+			}
+			color += neighbor * sampleWeight;
 			weight += sampleWeight;
 		}
 	}

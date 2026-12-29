@@ -1,5 +1,6 @@
 function shader_high_light_spot_set()
 {
+	shader_ave_lighting_set()
 	render_set_uniform(e_uniform.EMISSIVE, 0)
 	
 	render_set_uniform_int(e_uniform.IS_SKY, 0)

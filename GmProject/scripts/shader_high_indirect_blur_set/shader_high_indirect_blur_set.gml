@@ -1,5 +1,7 @@
 function shader_high_indirect_blur_set()
 {
+	render_set_uniform(e_uniform.AVE_AMOUNT, render_ave_x ? render_ave_settings.ave_filter : 1)
+	render_set_uniform_int(e_uniform.AVE_X, render_ave_x ? (render_ave_denoise ? 2 : 1) : 0)
 	texture_set_stage(sampler_handle[e_sampler.MASK], surface_get_texture(render_surface_mask))
 	gpu_set_texrepeat_ext(sampler_handle[e_sampler.MASK], false)
 

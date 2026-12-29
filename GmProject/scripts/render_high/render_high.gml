@@ -366,7 +366,7 @@ function render_high()
 		finalsurf = render_fx(finalsurf, false, true)
 		finalsurf = render_outline(finalsurf)
 		
-		if (app.project_render_aa && app.project_render_aa_mode = e_aa_mode.FXAA)
+		if (app.project_render_aa && (app.project_render_aa_mode = e_aa_mode.FXAA || (render_ave_x && render_ave_smaa)))
 			finalsurf = render_fx_aa(finalsurf)
 		
 		render_target = surface_require(render_target, render_width, render_height)

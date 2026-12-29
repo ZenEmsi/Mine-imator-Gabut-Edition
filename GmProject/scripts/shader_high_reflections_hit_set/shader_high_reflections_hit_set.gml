@@ -1,5 +1,6 @@
 function shader_high_reflections_hit_set()
 {
+	render_set_uniform_int(e_uniform.AVE_X, render_ave_x)
 	texture_set_stage(sampler_handle[e_sampler.DEPTH_BUFFER], surface_get_texture(render_surface_depth))
 	texture_set_stage(sampler_handle[e_sampler.NORMAL_BUFFER], surface_get_texture(render_surface_normal))
 	texture_set_stage(sampler_handle[e_sampler.NOISE_BUFFER], surface_get_texture(render_sample_noise_texture))

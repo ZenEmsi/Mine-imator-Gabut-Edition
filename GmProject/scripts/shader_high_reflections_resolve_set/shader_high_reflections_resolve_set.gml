@@ -2,6 +2,21 @@
 
 function shader_high_reflections_resolve_set(surf)
 {
+	var probe, hasprobe;
+	probe = -1
+	if (render_ave_x && render_ave_probe && app.env_background_image_show && app.env_background_image_type = "sphere" && app.env_background_image != null)
+		probe = render_get_pack_texture(app.env_background_image.texture)
+	hasprobe = (probe != -1 && probe != null && sprite_exists(probe))
+	render_set_uniform_int(e_uniform.AVE_X, hasprobe ? 2 : (render_ave_x ? 1 : 0))
+	if (hasprobe)
+	{
+		texture_set_stage(sampler_handle[e_sampler.SOURCE_BUFFER], sprite_get_texture(probe, 0))
+		gpu_set_texrepeat_ext(sampler_handle[e_sampler.SOURCE_BUFFER], false)
+		render_set_uniform(e_uniform.VIEW_MATRIX_INV, matrix_inverse_ext(view_matrix))
+		render_set_uniform(e_uniform.AVE_ROTATION, app.env_background_image_rotation / 360)
+	}
+	else
+		texture_set_stage(sampler_handle[e_sampler.SOURCE_BUFFER], surface_get_texture(surf))
 	texture_set_stage(sampler_handle[e_sampler.MASK], surface_get_texture(render_surface_mask))
 	gpu_set_texrepeat_ext(sampler_handle[e_sampler.MASK], false)
 

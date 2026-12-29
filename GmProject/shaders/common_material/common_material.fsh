@@ -327,6 +327,10 @@ float getLightAttenuation(float lightDistance, float lightRange, float fadeSize,
 #pragma shady: macro_begin SSS_TRANSLUCENCY_LIB
 
 uniform vec4 uSSSColor;
+uniform int uAveX;
+uniform vec3 uAveBase;
+uniform vec3 uAveHighlight;
+uniform vec3 uAveScatter;
 uniform float uSSSBacklightSpread;
 uniform float uSSSBacklightStrength;
 uniform int uSSSBrightBacklight;
@@ -342,12 +346,33 @@ vec3 getSubsurfaceTranslucency(float fragDepth, float sampleDepth, vec3 rad)
 {
 	float thickness = max(fragDepth - sampleDepth, 0.0);
 	vec3 safeRadius = max(rad, vec3(0.001));
+	if (uAveX != 0)
+	{
+		vec3 d = thickness / safeRadius;
+		vec3 h = d / max(0.001, 1.0 - uAveScatter.z);
+		vec3 base = exp(-d * (1.0 + uAveBase.y * d)) * uAveBase.x;
+		vec3 highlight = exp(-h * (1.0 + uAveHighlight.y * h)) * uAveHighlight.x;
+		return base + highlight;
+	}
 	return exp(-thickness / safeRadius);
 }
 
 void handleSubsurfaceHighlight(inout vec3 light, inout vec3 subsurf, vec3 N, vec3 lightDir, vec3 lightCol, vec3 camPos, vec3 pos, float sss, float mask)
 {
 	float transDif = max(0.0, dot(normalize(-N), lightDir));
+	if (uAveX != 0)
+	{
+		float g = uAveScatter.x;
+		float mu = clamp(dot(normalize(pos - camPos), lightDir), -1.0, 1.0);
+		float root = max(0.001, 1.0 + g * g - 2.0 * g * mu);
+		float cs = 3.0 * (1.0 - g * g) * (1.0 + mu) / (2.0 * (2.0 + g * g) * root * sqrt(root));
+		float peak = max(lightCol.r, max(lightCol.g, lightCol.b));
+		float tint = mix(uAveBase.z, uAveHighlight.z, uAveHighlight.x / max(0.001, uAveBase.x + uAveHighlight.x));
+		vec3 transmitted = mix(lightCol, vec3(peak), mix(tint, 1.0, uAveScatter.y));
+		light += transmitted * uSSSColor.rgb * transDif * subsurf * cs * mask * uSSSBacklightStrength;
+		light *= mix(vec3(1.0), uSSSColor.rgb, clamp(sss, 0.0, 1.0));
+		return;
+	}
 	float phase = HGPhase(dot(normalize(pos - camPos), lightDir), uSSSBacklightSpread);
 	float phasePeak = HGPhase(1.0, uSSSBacklightSpread);
 	float phaseNormalized = phase / max(phasePeak, 0.001);

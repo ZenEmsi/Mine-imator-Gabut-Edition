@@ -237,6 +237,18 @@ function render_startup()
 	project_render_dof_quality = 16
 	project_render_ssao_ratio = 0.222
 	project_render_ssao_ratio_balance = 0
+	globalvar render_ave_settings;
+	render_ave_settings = null
+	globalvar render_ave_x;
+	render_ave_x = false
+	globalvar render_ave_denoise;
+	render_ave_denoise = false
+	globalvar render_ave_ghost;
+	render_ave_ghost = false
+	globalvar render_ave_probe;
+	render_ave_probe = false
+	globalvar render_ave_smaa;
+	render_ave_smaa = false
 	project_render_effects_last = true
 	project_render_dof_realistic_blur = false
 	project_render_motion_blur_quality = motion_blur_quality_default
@@ -281,6 +293,8 @@ function render_startup()
 	render_gbuffers_cache_ready = false
 	
 	// SSAO
+	globalvar render_ave_kernel;
+	render_ave_kernel = render_generate_sample_kernel(24)
 	globalvar render_ssao_kernel;
 	render_ssao_kernel = render_generate_sample_kernel(12)
 	

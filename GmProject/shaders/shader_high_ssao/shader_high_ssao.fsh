@@ -1,5 +1,6 @@
-#define SAMPLES 12
+#define SAMPLES 24
 
+uniform int uAveX;
 varying vec2 vTexCoord;
 
 uniform sampler2D uDepthBuffer;
@@ -72,6 +73,7 @@ void main()
 	float depthRange = uFar - uNear;
 	for (int i = 0; i < SAMPLES; i++)
 	{
+		if (uAveX == 0 && i >= 12) break;
 		// Get sample position
 		vec3 samplePos = origin + (kernelBasis * uKernel[i]) * sampleRadius;
 		
@@ -90,7 +92,7 @@ void main()
 		
 		// Add occlusion if checks succeed
 		float depthCheck = (sampleDepth <= (samplePos.z - bias)) ? 1.0 : 0.0;
-		float rangeCheck = smoothstep(0.0, 1.0, sampleRadius / abs(origin.z - sampleDepth));
+		float rangeCheck = smoothstep(0.0, 1.0, sampleRadius / max(0.000001, abs(origin.z - sampleDepth)));
 		float angleCheck = clamp((1.0 - dot(sampleNormal, normal)) * 2.0, 0.0, 1.0);
 		occlusion += depthCheck * rangeCheck * sampleStrength * angleCheck;
 		
@@ -109,7 +111,7 @@ void main()
 			float contactAngle = clamp((1.0 - dot(unpackNormal(contactNormalData), normal)) * 2.0, 0.0, 1.0);
 			
 			float contactCheck = (contactDepth <= (contactPos.z - bias)) ? 1.0 : 0.0;
-			float contactRange = smoothstep(0.0, 1.0, contactRadius / abs(origin.z - contactDepth));
+			float contactRange = smoothstep(0.0, 1.0, contactRadius / max(0.000001, abs(origin.z - contactDepth)));
 			contact += contactCheck * contactRange * contactStrength * contactAngle;
 		}
 	}
@@ -117,7 +119,7 @@ void main()
 	occlusion = mix(occlusion, contact, uRatioBalance);
 	
 	// Raise to power
-	occlusion = clamp(1.0 - pow(max(0.0, 1.0 - occlusion / float(SAMPLES)), uPower), 0.0, 1.0);
+	occlusion = clamp(1.0 - pow(max(0.0, 1.0 - occlusion / (uAveX != 0 ? 24.0 : 12.0)), uPower), 0.0, 1.0);
 	
 	// Apply strength
 	occlusion *= originStrength;

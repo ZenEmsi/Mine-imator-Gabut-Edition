@@ -263,6 +263,11 @@ function shader_startup_uniforms()
 		"uSuNormal",
 		"uSuNormalFade",
 		"uSuBlend",
-		"uAveX"
+		"uAveX",
+		"uAveRotation",
+		"uAveBase",
+		"uAveHighlight",
+		"uAveScatter",
+		"uAveAmount"
 	]
 }

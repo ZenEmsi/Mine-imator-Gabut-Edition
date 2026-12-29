@@ -28,6 +28,24 @@ function render_preset_apply_settings(settings, renderer)
 		
 		switch (name)
 		{
+			case "ave_x": realisticset.ave_x = val; break
+			case "ave_denoise": realisticset.ave_denoise = val; break
+			case "ave_ghost": realisticset.ave_ghost = val; break
+			case "ave_probe": realisticset.ave_probe = val; break
+			case "ave_smaa": realisticset.ave_smaa = val; break
+			case "ave_absorption": realisticset.ave_absorption = clamp(val, 0, 0.95); break
+			case "ave_strength": realisticset.ave_strength = clamp(val, 0, 5); break
+			case "ave_sharpness": realisticset.ave_sharpness = clamp(val, 0, 1); break
+			case "ave_desat": realisticset.ave_desat = clamp(val, 0, 1); break
+			case "ave_color": realisticset.ave_color = clamp(val, 0, 1); break
+			case "ave_highlight": realisticset.ave_highlight = clamp(val, 0, 1); break
+			case "ave_high_strength": realisticset.ave_high_strength = clamp(val, 0, 5); break
+			case "ave_high_sharp": realisticset.ave_high_sharp = clamp(val, 0, 1); break
+			case "ave_high_color": realisticset.ave_high_color = clamp(val, 0, 1); break
+			case "ave_ghost_limit": realisticset.ave_ghost_limit = clamp(val, 0, 1); break
+			case "ave_filter": realisticset.ave_filter = clamp(val, 0, 2); break
+			case "ave_stride": realisticset.ave_stride = clamp(val, 0, 32); break
+			case "ave_contact": realisticset.ave_contact = clamp(val, 0, 1); break
 			case "samples": set.samples = val; break
 			case "ssao": set.ssao = val; break
 			case "ssao_blur_passes": set.ssao_blur_passes = clamp(round(val), 0, 8); break

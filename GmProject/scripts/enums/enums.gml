@@ -1553,6 +1553,11 @@ function enums()
 		SU_NORMAL_FADE,
 		SU_BLEND,
 		AVE_X,
+		AVE_ROTATION,
+		AVE_BASE,
+		AVE_HIGHLIGHT,
+		AVE_SCATTER,
+		AVE_AMOUNT,
 		amount
 	} // Update shader_startup_uniforms() when adding uniforms
 

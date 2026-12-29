@@ -1,3 +1,4 @@
+uniform int uAveX;
 varying vec2 vTexCoord;
 
 uniform sampler2D uDepthBuffer;
@@ -25,6 +26,24 @@ uniform vec2 uSamples[25]; // Either 3x3 (9) or 5x5 (25) neighbor kernel
 #pragma shady: inline(common_util.MATH_FUNC_LIB)
 #pragma shady: inline(common_color.RADIANCE_LIB)
 
+uniform sampler2D uSourceBuffer;
+uniform mat4 uViewMatrixInv;
+uniform float uAveRotation;
+
+vec3 aveEnvironment(vec3 pos, vec3 n)
+{
+	vec3 env = uSkyColor.rgb;
+	if (uAveX == 2)
+	{
+		vec3 reflected = reflect(normalize(pos), n);
+		vec3 dir = normalize((uViewMatrixInv * vec4(reflected, 0.0)).xyz);
+		float u = fract(0.5 - atan(-dir.y, dir.x) / 6.28318530718 + uAveRotation);
+		float v = 0.5 - asin(clamp(dir.z, -1.0, 1.0)) / 3.14159265359;
+		env = texture2D(uSourceBuffer, vec2(u, v)).rgb;
+	}
+	return pow(max(env, vec3(0.0)), vec3(uGamma)) * uBackgroundBrightness;
+}
+
 vec4 sampleNeighbor(vec2 sampleCoord, vec3 originPos, vec3 originNormal, vec3 originMat)
 {
 	// Filter by neighbor similarity to prevent leaking
@@ -39,7 +58,7 @@ vec4 sampleNeighbor(vec2 sampleCoord, vec3 originPos, vec3 originNormal, vec3 or
 	if (surfaceWeight < 0.001)
 		return vec4(0.0);
 	
-	vec3 sky = pow(uSkyColor.rgb, vec3(uGamma)) * uBackgroundBrightness;
+	vec3 sky = aveEnvironment(originPos, originNormal);
 	vec4 rayData = texture2D(gm_BaseTexture, sampleCoord);
 	vec3 fog = pow(uFogColor.rgb, vec3(uGamma)) * uBackgroundBrightness;
 	vec3 fallback = mix(sky, fog, rayData.a);
@@ -88,6 +107,7 @@ void main()
 		vec3 originMatData = texture2D(uMaterialBuffer, vTexCoord).rgb;
 		vec3 originNormal = unpackNormal(texture2D(uNormalBuffer, vTexCoord));
 		vec3 originPos = posFromBuffer(vTexCoord, depth);
+		if (uAveX == 2) sky = aveEnvironment(originPos, originNormal);
 		
 		vec2 samplePos;
 		for (int i = 0; i < 25; i++)

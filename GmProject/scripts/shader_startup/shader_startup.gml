@@ -242,6 +242,8 @@ function shader_startup()
 
 	with (shader_map[?shader_high_dof])
 	{
+		new_shader_uniform(e_uniform.AVE_AMOUNT)
+		new_shader_uniform(e_uniform.AVE_X)
 		new_shader_sampler(e_sampler.BLUR_BUFFER)
 		new_shader_sampler(e_sampler.NOISE_BUFFER)
 		
@@ -384,6 +386,10 @@ function shader_startup()
 	
 	with (shader_map[?shader_high_light_point])
 	{
+		new_shader_uniform(e_uniform.AVE_X)
+		new_shader_uniform(e_uniform.AVE_BASE)
+		new_shader_uniform(e_uniform.AVE_HIGHLIGHT)
+		new_shader_uniform(e_uniform.AVE_SCATTER)
 		shader_startup_material_uniforms()
 		
 		new_shader_sampler(e_sampler.DEPTH_BUFFER)
@@ -419,6 +425,10 @@ function shader_startup()
 	
 	with (shader_map[?shader_high_light_spot])
 	{
+		new_shader_uniform(e_uniform.AVE_X)
+		new_shader_uniform(e_uniform.AVE_BASE)
+		new_shader_uniform(e_uniform.AVE_HIGHLIGHT)
+		new_shader_uniform(e_uniform.AVE_SCATTER)
 		shader_startup_material_uniforms()
 		
 		new_shader_sampler(e_sampler.DEPTH_BUFFER)
@@ -450,6 +460,7 @@ function shader_startup()
 
 	with (shader_map[?shader_high_ssao])
 	{
+		new_shader_uniform(e_uniform.AVE_X)
 		new_shader_uniform(e_uniform.SSAO_RATIO)
 		new_shader_uniform(e_uniform.SSAO_RATIO_BALANCE)
 		new_shader_sampler(e_sampler.DEPTH_BUFFER)
@@ -576,6 +587,7 @@ function shader_startup()
 
 	with (shader_map[?shader_high_aa])
 	{
+		new_shader_uniform(e_uniform.AVE_X)
 		new_shader_uniform(e_uniform.SCREEN_SIZE)
 		new_shader_uniform(e_uniform.POWER)
 	}
@@ -674,6 +686,10 @@ function shader_startup()
 		
 		with (shader_map[?common2[i]])
 		{
+			new_shader_uniform(e_uniform.AVE_X)
+			new_shader_uniform(e_uniform.AVE_BASE)
+			new_shader_uniform(e_uniform.AVE_HIGHLIGHT)
+			new_shader_uniform(e_uniform.AVE_SCATTER)
 			if (common2[i] = shader_high_light_sun)
 				shader_startup_material_uniforms()
 
@@ -743,6 +759,8 @@ function shader_startup()
 	
 	with (shader_map[?shader_high_indirect_hit])
 	{
+		new_shader_uniform(e_uniform.AVE_AMOUNT)
+		new_shader_uniform(e_uniform.AVE_X)
 		new_shader_sampler(e_sampler.DEPTH_BUFFER)
 		new_shader_sampler(e_sampler.NORMAL_BUFFER)
 		new_shader_sampler(e_sampler.NOISE_BUFFER)
@@ -763,6 +781,7 @@ function shader_startup()
 	
 	with (shader_map[?shader_high_reflections_hit])
 	{
+		new_shader_uniform(e_uniform.AVE_X)
 		new_shader_sampler(e_sampler.DEPTH_BUFFER)
 		new_shader_sampler(e_sampler.NORMAL_BUFFER)
 		new_shader_sampler(e_sampler.NOISE_BUFFER)
@@ -786,6 +805,10 @@ function shader_startup()
 	
 	with (shader_map[?shader_high_reflections_resolve])
 	{
+		new_shader_uniform(e_uniform.AVE_X)
+		new_shader_sampler(e_sampler.SOURCE_BUFFER)
+		new_shader_uniform(e_uniform.VIEW_MATRIX_INV)
+		new_shader_uniform(e_uniform.AVE_ROTATION)
 		new_shader_sampler(e_sampler.MASK)
 		new_shader_sampler(e_sampler.DEPTH_BUFFER)
 		new_shader_sampler(e_sampler.NORMAL_BUFFER)
@@ -836,6 +859,8 @@ function shader_startup()
 	
 	with (shader_map[?shader_high_indirect_blur])
 	{
+		new_shader_uniform(e_uniform.AVE_AMOUNT)
+		new_shader_uniform(e_uniform.AVE_X)
 		new_shader_sampler(e_sampler.MASK)
 		new_shader_sampler(e_sampler.DEPTH_BUFFER)
 		new_shader_sampler(e_sampler.NORMAL_BUFFER)

@@ -1,5 +1,6 @@
 function shader_high_light_sun_set()
 {
+	shader_ave_lighting_set()
 	render_set_uniform(e_uniform.EMISSIVE, 0)
 
 	render_set_uniform_int(e_uniform.IS_GROUND, 0)
@@ -37,4 +38,15 @@ function shader_high_light_sun_set()
 	
 	render_set_uniform(e_uniform.CASCADE_END_CLIP_SPACE, [ render_cascades[0].clipEndDepth, cascade1.clipEndDepth, cascade2.clipEndDepth ])
 	render_set_uniform_int(e_uniform.CASCADE_COUNT, render_cascades_count)
+}
+
+function shader_ave_lighting_set()
+{
+	render_set_uniform_int(e_uniform.AVE_X, render_ave_x)
+	if (!render_ave_x)
+		return 0
+	var cfg = render_ave_settings;
+	render_set_uniform_vec3(e_uniform.AVE_BASE, cfg.ave_strength, cfg.ave_sharpness, cfg.ave_color)
+	render_set_uniform_vec3(e_uniform.AVE_HIGHLIGHT, cfg.ave_high_strength, cfg.ave_high_sharp, cfg.ave_high_color)
+	render_set_uniform_vec3(e_uniform.AVE_SCATTER, cfg.ave_absorption, cfg.ave_desat, cfg.ave_highlight)
 }

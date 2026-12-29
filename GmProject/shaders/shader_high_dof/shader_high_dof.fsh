@@ -24,6 +24,8 @@ uniform float uBladeRounding;
 uniform float uBladeStretch;
 uniform int uPixelRotation;
 
+uniform int uAveX;
+uniform float uAveAmount;
 varying vec2 vTexCoord;
 
 vec3 apertureSample(vec2 polar, float pixelAngle, vec2 cameraRotation, vec2 bladeGeometry)
@@ -164,7 +166,15 @@ void main()
 			vec2 tex = vTexCoord + texelSize * (aperture.xy * blur * screenSampleSize);
 			float sampleBlur = getBlur(tex);
 			float tapWeight = weight * (1.0 - (1.0 - sampleBlur) * blur);
-			color += getColor(tex, sampleBlur) * tapWeight;
+			vec4 tapColor = getColor(tex, sampleBlur);
+			if (uAveX != 0)
+			{
+				float luminance = dot(tapColor.rgb, vec3(0.299, 0.587, 0.114));
+				tapWeight *= mix(0.2, 1.0, clamp(luminance, 0.0, 1.0));
+				if (uAveX == 2 && abs(sampleBlur - blur) > uAveAmount)
+					tapWeight = 0.0;
+			}
+			color += tapColor * tapWeight;
 			totalWeight += tapWeight;
 		}
 		gl_FragColor = totalWeight > 0.0 ? color / totalWeight : baseColor;
