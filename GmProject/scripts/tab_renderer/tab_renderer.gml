@@ -24,6 +24,19 @@ function tab_renderer()
 	tab_control_menu()
 	draw_button_menu("render/preset_" + renderer_name_list[renderer_edit], e_menu.LIST, dx, dy, dw, 24, project_render_preset[renderer_edit], presettext, action_project_render_preset)
 	tab_next()
+
+	// Shaderpack post-processing adapter
+	var shaderpack_text = (project_render_shaderpack = "" ? text_get("view/renderer/shaderpack/none") : filename_name(project_render_shaderpack))
+	tab_control_menu()
+	draw_button_menu("view/renderer/shaderpack", e_menu.LIST, dx, dy, dw, 24, project_render_shaderpack != "", shaderpack_text, action_project_render_shaderpack)
+	tab_next()
+	if (project_render_shaderpack != "")
+	{
+		var profile_text = (project_render_shaderpack_profile = "" ? text_get("view/renderer/shaderpack/default_profile") : project_render_shaderpack_profile)
+		tab_control_menu()
+		draw_button_menu("view/renderer/shaderpack/profile", e_menu.LIST, dx, dy, dw, 24, project_render_shaderpack_profile, profile_text, action_project_render_shaderpack_profile)
+		tab_next()
+	}
 	
 	var presetid, rendererset;
 	presetid = project_render_preset[renderer_edit]
