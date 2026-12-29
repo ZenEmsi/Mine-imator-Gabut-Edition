@@ -55,6 +55,21 @@ jobs:
             Pop-Location
           }
 
+      - name: Sesuaikan path di Qt dari cache
+        if: steps.qt.outputs.cache-hit == 'true'
+        shell: powershell
+        run: |
+          # Qt menyimpan path absolut ke OpenSSL, yang berubah jika repo diganti nama
+          $pattern = '[A-Za-z]:[\\/]+a[\\/]+[^\\/;" ]+[\\/]+[^\\/;" ]+(?=[\\/]+CppProject[\\/]+External)'
+          $workspace = $env:GITHUB_WORKSPACE.Replace('\', '/')
+          Get-ChildItem C:\Dev\Qt\5.15.19\install -Recurse -File -Include *.prl, *.pri, *.cmake | ForEach-Object {
+            $text = [System.IO.File]::ReadAllText($_.FullName)
+            if ($text -match $pattern) {
+              [System.IO.File]::WriteAllText($_.FullName, ($text -replace $pattern, $workspace))
+              Write-Host "Diperbarui: $($_.FullName)"
+            }
+          }
+
       - name: Build Mine-imator
         shell: powershell
         run: .\Setup.ps1 Release x64
