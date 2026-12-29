@@ -132,6 +132,9 @@ function tl_value_interpolate(valueid, p, valuestart, valueend)
 		case e_value.CAM_SIZE_KEEP_ASPECT_RATIO:
 		case e_value.CAM_ROTATE:
 		case e_value.CAM_FX_TONEMAPPER:
+		case e_value.CAM_FX_OUTLINE_SU:
+		case e_value.CAM_FX_OUTLINE_NORMALS:
+		case e_value.CAM_FX_OUTLINE_BLEND:
 		case e_value.CAM_FX_SHAKE_MODE:
 		case e_value.CAM_FX_DOF_FRINGE:
 		case e_value.CAM_FX_LENS_DIRT_BLOOM:

@@ -99,6 +99,13 @@ function tl_value_clamp(vid, val)
 		case e_value.WIND_INFLUENCE:
 		case e_value.CAM_FX_OUTLINE_OUTER:
 		case e_value.CAM_FX_OUTLINE_INNER: return clamp(val, 0, 10)
+		case e_value.CAM_FX_OUTLINE_RADIUS: return clamp(val, 0, 20)
+		case e_value.CAM_FX_OUTLINE_STRENGTH: return clamp(val, 0, 10)
+		case e_value.CAM_FX_OUTLINE_DEPTH: return clamp(val, 0, 1000)
+		case e_value.CAM_FX_OUTLINE_FADE: return clamp(val, 0, 1000)
+		case e_value.CAM_FX_OUTLINE_THRESHOLD: return clamp(val, 0, 2)
+		case e_value.CAM_FX_OUTLINE_FALLOFF: return clamp(val, 0, 10)
+		case e_value.CAM_FX_OUTLINE_BLEND: return clamp(round(val), 0, 4)
 		case e_value.CAM_FX_VIGNETTE_RADIUS:
 		case e_value.CAM_FX_VIGNETTE_SOFTNESS:
 		case e_value.CAM_FX_VIGNETTE_STRENGTH: return clamp(val, 0, 1)

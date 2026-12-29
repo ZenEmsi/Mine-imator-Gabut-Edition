@@ -258,6 +258,11 @@ function shader_startup_uniforms()
 		"uVolumeDepth",
 		"uOutlinePass",
 		"uRatio",
-		"uRatioBalance"
+		"uRatioBalance",
+		"uSuDepthFade",
+		"uSuNormal",
+		"uSuNormalFade",
+		"uSuBlend",
+		"uAveX"
 	]
 }

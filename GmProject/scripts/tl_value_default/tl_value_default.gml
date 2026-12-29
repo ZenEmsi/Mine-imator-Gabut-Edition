@@ -198,6 +198,15 @@ function tl_value_default(valueid)
 		case e_value.CAM_FX_PIXELATE_AMOUNT: return 4
 		case e_value.CAM_FX_OUTLINE_OUTER: return 3
 		case e_value.CAM_FX_OUTLINE_INNER: return 1
+		case e_value.CAM_FX_OUTLINE_SU: return false
+		case e_value.CAM_FX_OUTLINE_RADIUS: return 4
+		case e_value.CAM_FX_OUTLINE_STRENGTH: return 1
+		case e_value.CAM_FX_OUTLINE_DEPTH: return 2
+		case e_value.CAM_FX_OUTLINE_FADE: return 5
+		case e_value.CAM_FX_OUTLINE_NORMALS: return true
+		case e_value.CAM_FX_OUTLINE_THRESHOLD: return 0.1
+		case e_value.CAM_FX_OUTLINE_FALLOFF: return 3
+		case e_value.CAM_FX_OUTLINE_BLEND: return 0
 		case e_value.CAM_FX_OUTLINE_COLOR: return c_black
 		case e_value.CAM_FX_MOTION_BLUR_STRENGTH: return 1
 		case e_value.CAM_FX_GRAIN_STRENGTH:

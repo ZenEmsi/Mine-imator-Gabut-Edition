@@ -36,8 +36,68 @@ vec2 findEdge(vec2 dir, float z)
 	return edge;
 }
 
+// Simply Upscaled master, shader_high_outline. Adapted for 2.1 depth and normal storage.
+uniform sampler2D uDepthBuffer;
+uniform sampler2D uNormalBuffer;
+uniform float uSuDepthFade;
+uniform float uSuNormal;
+uniform float uSuNormalFade;
+uniform int uSuBlend;
+
+#pragma shady: inline(common_util.NORMAL_BUFFER_LIB)
+
+float suProjected(float d)
+{
+	return uFar * d / max(0.000001, uNear + d * (uFar - uNear));
+}
+
+vec4 suOutline()
+{
+	vec4 src = texture2D(gm_BaseTexture, vTexCoord);
+	float depth = texture2D(uDepthBuffer, vTexCoord).r;
+	if (depth >= 1.0 || src.a <= 0.0)
+		return src;
+	vec4 packedN = texture2D(uNormalBuffer, vTexCoord);
+	vec3 normal = unpackNormal(packedN);
+	float z = suProjected(depth);
+	vec2 delta = vec2(0.001 * uRadius, 0.0);
+	float edge = 0.0;
+	for (int i = 0; i < 16; i++)
+	{
+		vec2 uv = clamp(vTexCoord + delta * uTexSize.y / uTexSize, vec2(0.0), vec2(1.0));
+		float diff = abs(suProjected(texture2D(uDepthBuffer, uv).r) - z);
+		edge += smoothstep(uThreshold, uThreshold + max(0.000001, uSuDepthFade), diff);
+		if (uOutlinePass == 3 && uSuNormal >= 0.0)
+		{
+			vec3 n = unpackNormal(texture2D(uNormalBuffer, uv));
+			edge += smoothstep(uSuNormal, uSuNormal + max(0.000001, uSuNormalFade), 1.0 - dot(normal, n));
+		}
+		delta = delta * 0.92387953 + vec2(-delta.y, delta.x) * 0.38268343;
+	}
+	edge = clamp(edge * uPower / 16.0, 0.0, 1.0);
+	if (uOutlinePass == 3)
+		edge *= 1.0 - clamp(packedN.a, 0.0, 1.0);
+	edge *= smoothstep(0.5, 1.0, suProjected(depth * 0.225));
+	edge *= 1.0 - smoothstep(uNear, uFar, depth) / max(1.0, uFar);
+	vec3 ink = uColor.rgb;
+	if (uSuBlend == 1)
+		ink = src.rgb + ink * edge;
+	else if (uSuBlend == 2)
+		ink = 1.0 - (1.0 - src.rgb) * (1.0 - ink);
+	else if (uSuBlend == 3)
+		ink *= src.rgb;
+	else if (uSuBlend == 4)
+		ink = mix(2.0 * src.rgb * ink, 1.0 - 2.0 * (1.0 - src.rgb) * (1.0 - ink), step(vec3(0.5), src.rgb));
+	return vec4(mix(src.rgb, ink, edge), src.a);
+}
+
 void main()
 {
+	if (uOutlinePass >= 3)
+	{
+		gl_FragColor = suOutline();
+		return;
+	}
 	if (uOutlinePass == 0) // Detect edges
 	{
 		float z = viewDepth(vec2(0.0, 0.0));

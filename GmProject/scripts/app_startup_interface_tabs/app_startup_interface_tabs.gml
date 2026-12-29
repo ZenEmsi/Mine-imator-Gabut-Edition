@@ -868,6 +868,12 @@ function app_startup_interface_tabs()
 			tbx_pixelate_amount.suffix = "px"
 			tbx_outline_outer = new_textbox_decimals()
 			tbx_outline_inner = new_textbox_decimals()
+			tbx_outline_radius = new_textbox_decimals()
+			tbx_outline_strength = new_textbox_decimals()
+			tbx_outline_depth = new_textbox_decimals()
+			tbx_outline_fade = new_textbox_decimals()
+			tbx_outline_threshold = new_textbox_decimals()
+			tbx_outline_falloff = new_textbox_decimals()
 			
 			tbx_vignette_radius = new_textbox_integer()
 			tbx_vignette_radius.suffix = "%"
