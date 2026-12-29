@@ -327,7 +327,7 @@
 		"shaderpack": "Loading shaderpack",
 		"shaderpack_read": "Reading shaderpack settings...",
 		"shaderpack_compile": "Compiling shaderpack screen pass...",
-		"shaderpack_failed": "Shaderpack settings could not be loaded. Check the log or use OpenGL.",
+		"shaderpack_failed": "Shaderpack could not be loaded or compiled. Check the log for details.",
 		"shaderpack_profile_failed": "Could not read the shader settings text file."
 	},
 	"welcome/": {
@@ -1015,7 +1015,7 @@
 			"standard": "Standard mode",
 			"realistic": "Realistic mode",
 			"pass": "Render pass",
-			"shaderpack": "Shaderpack final effects (OpenGL)",
+			"shaderpack": "Shaderpack final effects",
 			"shaderpack/": {
 				"choose": "Choose shaderpack ZIP...",
 				"none": "Disabled",

@@ -9,7 +9,10 @@ function shaderpack_load_step()
 			popup_loading.load_wait = true
 		else
 		{
-			toast_new(e_toast.WARNING, text_get("loading/shaderpack_failed"))
+			var error_text = shaderpack_error()
+			if (error_text = "")
+				error_text = "Shaderpack could not be loaded. See latest.log for details."
+			toast_new(e_toast.WARNING, error_text)
 			load_next()
 		}
 		return
@@ -20,7 +23,12 @@ function shaderpack_load_step()
 	if (shaderpack_compile())
 		project_render_shaderpack_ready = true
 	else
-		toast_new(e_toast.WARNING, text_get("loading/shaderpack_failed"))
+	{
+		var error_text = shaderpack_error()
+		if (error_text = "")
+			error_text = "Shaderpack could not be compiled. See latest.log for details."
+		toast_new(e_toast.WARNING, error_text)
+	}
 
 	load_next()
 }

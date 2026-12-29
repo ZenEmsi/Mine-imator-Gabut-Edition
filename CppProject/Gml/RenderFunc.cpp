@@ -32,12 +32,25 @@ namespace CppProject
 
 	BoolType shaderpack_prepare(StringType archivePath, StringType profile, StringType customSettings)
 	{
-		return GetShaderPackAdapter().Load(archivePath.QStr(), profile.QStr(), customSettings.QStr());
+		ShaderPackAdapter& adapter = GetShaderPackAdapter();
+		const BoolType loaded = adapter.Load(archivePath.QStr(), profile.QStr(), customSettings.QStr());
+		if (!loaded)
+			WARNING("Shaderpack load failed: " + adapter.Error());
+		return loaded;
 	}
 
 	BoolType shaderpack_compile()
 	{
-		return GetShaderPackAdapter().CompileFinal();
+		ShaderPackAdapter& adapter = GetShaderPackAdapter();
+		const BoolType compiled = adapter.CompileFinal();
+		if (!compiled)
+			WARNING("Shaderpack compile failed: " + adapter.Error());
+		return compiled;
+	}
+
+	StringType shaderpack_error()
+	{
+		return StringType(GetShaderPackAdapter().Error());
 	}
 
 	StringType shaderpack_profile_names(StringType archivePath)
