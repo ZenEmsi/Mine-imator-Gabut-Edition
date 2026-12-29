@@ -279,6 +279,7 @@ function tl_value_default(valueid)
 		case e_value.TEXTURE_NORMAL_OBJ:
 		case e_value.SOUND_OBJ:
 		case e_value.TEXT_FONT: return null
+		case e_value.IK_STRETCH: return 0
 		case e_value.IK_BLEND:
 		case e_value.BEND_IK_INFLUENCE:
 		case e_value.LOOK_AT_BLEND:

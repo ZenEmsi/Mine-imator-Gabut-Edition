@@ -969,6 +969,8 @@ function app_startup_interface_tabs()
 			// IK
 			tbx_ik_blend = new_textbox_integer()
 			tbx_ik_blend.suffix = "%"
+			tbx_ik_stretch = new_textbox_integer()
+			tbx_ik_stretch.suffix = "%"
 			tbx_ik_angle_offset = new_textbox_ndecimals()
 			tbx_ik_angle_offset.suffix = "°"
 			tbx_bend_ik_influence = new_textbox_integer()

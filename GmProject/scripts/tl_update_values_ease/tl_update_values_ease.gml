@@ -38,7 +38,7 @@ function tl_update_values_ease(vid, cachechannel = false)
 			else if (vid >= e_value.BEND_ANGLE_LEGACY)
 				updateflags = e_tl_update.BEND
 		}
-		else if (vid >= e_value.PATH_OBJ && vid <= e_value.IK_ANGLE_OFFSET)
+		else if (vid >= e_value.PATH_OBJ && vid <= e_value.IK_STRETCH)
 		{
 			updateflags = e_tl_update.TRANSFORM
 			if (vid >= e_value.IK_TARGET)

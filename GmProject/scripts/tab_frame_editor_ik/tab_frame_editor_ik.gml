@@ -38,6 +38,11 @@ function tab_frame_editor_ik()
 		draw_meter("frame_editor/ik/blend", dx, dy, dw, round(tl_edit.value[e_value.IK_BLEND] * 100), 0, 100, 100, 1, tab.constraints.tbx_ik_blend, action_tl_frame_ik_blend)
 		tab_next()
 		
+		// Stretch
+		tab_control_meter()
+		draw_meter("frame_editor/ik/stretch", dx, dy, dw, round(tl_edit.value[e_value.IK_STRETCH] * 100), 0, 100, 0, 1, tab.constraints.tbx_ik_stretch, action_tl_frame_ik_stretch)
+		tab_next()
+		
 		tab_collapse_end()
 	}
 }

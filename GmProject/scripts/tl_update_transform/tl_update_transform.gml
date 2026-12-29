@@ -329,6 +329,9 @@ function tl_update_transform(usepaths, updatepose, hasik)
 		transformmatrix = matrix_multiply(part_joints_matrix[0], transformmatrix)
 		matrix_rotation = matrix_multiply(part_joints_matrix[0], matrix_rotation)
 		matrix_rotation_copy_outer = matrix_multiply(part_joints_matrix[0], matrix_rotation_copy_outer)
+		
+		// Stretch along the limb, before the joint rotation
+		transformmatrix = matrix_multiply(matrix_create(point3D(0), vec3(0), vec3(1, 1, part_ik_stretch)), transformmatrix)
 	}
 	
 	// Check body part model timeline is "Inherit pose" is enabled, look at parent of root model and search for matching body parts to inherit from
@@ -363,6 +366,7 @@ function tl_update_transform(usepaths, updatepose, hasik)
 				transformmatrix = matrix_multiply(posetl.part_joints_matrix[0], transformmatrix)
 				matrix_rotation = matrix_multiply(posetl.part_joints_matrix[0], matrix_rotation)
 				matrix_rotation_copy_outer = matrix_multiply(posetl.part_joints_matrix[0], matrix_rotation_copy_outer)
+				transformmatrix = matrix_multiply(matrix_create(point3D(0), vec3(0), vec3(1, 1, posetl.part_ik_stretch)), transformmatrix)
 			}
 		}
 	}
@@ -384,6 +388,12 @@ function tl_update_transform(usepaths, updatepose, hasik)
 			transformsca = vec3_mul(transformsca, par.transform_pose_scale)
 			tl = par
 		}
+		
+		// IK stretch is applied with the other scales
+		if (hasik)
+			transformsca[Z] *= part_ik_stretch
+		if (poseik)
+			transformsca[Z] *= posetl.part_ik_stretch
 		
 		// Remove scale
 		var transformparmat, transformnoscale;

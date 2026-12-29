@@ -12,6 +12,7 @@ function tl_update_ik_calculate()
 			part_joints_matrix = []
 			part_joints_bone_matrix = []
 			part_joint_bend_angle = 0
+			part_ik_stretch = 1
 			ik_target_prev = null
 			ik_target_angle_prev = null
 			ik_target_pos = [ 0, 0, 0 ]
@@ -19,6 +20,7 @@ function tl_update_ik_calculate()
 			ik_matrix_prev = null
 			ik_blend_prev = value[e_value.IK_BLEND]
 			ik_angle_offset_prev = value[e_value.IK_ANGLE_OFFSET]
+			ik_stretch_prev = value[e_value.IK_STRETCH]
 		}
 		
 		if (hadtarget)
@@ -37,7 +39,7 @@ function tl_update_ik_calculate()
 	mat = matrix_parent_pre_ik
 	
 	// Do we need to update?
-	var targetupdate, poleupdate, matupdate, blendupdate;
+	var targetupdate, poleupdate, matupdate, blendupdate, stretchupdate;
 	targetupdate = false
 	poleupdate = false
 	matupdate = (array_length(part_joints_pos) = 0)
@@ -61,8 +63,10 @@ function tl_update_ik_calculate()
 	
 	blendupdate = (ik_blend_prev != value[e_value.IK_BLEND])
 	ik_blend_prev = value[e_value.IK_BLEND]
+	stretchupdate = (ik_stretch_prev != value[e_value.IK_STRETCH])
+	ik_stretch_prev = value[e_value.IK_STRETCH]
 	
-	if (!blendupdate && !targetupdate && !poleupdate && !matupdate && (value[e_value.IK_ANGLE_OFFSET] = ik_angle_offset_prev))
+	if (!blendupdate && !stretchupdate && !targetupdate && !poleupdate && !matupdate && (value[e_value.IK_ANGLE_OFFSET] = ik_angle_offset_prev))
 		return 0
 	
 	ik_angle_offset_prev = value[e_value.IK_ANGLE_OFFSET]
@@ -121,6 +125,9 @@ function tl_update_ik_calculate()
 	bendmat = matrix_multiply(matrix_create(offsetpos, vec3(0), vec3(1)), matrix_multiply(model_part_get_bend_matrix(model_part, bend, point3D(0)), mat))
 	jointpos[2] = matrix_position(bendmat)
 	
+	// Only stretched when the target is out of reach
+	part_ik_stretch = 1
+	
 	// Only calculate IK if target is set
 	if (value[e_value.IK_TARGET] != null)
 	{
@@ -150,8 +157,13 @@ function tl_update_ik_calculate()
 		{
 			var dir = vec3_direction(jointpos[0], endpos);
 			
+			// Lengthen the limb towards the target
+			var reach = jointlength[0] + jointlength[1];
+			if (reach > 0)
+				part_ik_stretch = lerp(1, point3D_distance(jointpos[0], endpos) / reach, value[e_value.IK_STRETCH])
+			
 			for (var i = 1; i < array_length(jointpos); i++)
-				jointpos[i] = point3D_add(jointpos[i - 1], vec3_mul(dir, jointlength[i - 1]))
+				jointpos[i] = point3D_add(jointpos[i - 1], vec3_mul(dir, jointlength[i - 1] * part_ik_stretch))
 		}
 		else // Calculate inverse kinematics (FABRIK)
 		{

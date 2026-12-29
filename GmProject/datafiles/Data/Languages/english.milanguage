@@ -5540,7 +5540,8 @@
 			"target": "Target",
 			"blend": "Blend",
 			"angle_target": "Angle target",
-			"angle_offset": "Angle offset"
+			"angle_offset": "Angle offset",
+			"stretch": "Stretch"
 		},
 		"material": "MATERIAL",
 		"opacity": "Opacity",

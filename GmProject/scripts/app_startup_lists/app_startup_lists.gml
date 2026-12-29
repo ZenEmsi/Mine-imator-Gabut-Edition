@@ -233,6 +233,7 @@ function app_startup_lists()
 		"IK_BLEND",
 		"IK_TARGET_ANGLE",
 		"IK_ANGLE_OFFSET",
+		"IK_STRETCH",
 		"BEND_IK_TARGET",
 		"BEND_IK_INFLUENCE",
 		"LOOK_AT_TARGET",

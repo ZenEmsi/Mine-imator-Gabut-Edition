@@ -3,7 +3,7 @@ function tl_modifier_value_range(modifiertype)
 	switch (modifiertype)
 	{
 		case e_modifier.PATH: return [ e_value.PATH_OBJ, e_value.PATH_OFFSET ]
-		case e_modifier.IK: return [ e_value.IK_TARGET, e_value.IK_ANGLE_OFFSET ]
+		case e_modifier.IK: return [ e_value.IK_TARGET, e_value.IK_STRETCH ]
 		case e_modifier.BEND_IK: return [ e_value.BEND_IK_TARGET, e_value.BEND_IK_INFLUENCE ]
 		case e_modifier.LOOK_AT: return [ e_value.LOOK_AT_TARGET, e_value.LOOK_AT_BLEND ]
 		case e_modifier.COPY_POS: return [ e_value.POS_TARGET, e_value.COPY_POS_OFFSET_Z ]

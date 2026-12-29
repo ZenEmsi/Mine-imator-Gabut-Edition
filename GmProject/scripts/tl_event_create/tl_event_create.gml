@@ -377,6 +377,8 @@ function tl_event_create()
 	part_joints_matrix = []
 	part_joints_bone_matrix = []
 	part_joint_bend_angle = 0
+	part_ik_stretch = 1
+	ik_stretch_prev = 0
 	
 	tl_update_path()
 }
