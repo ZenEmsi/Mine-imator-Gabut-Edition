@@ -9,6 +9,14 @@ function render_high_update_jitter()
 	render_high_update_aa_jitter()
 	
 	// Shadows
+	if (render_ave_x)
+	{
+		if (render_sample_current > 0)
+			render_sun_shadow_jitter = vec2(random_range(0.0, pi * 2), random_range(0.6, 1.4))
+		else
+			render_sun_shadow_jitter = vec2(0.0, 1.0)
+	}
+
 	if (render_shadows && !project_render_shadows_jittered && project_render_shadows_blur_quality > 0 && render_sample_current > 0)
 	{
 		var pcsssamples, pcsskernel, diskangle;

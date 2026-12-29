@@ -3,15 +3,6 @@ function tab_renderer()
 	var dividew = content_width - floor(tab.scroll.needed * 12);
 	renderer_edit = tab.renderer
 	
-	draw_tooltip_label("render/renderer/tip", icons.INFO, e_toast.INFO)
-	
-	// Renderer
-	tab_control_togglebutton()
-	togglebutton_add("render/renderer/standard", setting_theme.dark ? icons.SPHERE_SHADING_DARK : icons.SPHERE_SHADING, e_renderer.STANDARD, renderer_edit = e_renderer.STANDARD, action_project_renderer)
-	togglebutton_add("render/renderer/realistic", setting_theme.dark ? icons.SPHERE_MATERIAL_DARK : icons.SPHERE_MATERIAL, e_renderer.REALISTIC, renderer_edit = e_renderer.REALISTIC, action_project_renderer)
-	draw_togglebutton("render/renderer", dx, dy)
-	tab_next()
-	
 	// Renderer presets
 	var presetname, presettext;
 	presetname = render_preset_map[?project_render_preset[renderer_edit]].name
@@ -22,7 +13,14 @@ function tab_renderer()
 		presettext = presetname
 	
 	tab_control_menu()
-	draw_button_menu("render/preset_" + renderer_name_list[renderer_edit], e_menu.LIST, dx, dy, dw, 24, project_render_preset[renderer_edit], presettext, action_project_render_preset)
+	draw_button_menu("render/settings", e_menu.LIST, dx, dy, dw, 24, project_render_preset[renderer_edit], presettext, action_project_render_preset)
+	tab_next()
+
+	// Renderer
+	tab_control_togglebutton()
+	togglebutton_add("render/engine/vanilla", null, e_renderer.STANDARD, renderer_edit = e_renderer.STANDARD, action_project_renderer)
+	togglebutton_add("render/engine/ave_x", null, e_renderer.REALISTIC, renderer_edit = e_renderer.REALISTIC, action_project_renderer)
+	draw_togglebutton("render/engine", dx, dy, true, true)
 	tab_next()
 	
 	var presetid, rendererset;
@@ -261,7 +259,7 @@ function tab_renderer()
 			if (!rendererset.shadows_jittered)
 			{
 				tab_control_meter()
-				draw_meter("render/shadows/blur_quality", dx, dy, dw, rendererset.shadows_blur_quality, 0, 64, 20, 1, tab.tbx_shadows_blur_quality, action_project_render_shadows_blur_quality)
+				draw_meter("render/shadows/blur_quality", dx, dy, dw, rendererset.shadows_blur_quality, 0, rendererset.ave_x ? 128 : 64, 20, 1, tab.tbx_shadows_blur_quality, action_project_render_shadows_blur_quality)
 				tab_next()
 			}
 		}

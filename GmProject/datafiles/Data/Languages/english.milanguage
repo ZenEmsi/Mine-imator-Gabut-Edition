@@ -4036,6 +4036,12 @@
 	},
 	"render": "RENDER SETTINGS",
 	"render/": {
+		"settings": "Render settings",
+		"engine": "Render Engine",
+		"engine/": {
+			"vanilla": "Vanilla+",
+			"ave_x": "AVE-X"
+		},
 		"special_effects": "SPECIAL EFFECTS",
 		"renderer": "Edit renderer...",
 		"renderer/": {

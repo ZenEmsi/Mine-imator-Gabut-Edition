@@ -186,6 +186,7 @@ function shader_startup_uniforms()
 		"uSunFar",
 		"uSunNear",
 		"uSunShadowDistance",
+		"uSunShadowJitter",
 		"uSunShadowScale",
 		"uTAAMatrix",
 		"uTentFilter",
