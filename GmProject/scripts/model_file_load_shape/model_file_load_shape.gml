@@ -15,19 +15,19 @@ function model_file_load_shape(map, res)
 		return null
 	}
 	
-	if (map[?"type"] != "mesh" && !ds_list_valid(map[?"from"]))
+	if (!ds_list_valid(map[?"from"]))
 	{
 		log("Missing array \"from\"")
 		return null
 	}
 	
-	if (map[?"type"] != "mesh" && !ds_list_valid(map[?"to"]))
+	if (!ds_list_valid(map[?"to"]))
 	{
 		log("Missing array \"to\"")
 		return null
 	}
 	
-	if (map[?"type"] != "mesh" && !ds_list_valid(map[?"uv"]))
+	if (!ds_list_valid(map[?"uv"]))
 	{
 		log("Missing array \"uv\"")
 		return null
@@ -163,8 +163,8 @@ function model_file_load_shape(map, res)
 		floor_box_uvs = other.floor_box_uvs
 		
 		// From/To
-		from_noscale = value_get_point3D(map[?"from"], vec3(0))
-		to_noscale = value_get_point3D(map[?"to"], vec3(0))
+		from_noscale = value_get_point3D(map[?"from"])
+		to_noscale = value_get_point3D(map[?"to"])
 		if (type = "plane")
 			to_noscale[Y] = from_noscale[Y]
 		
@@ -230,7 +230,7 @@ function model_file_load_shape(map, res)
 		matrix = matrix_create(position, vec3(0), vec3(1))
 		
 		// UV
-		uv = value_get_point2D(map[?"uv"], vec2(0))
+		uv = value_get_point2D(map[?"uv"])
 		
 		// Wind
 		wind_wave = e_vertex_wave.NONE
@@ -264,28 +264,6 @@ function model_file_load_shape(map, res)
 		}
 		else if (type = "plane")
 			vbuffer_default = model_shape_generate_plane(vec3(0), !has_vertex_offsets)
-		else if (type = "mesh")
-		{
-			var vertices = map[?"vertices"];
-			if (!ds_list_valid(vertices) || ds_list_size(vertices) < 3 || ds_list_size(vertices) mod 3 != 0)
-			{
-				log("Invalid mesh vertex list")
-				return null
-			}
-
-			vbuffer_start()
-			for (var v = 0; v < ds_list_size(vertices); v++)
-			{
-				var vertex = vertices[|v];
-				if (!ds_list_valid(vertex) || ds_list_size(vertex) < 8)
-				{
-					log("Invalid mesh vertex")
-					return null
-				}
-				vertex_add_real(vertex[|0], vertex[|1], vertex[|2], vertex[|3], vertex[|4], vertex[|5], vertex[|6], vertex[|7])
-			}
-			vbuffer_default = vbuffer_done()
-		}
 		else
 		{
 			vbuffer_default = null

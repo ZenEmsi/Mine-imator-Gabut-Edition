@@ -1679,8 +1679,7 @@ function enums()
 		IMPORT_WORLD			= -11,
 		DOWNLOAD_SKIN			= -12,
 		DOWNLOAD_SKIN_DONE		= -13,
-		IMPORT_ITEM_SHEET_DONE	= -14,
-		ICE_CUBE_RIG			= -15
+		IMPORT_ITEM_SHEET_DONE	= -14
 	}
 	
 	// Parts
