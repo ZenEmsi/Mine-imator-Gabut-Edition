@@ -3,6 +3,12 @@
 #include "Render/GraphicsApiHandler.hpp"
 #include "Render/Vertex.hpp"
 
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QStandardPaths>
+
 namespace CppProject
 {
     ID3D11InputLayout* Shader::d3dInputLayout[4] = { nullptr, nullptr, nullptr, nullptr };
@@ -460,13 +466,44 @@ namespace CppProject
         auto loadStage = [&](const QString& code, const QString& target, const QString& suffix, Heap<char>& dst, BoolType required)
         {
             QString path = cachePath(suffix);
+#if RELEASE_MODE
+            QByteArray cacheKeyData = code.toUtf8();
+            cacheKeyData.append('\0');
+            cacheKeyData += target.toUtf8();
+            cacheKeyData.append('\0');
+            cacheKeyData += "D3DCompileFlags:v1";
+            QString persistentPath = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
+                + "/Shaders/D3D11/"
+                + QString::fromLatin1(QCryptographicHash::hash(cacheKeyData, QCryptographicHash::Sha256).toHex())
+                + suffix;
+#endif
+
             if (!useCache || !QFile::exists(path))
             {
             #if !RELEASE_MODE
                 return CompileCodeD3D11(code, target, path, dst);
             #else
-                // Compile shaders without a precompiled copy at startup
-                return required && CompileCodeD3D11(code, target, path, dst);
+                if (useCache)
+                {
+                    QFile file(persistentPath);
+                    if (file.open(QFile::ReadOnly))
+                    {
+                        dst = file.readAll();
+                        if (dst.Size() > 0)
+                            return true;
+                    }
+                }
+
+                if (!required || !CompileCodeD3D11(code, target, path, dst))
+                    return false;
+
+                QDir().mkpath(QFileInfo(persistentPath).absolutePath());
+                QSaveFile file(persistentPath);
+                if (file.open(QFile::WriteOnly) && file.write(dst.Data(), dst.Size()) == dst.Size())
+                {
+                    file.commit();
+                }
+                return true;
             #endif
             }
 

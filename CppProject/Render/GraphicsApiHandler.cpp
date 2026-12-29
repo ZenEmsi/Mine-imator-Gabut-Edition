@@ -50,7 +50,11 @@ namespace CppProject
 		if (IS_D3D11)
 		{
 			// Create device
-			D3D_FEATURE_LEVEL featureLevels[] = { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0 };
+			D3D_FEATURE_LEVEL featureLevels[] = {
+				D3D_FEATURE_LEVEL_11_0,
+				D3D_FEATURE_LEVEL_10_1,
+				D3D_FEATURE_LEVEL_10_0
+			};
 			UINT creationFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
 		#if DEBUG_MODE
 			creationFlags |= D3D11_CREATE_DEVICE_DEBUG;
