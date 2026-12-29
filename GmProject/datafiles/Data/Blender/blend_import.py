@@ -1,7 +1,7 @@
 """Load the original Blender rig as a transient Mine-imator runtime model.
 
 Run with Blender 4.2+ in background mode:
-  blender --background ice_cube.blend --python export_ice_cube_mimodel.py -- output_dir
+  blender --background ice_cube.blend --python blend_import.py -- output_dir
 
 Each evaluated triangle is assigned to its strongest deform bone. This preserves
 all bone pivots and a practical posing hierarchy while avoiding a runtime GPU
@@ -15,6 +15,12 @@ import shutil
 import sys
 from collections import defaultdict
 from pathlib import Path
+from mathutils import Matrix
+
+
+# Mine-imator models use Y-up and Minecraft pixel units (16 units per Blender unit).
+BLENDER_TO_MINEIMATOR = Matrix(((1, 0, 0), (0, 0, 1), (0, -1, 0)))
+MODEL_UNITS_PER_BLENDER_UNIT = 16.0
 
 
 def args_after_separator():
@@ -25,6 +31,15 @@ def args_after_separator():
 
 def round_vec(values):
     return [round(float(value), 6) for value in values]
+
+
+def convert_position(value):
+    converted = BLENDER_TO_MINEIMATOR @ value
+    return converted * MODEL_UNITS_PER_BLENDER_UNIT
+
+
+def convert_normal(value):
+    return (BLENDER_TO_MINEIMATOR @ value).normalized()
 
 
 def main():
@@ -79,7 +94,8 @@ def main():
                     local_pos = bone_inverse @ world_pos
                     source_normal = mesh.corner_normals[loop_index].vector
                     world_normal = object_normal_matrix @ source_normal
-                    local_normal = (bone_normal_matrix @ world_normal).normalized()
+                    local_normal = convert_normal((bone_normal_matrix @ world_normal).normalized())
+                    local_pos = convert_position(local_pos)
                     uv = uv_layer[loop_index].uv if uv_layer else (0.0, 0.0)
                     vertices_by_bone[bone_name].append([
                         *round_vec(local_pos), *round_vec(local_normal), *round_vec(uv)
@@ -95,10 +111,13 @@ def main():
     def make_part(bone):
         local = bone.matrix_local if bone.parent is None else bone.parent.matrix_local.inverted_safe() @ bone.matrix_local
         position, rotation, scale = local.decompose()
-        euler = rotation.to_euler("XYZ")
+        converted_rotation = (
+            BLENDER_TO_MINEIMATOR @ rotation.to_matrix() @ BLENDER_TO_MINEIMATOR.inverted()
+        )
+        euler = converted_rotation.to_euler("XYZ")
         part = {
             "name": bone.name,
-            "position": round_vec(position),
+            "position": round_vec(convert_position(position)),
             "rotation": round_vec([math.degrees(value) for value in euler]),
             "scale": round_vec(scale),
             "locked": False,
