@@ -22,9 +22,8 @@ function tab_renderer()
 
 	// Renderer
 	tab_control_togglebutton()
-	togglebutton_add("render/engine/vanilla", null, e_renderer.STANDARD, renderer_edit = e_renderer.STANDARD, action_project_render_engine)
-	togglebutton_add("render/engine/realistic", null, e_renderer.REALISTIC, renderer_edit = e_renderer.REALISTIC && !rendererset.ave_x, action_project_render_engine)
-	togglebutton_add("render/engine/ave_x", null, e_renderer.AVEX, renderer_edit = e_renderer.REALISTIC && rendererset.ave_x, action_project_render_engine)
+	togglebutton_add("render/engine/vanilla", null, e_renderer.STANDARD, renderer_edit = e_renderer.STANDARD, action_project_renderer)
+	togglebutton_add("render/engine/realistic", null, e_renderer.REALISTIC, renderer_edit = e_renderer.REALISTIC, action_project_renderer)
 	draw_togglebutton("render/engine", dx, dy, true, true)
 	tab_next()
 	
@@ -63,9 +62,9 @@ function tab_renderer()
 	
 	if (renderer_edit = e_renderer.REALISTIC)
 	{
-		// AVE-X controls are shown only for the AVE-X engine mode.
+		// AVE-X is a toggle independent from the Realistic renderer selection.
 		tab_control_switch()
-		draw_button_collapse("render/ave_x_settings", collapse_map[?"render/ave_x_settings"], null, true, "render/ave_x_settings", "render/ave_x_settings_tip")
+		draw_button_collapse("render/ave_x_settings", collapse_map[?"render/ave_x_settings"], action_project_render_ave_x, rendererset.ave_x, "render/ave_x_settings", "render/ave_x_settings_tip")
 		tab_next()
 		if (rendererset.ave_x && collapse_map[?"render/ave_x_settings"])
 		{

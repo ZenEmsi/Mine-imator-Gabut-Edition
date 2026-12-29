@@ -11,7 +11,7 @@ function action_lib_model(res)
 	else
 	{
 		var fn = "";
-		if (res = "ice_cube_rig")
+		if (res = e_option.ICE_CUBE_RIG)
 		{
 			res = model_builtin_load_ice_cube()
 			if (res = null)
