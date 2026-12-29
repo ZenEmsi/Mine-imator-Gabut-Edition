@@ -104,6 +104,25 @@ def main():
             "locked": False,
             "parts": [],
         }
+        links = {}
+        pose_bone = armature.pose.bones.get(bone.name)
+        if pose_bone:
+            for constraint in pose_bone.constraints:
+                target = getattr(constraint, "target", None)
+                subtarget = getattr(constraint, "subtarget", "")
+                if target != armature or not subtarget or constraint.influence < 0.999:
+                    continue
+                if constraint.type == "COPY_LOCATION":
+                    links.setdefault("copy_pos_target", subtarget)
+                elif constraint.type == "COPY_ROTATION":
+                    links.setdefault("copy_rot_target", subtarget)
+                elif constraint.type == "COPY_SCALE":
+                    links.setdefault("copy_scale_target", subtarget)
+                elif constraint.type == "COPY_TRANSFORMS":
+                    links.setdefault("copy_pos_target", subtarget)
+                    links.setdefault("copy_rot_target", subtarget)
+                    links.setdefault("copy_scale_target", subtarget)
+        part.update(links)
         data = vertices_by_bone.get(bone.name)
         if data:
             mins = [min(vertex[i] for vertex in data) for i in range(3)]

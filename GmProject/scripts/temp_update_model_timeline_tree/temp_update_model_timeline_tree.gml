@@ -184,6 +184,18 @@ function temp_update_model_timeline_tree(hobj = null)
 			}
 			
 			tl_update_part_list(temp.model_file, id)
+
+			// Link bundled rig controls using native copy constraint modifiers
+			for (var p = 0; p < ds_list_size(part_list); p++)
+			{
+				var parttimeline = part_list[|p];
+				if (parttimeline.model_part = null)
+					continue
+
+				model_timeline_link_constraint(parttimeline, e_modifier.COPY_POS, parttimeline.model_part.copy_pos_target_name, e_value.POS_TARGET)
+				model_timeline_link_constraint(parttimeline, e_modifier.COPY_ROT, parttimeline.model_part.copy_rot_target_name, e_value.ROT_TARGET)
+				model_timeline_link_constraint(parttimeline, e_modifier.COPY_SCALE, parttimeline.model_part.copy_scale_target_name, e_value.SCALE_TARGET)
+			}
 		}
 		
 		tl_update_type_name()

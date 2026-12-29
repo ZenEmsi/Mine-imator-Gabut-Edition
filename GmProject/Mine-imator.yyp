@@ -2303,6 +2303,7 @@
     {"id":{"name":"model_file_load_part","path":"scripts/model_file_load_part/model_file_load_part.yy",},},
     {"id":{"name":"model_file_load_shape","path":"scripts/model_file_load_shape/model_file_load_shape.yy",},},
     {"id":{"name":"model_builtin_load_ice_cube","path":"scripts/model_builtin_load_ice_cube/model_builtin_load_ice_cube.yy",},},
+    {"id":{"name":"model_timeline_link_constraint","path":"scripts/model_timeline_link_constraint/model_timeline_link_constraint.yy",},},
     {"id":{"name":"model_file_load_texture_material","path":"scripts/model_file_load_texture_material/model_file_load_texture_material.yy",},},
     {"id":{"name":"model_file_load_texture_normal","path":"scripts/model_file_load_texture_normal/model_file_load_texture_normal.yy",},},
     {"id":{"name":"model_file_load_texture","path":"scripts/model_file_load_texture/model_file_load_texture.yy",},},

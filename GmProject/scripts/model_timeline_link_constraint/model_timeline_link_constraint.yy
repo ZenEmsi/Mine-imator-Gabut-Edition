@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"model_timeline_link_constraint",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"model_timeline_link_constraint",
+  "parent":{
+    "name":"Model",
+    "path":"folders/Scripts/App/Actions/Resources.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}
