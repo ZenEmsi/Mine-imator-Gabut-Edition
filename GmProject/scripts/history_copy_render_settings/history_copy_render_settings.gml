@@ -70,6 +70,7 @@ function history_copy_render_settings(obj)
 	project_render_opaque_leaves = obj.project_render_opaque_leaves
 	project_render_liquid_animation = obj.project_render_liquid_animation
 	project_render_alpha_mode = obj.project_render_alpha_mode
+	project_render_effects_last = obj.project_render_effects_last
 	
 	project_render_block_emissive = obj.project_render_block_emissive
 	project_render_block_subsurface = obj.project_render_block_subsurface

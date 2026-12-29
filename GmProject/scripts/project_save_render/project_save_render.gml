@@ -2,6 +2,7 @@ function project_save_render()
 {
 	json_save_object_start("render")
 		json_save_var("render_godray_step", project_render_godray_step)
+		json_save_var_bool("render_effects_last", project_render_effects_last)
 		json_save_var("render_ssao_ratio", project_render_ssao_ratio)
 		json_save_var("render_ssao_ratio_balance", project_render_ssao_ratio_balance)
 		

@@ -1,8 +1,11 @@
-function render_high_samples_unpack(hdr)
-{
-	render_target = surface_require(render_target, render_width, render_height)
+/// @arg tonemap
+/// @arg source
+/// @arg strength
+/// @arg target
 
-	surface_set_target(render_target)
+function render_high_samples_unpack(tonemap, source, strength, target)
+{
+	surface_set_target(target)
 	{
 		draw_clear_alpha(c_black, 0)
 		
@@ -10,7 +13,7 @@ function render_high_samples_unpack(hdr)
 		with (render_shader_obj)
 		{
 			shader_set(shader)
-			shader_high_samples_unpack_set(hdr)
+			shader_high_samples_unpack_set(tonemap, source, strength)
 		}
 
 		gpu_set_blendmode_ext(bm_one, bm_zero)

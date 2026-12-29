@@ -70,6 +70,10 @@ function tab_renderer()
 		draw_dragger("render/samples", dx, dy, dragger_width, rendererset.samples, .5, 1, 256, 24, 1, tab.tbx_samples, action_project_render_samples)
 		tab_next()
 		
+		tab_control_switch()
+		draw_switch("render/effects_last", dx, dy, project_render_effects_last, action_project_render_effects_last, "render/effects_last_tip")
+		tab_next()
+		
 		// Performance warning
 		if (render_high_get_realistic_warning(render_preset_edit))
 			draw_tooltip_label("render/renderer/realistic_warning", icons.WARNING_TRIANGLE, e_toast.WARNING)

@@ -3,6 +3,8 @@ function project_load_render(map)
 	if (!ds_map_valid(map))
 		return 0
 
+	project_render_effects_last = value_get_real(map[?"render_effects_last"], true)
+
 	// A balance of 0 keeps older projects unchanged
 	project_render_ssao_ratio = value_get_real(map[?"render_ssao_ratio"], 0.222)
 	project_render_ssao_ratio_balance = value_get_real(map[?"render_ssao_ratio_balance"], 0)

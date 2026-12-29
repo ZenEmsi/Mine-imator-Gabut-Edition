@@ -4054,6 +4054,8 @@
 			"custom": "Custom"
 		},
 		"samples": "Samples",
+		"effects_last": "Camera effects after last sample",
+		"effects_last_tip": "Faster: camera effects are only drawn once sampling is finished.",
 		"godray/": {
 			"quality": "God ray quality"
 		},

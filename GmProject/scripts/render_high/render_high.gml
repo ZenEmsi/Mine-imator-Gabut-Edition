@@ -136,7 +136,7 @@ function render_high()
 	
 	// Strength is a multiplier of the default 180-degree exposure
 	// Convert it to a fraction of a full frame interval using 180 / 360 = 0.5
-	var owner, strength, timespan, hdrsamples;
+	var owner, strength, timespan, hdrsamples, effectsnow, deferbloom, camerabloom, cameralensdirt;
 	var samplestart, sampleend, finalsurf;
 	owner = render_surface_pool_current.owner
 	strength = render_motion_blur_strength(owner) * 0.5
@@ -165,6 +165,21 @@ function render_high()
 			samplestart = render_samples - 1
 			sampleend = render_samples
 		}
+	}
+	
+	// Camera effects can wait for the last sample, timeline playback always shows them
+	effectsnow = (
+		!render_use_samples || render_samples_done || render_samples >= app.project_render_samples || app.timeline_playing ||
+		(!app.project_render_effects_last && render_active = null))
+	
+	// Glow lens dirt is collected from every sample, so bloom stays in the sample loop with it
+	deferbloom = (hdrsamples && render_camera_bloom && !render_camera_lens_dirt_glow)
+	camerabloom = render_camera_bloom
+	cameralensdirt = render_camera_lens_dirt
+	if (deferbloom)
+	{
+		render_camera_bloom = false
+		render_camera_lens_dirt = false
 	}
 	
 	var center, samplestate, camerablur;
@@ -309,10 +324,39 @@ function render_high()
 	if (render_use_samples)
 		render_samples_world_id = render_world_id
 
+	render_camera_bloom = camerabloom
+	render_camera_lens_dirt = cameralensdirt
+	
 	if (render_use_samples)
 	{
-		render_high_samples_unpack(hdrsamples)
+		render_target = surface_require(render_target, render_width, render_height)
+		
+		if (deferbloom && effectsnow)
+		{
+			// Average the samples, apply bloom once, then tonemap
+			render_surface_hdr_average = surface_require(render_surface_hdr_average, render_width, render_height, false, surface_rgba16float)
+			render_high_samples_unpack(false, render_surface_samples, 1 / render_samples, render_surface_hdr_average)
+			
+			render_fx_refresh(false, true, true)
+			var bloomsurf = render_fx(render_surface_hdr_average, false, true, true);
+			render_high_samples_unpack(true, bloomsurf, 1, render_target)
+		}
+		else
+			render_high_samples_unpack(hdrsamples, render_surface_samples, 1 / render_samples, render_target)
+		
 		finalsurf = render_target
+	}
+	
+	if (!effectsnow)
+	{
+		render_camera_ca = false
+		render_camera_distort = false
+		render_camera_cc = false
+		render_camera_grain = false
+		render_camera_vignette = false
+		render_camera_vhs = false
+		render_camera_pixelate = false
+		render_camera_outline = false
 	}
 
 	// Apply basic post-process effects

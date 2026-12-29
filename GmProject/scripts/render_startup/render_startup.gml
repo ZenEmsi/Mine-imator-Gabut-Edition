@@ -153,7 +153,7 @@ function render_startup()
 			  render_surface_diffuse, render_surface_material, render_surface_shadows, render_surface_specular, render_surface_lens,
 			  render_surface_mask, render_surface_fog, render_surface_sss, render_surface_sss_range, render_surface_glow,
 			  render_surface_indirect_raydata, render_surface_reflections_raydata,
-			  render_surface_samples, render_surface_post, render_surface_specular_base, depth_near, depth_far, render_fx_index;
+			  render_surface_samples, render_surface_post, render_surface_specular_base, render_surface_hdr_average, depth_near, depth_far, render_fx_index;
 
 	render_surface_pool_list = ds_list_create()
 	render_surface_pool_current = null
@@ -203,6 +203,7 @@ function render_startup()
 	render_surface_lens = null
 	
 	render_surface_samples = null
+	render_surface_hdr_average = null
 	render_surface_post[0] = null
 	render_surface_post[1] = null
 	render_surface_specular_base = null
@@ -236,6 +237,7 @@ function render_startup()
 	project_render_dof_quality = 16
 	project_render_ssao_ratio = 0.222
 	project_render_ssao_ratio_balance = 0
+	project_render_effects_last = true
 	project_render_dof_realistic_blur = false
 	project_render_motion_blur_quality = motion_blur_quality_default
 	

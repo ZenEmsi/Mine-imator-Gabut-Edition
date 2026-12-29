@@ -14,3 +14,12 @@ function action_project_render_samples(value, add)
 	if (settings.samples < samples)
 		render_samples = -1
 }
+
+function action_project_render_effects_last(enabled)
+{
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_effects_last, project_render_effects_last, enabled, true)
+	
+	project_render_effects_last = enabled
+	render_samples = -1
+}
