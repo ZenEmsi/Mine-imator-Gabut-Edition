@@ -35,7 +35,7 @@ namespace CppProject
 		// so users can install and use them without having Blender installed.
 		const QString bundledModel = source + ".runtime.json";
 		if (QFileInfo::exists(bundledModel))
-			return StringType(bundledModel.toStdString());
+			return StringType(bundledModel);
 
 		if (blenderPath.isEmpty() || !QFileInfo::exists(blenderPath))
 		{
@@ -57,7 +57,7 @@ namespace CppProject
 		const QString outputDir = cacheRoot + "/" + key;
 		const QString outputJson = outputDir + "/model.json";
 		if (QFileInfo::exists(outputJson))
-			return StringType(outputJson.toStdString());
+			return StringType(outputJson);
 		if (!QDir().mkpath(outputDir))
 			return StringType("");
 
@@ -71,7 +71,7 @@ namespace CppProject
 			QMessageBox::critical(nullptr, "Blender import failed", QString::fromLocal8Bit(process.readAll().left(6000)));
 			return StringType("");
 		}
-		return StringType(outputJson.toStdString());
+		return StringType(outputJson);
 	}
 
 	QStringList GetFilenameFilterList(StringType str);
