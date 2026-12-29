@@ -539,6 +539,7 @@
         "shaderpack_compile": { "return": "bool", "args": [] },
         "shaderpack_error": { "return": "string", "args": [] },
         "shaderpack_prepare": { "return": "bool", "args": [ "string", "string", "string" ] },
+        "shaderpack_profile_option": { "return": "string", "args": [ "string" ] },
         "shaderpack_profile_names": { "return": "string", "args": [ "string" ] },
         "shaderpack_read_profile": { "return": "string", "args": [ "string" ] },
         "shaders_are_supported": { "return": "bool", "args": [] },

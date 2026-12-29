@@ -53,6 +53,11 @@ namespace CppProject
 		return StringType(GetShaderPackAdapter().Error());
 	}
 
+	StringType shaderpack_profile_option(StringType name)
+	{
+		return StringType(GetShaderPackAdapter().ProfileOption(name.QStr()));
+	}
+
 	StringType shaderpack_profile_names(StringType archivePath)
 	{
 		ShaderPackAdapter& adapter = GetShaderPackAdapter();

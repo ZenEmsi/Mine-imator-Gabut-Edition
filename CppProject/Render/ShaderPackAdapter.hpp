@@ -20,6 +20,7 @@ namespace CppProject
 #endif
 		QString Source(const QString& pass, const QString& stage) const;
 		QStringList Profiles() const { return profiles; }
+		QString ProfileOption(const QString& name) const { return profileOptions.value(name); }
 		IntType Apply(const QString& archivePath, const QString& profile, const QString& customSettings, IntType sourceSurface);
 		QString Error() const { return error; }
 		QString ArchivePath() const { return archivePath; }
