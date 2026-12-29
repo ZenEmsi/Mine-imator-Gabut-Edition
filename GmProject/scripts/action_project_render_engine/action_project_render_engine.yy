@@ -1,0 +1,13 @@
+{
+  "%Name":"action_project_render_engine",
+  "%Type":"GMScript",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"action_project_render_engine",
+  "parent":{
+    "name":"Project",
+    "path":"folders/Scripts/Project.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

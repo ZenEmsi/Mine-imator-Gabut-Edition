@@ -4041,6 +4041,7 @@
 		"engine": "Render Engine",
 		"engine/": {
 			"vanilla": "Vanilla+",
+			"realistic": "Realistic",
 			"ave_x": "AVE-X"
 		},
 		"special_effects": "SPECIAL EFFECTS",
