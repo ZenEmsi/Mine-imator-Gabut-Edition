@@ -99,7 +99,7 @@ float getSunShadow(
 		float shadow = 0.0;
 		for (int i = 0; i < 128; i++)
 		{
-			if (i > uShadowBlurQuality)
+			if (i >= uShadowBlurQuality)
 				break;
 			float radius = sqrt(float(i) + 0.5) / sqrt(float(uShadowBlurQuality));
 			float theta = float(i) * 2.399963 + uSunShadowJitter.x;

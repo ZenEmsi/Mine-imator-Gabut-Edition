@@ -4060,7 +4060,8 @@
 			"custom": "Custom"
 		},
 		"samples": "Samples",
-		"ave_x": "AVE-X",
+		"ave_x": "AVE-X enhancements",
+		"ave_x_settings_tip": "Optional AVE-X rendering features and quality controls.",
 		"ave_denoise": "AVE-X indirect denoiser",
 		"ave_ghost": "Reject out-of-focus bleed",
 		"ave_probe": "Skysphere reflections",

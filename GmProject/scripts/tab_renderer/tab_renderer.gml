@@ -63,11 +63,11 @@ function tab_renderer()
 	
 	if (renderer_edit = e_renderer.REALISTIC)
 	{
-		// AVE-X settings belong to the Realistic preset.
+		// AVE-X enhancements belong to the Realistic preset.
 		tab_control_switch()
-		draw_button_collapse("render/ave_x", collapse_map[?"render/ave_x"], action_project_render_ave_x, rendererset.ave_x, "render/ave_x")
+		draw_button_collapse("render/ave_x_settings", collapse_map[?"render/ave_x_settings"], action_project_render_ave_x, rendererset.ave_x, "render/ave_x_settings", "render/ave_x_settings_tip")
 		tab_next()
-		if (rendererset.ave_x && collapse_map[?"render/ave_x"])
+		if (rendererset.ave_x && collapse_map[?"render/ave_x_settings"])
 		{
 			tab_collapse_start()
 			tab_control_switch()
