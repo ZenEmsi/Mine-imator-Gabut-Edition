@@ -49,7 +49,10 @@ def main():
     if armature is None:
         raise RuntimeError("Could not find the 'Ice Cube' armature")
 
-    armature.data.pose_position = "REST"
+    # The rig places several deform bones with constraints. Export its evaluated
+    # default pose instead of raw rest matrices so detached Blender control bones
+    # line up when represented by Mine-imator's ordinary parent transforms.
+    armature.data.pose_position = "POSE"
     bpy.context.view_layer.update()
     depsgraph = bpy.context.evaluated_depsgraph_get()
     deform_bones = {bone.name: bone for bone in armature.data.bones if bone.use_deform}
@@ -84,7 +87,7 @@ def main():
                     skipped_triangles += 1
                     continue
                 bone_name = max(score, key=score.get)
-                bone_matrix = armature.matrix_world @ deform_bones[bone_name].matrix_local
+                bone_matrix = armature.matrix_world @ armature.pose.bones[bone_name].matrix
                 bone_inverse = bone_matrix.inverted_safe()
                 bone_normal_matrix = bone_matrix.to_3x3().inverted_safe().transposed()
                 object_normal_matrix = evaluated.matrix_world.to_3x3()
@@ -109,7 +112,8 @@ def main():
             child_lists[bone.parent.name].append(bone)
 
     def make_part(bone):
-        local = bone.matrix_local if bone.parent is None else bone.parent.matrix_local.inverted_safe() @ bone.matrix_local
+        pose_bone = armature.pose.bones[bone.name]
+        local = pose_bone.matrix if bone.parent is None else armature.pose.bones[bone.parent.name].matrix.inverted_safe() @ pose_bone.matrix
         position, rotation, scale = local.decompose()
         converted_rotation = (
             BLENDER_TO_MINEIMATOR @ rotation.to_matrix() @ BLENDER_TO_MINEIMATOR.inverted()
