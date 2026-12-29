@@ -20,6 +20,10 @@ function history_copy_render_settings(obj)
 	project_render_shadows_transparent = obj.project_render_shadows_transparent
 	project_render_shadows_blur_quality = obj.project_render_shadows_blur_quality
 	project_render_dof_quality = obj.project_render_dof_quality
+	project_render_outline = obj.project_render_outline
+	project_render_outline_outer = obj.project_render_outline_outer
+	project_render_outline_inner = obj.project_render_outline_inner
+	project_render_outline_color = obj.project_render_outline_color
 	project_render_dof_realistic_blur = obj.project_render_dof_realistic_blur
 	project_render_motion_blur_quality = obj.project_render_motion_blur_quality
 	project_render_shadows_blur_size = obj.project_render_shadows_blur_size

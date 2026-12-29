@@ -3,6 +3,12 @@ function project_load_render(map)
 	if (!ds_map_valid(map))
 		return 0
 
+	// Projects without outline settings have it turned off
+	project_render_outline = value_get_real(map[?"render_outline"], false)
+	project_render_outline_outer = value_get_real(map[?"render_outline_outer"], 3)
+	project_render_outline_inner = value_get_real(map[?"render_outline_inner"], 1)
+	project_render_outline_color = value_get_color(map[?"render_outline_color"], c_black)
+
 	project_render_godray_step = clamp(round(value_get_real(map[?"render_godray_step"], project_render_godray_step)), 8, 128)
 
 	var custom = render_preset_map[?"custom"];

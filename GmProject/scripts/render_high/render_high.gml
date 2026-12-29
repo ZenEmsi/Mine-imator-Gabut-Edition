@@ -320,6 +320,7 @@ function render_high()
 	{
 		render_fx_refresh(false, true)
 		finalsurf = render_fx(finalsurf, false, true)
+		finalsurf = render_outline(finalsurf)
 		
 		if (app.project_render_aa && app.project_render_aa_mode = e_aa_mode.FXAA)
 			finalsurf = render_fx_aa(finalsurf)

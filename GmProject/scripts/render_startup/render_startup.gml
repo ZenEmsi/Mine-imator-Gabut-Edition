@@ -177,6 +177,11 @@ function render_startup()
 	}
 	
 	render_surface_depth = null
+	
+	globalvar render_surface_outline_depth, render_surface_outline_mask, render_surface_outline_dist;
+	render_surface_outline_depth = null
+	render_surface_outline_mask = null
+	render_surface_outline_dist = null
 	render_surface_depth_low = null
 	render_surface_volume_front = null
 	render_surface_volume_back = null
@@ -228,6 +233,10 @@ function render_startup()
 			  render_pcss_kernel, render_pcss_kernel_rotated, render_pcss_quality_prev;
 	
 	project_render_dof_quality = 16
+	project_render_outline = false
+	project_render_outline_outer = 3
+	project_render_outline_inner = 1
+	project_render_outline_color = c_black
 	project_render_dof_realistic_blur = false
 	project_render_motion_blur_quality = motion_blur_quality_default
 	

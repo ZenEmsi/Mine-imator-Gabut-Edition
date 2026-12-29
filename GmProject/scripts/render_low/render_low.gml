@@ -67,6 +67,7 @@ function render_low()
 		render_volumetric_fog(surf, render_surface_depth)
 
 	finalsurf = render_fx(surf)
+	finalsurf = render_outline(finalsurf)
 	if (needdepth)
 		render_surface_depth = cacheddepth
 	

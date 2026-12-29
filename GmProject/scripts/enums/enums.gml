@@ -1532,6 +1532,7 @@ function enums()
 		FOG_VOLUME_BOUNDS_MIN,
 		FOG_VOLUME_BOUNDS_MAX,
 		VOLUME_DEPTH,
+		OUTLINE_PASS,
 		amount
 	} // Update shader_startup_uniforms() when adding uniforms
 

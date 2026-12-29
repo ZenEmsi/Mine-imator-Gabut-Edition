@@ -465,10 +465,8 @@ namespace CppProject
             #if !RELEASE_MODE
                 return CompileCodeD3D11(code, target, path, dst);
             #else
-                if (required)
-                    WARNING("No cache found for shader: " + name);
-               
-                return false;
+                // Compile shaders without a precompiled copy at startup
+                return required && CompileCodeD3D11(code, target, path, dst);
             #endif
             }
 
@@ -594,7 +592,6 @@ namespace CppProject
         }
 	}
 
-#if !RELEASE_MODE
 	BoolType Shader::CompileCodeD3D11(const QString& code, const QString& target, const QString& cacheName, Heap<char>& dst)
 	{
         ID3DBlob* data = nullptr;
@@ -628,6 +625,9 @@ namespace CppProject
         memcpy(dst.data, data->GetBufferPointer(), data->GetBufferSize());
         data->Release();
 
+    #if RELEASE_MODE
+        return true;
+    #else
         // Write to file
         QFile file(cacheName);
         AddPerms(file);
@@ -639,7 +639,7 @@ namespace CppProject
         file.write(dst.Data(), dst.Size());
 
         return true;
+    #endif
 	}
-#endif
 }
 #endif

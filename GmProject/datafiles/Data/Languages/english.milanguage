@@ -4067,6 +4067,13 @@
 			"realistic_blur": "Realistic Blur",
 			"realistic_blur_tip": "Handles blurring objects better, but adds noise."
 		},
+		"outline": "Outline",
+		"outline_tip": "Draws lines around objects and along their edges.",
+		"outline/": {
+			"outer": "Outer radius",
+			"inner": "Inner radius",
+			"color": "Color"
+		},
 		"ssao": "Ambient occlusion",
 		"ssao_tip": "Darkens areas that are less exposed to light.",
 		"ssao/": {

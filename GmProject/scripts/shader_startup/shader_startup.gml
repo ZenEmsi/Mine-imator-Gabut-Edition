@@ -70,6 +70,7 @@ function shader_startup()
 		new_shader("shader_blur")
 		new_shader("shader_color_correction")
 		new_shader("shader_vignette")
+		new_shader("shader_outline_lines")
 		new_shader("shader_noise")
 		new_shader("shader_ca")
 		new_shader("shader_distort")
@@ -512,6 +513,18 @@ function shader_startup()
 		new_shader_uniform(e_uniform.SATURATION)
 		new_shader_uniform(e_uniform.VIBRANCE)
 		new_shader_uniform(e_uniform.COLOR_BURN)
+	}
+	
+	with (shader_map[?shader_outline_lines])
+	{
+		new_shader_uniform(e_uniform.OUTLINE_PASS)
+		new_shader_uniform(e_uniform.TEX_SIZE)
+		new_shader_uniform(e_uniform.NEAR)
+		new_shader_uniform(e_uniform.FAR)
+		new_shader_uniform(e_uniform.THRESHOLD)
+		new_shader_uniform(e_uniform.RADIUS)
+		new_shader_uniform(e_uniform.POWER)
+		new_shader_uniform(e_uniform.COLOR)
 	}
 	
 	with (shader_map[?shader_vignette])

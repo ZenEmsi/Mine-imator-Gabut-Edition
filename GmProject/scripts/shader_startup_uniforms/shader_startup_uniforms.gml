@@ -255,6 +255,7 @@ function shader_startup_uniforms()
 		"uFogColorRampDirection",
 		"uFogVolumeBoundsMin",
 		"uFogVolumeBoundsMax",
-		"uVolumeDepth"
+		"uVolumeDepth",
+		"uOutlinePass"
 	]
 }
