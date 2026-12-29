@@ -172,6 +172,7 @@ function render_setup(target, camera, owner, wid, hei)
 	render_camera_distort = false
 	render_camera_vhs = false
 	render_camera_pixelate = false
+	render_camera_outline = false
 
 	render_camera_lens_dirt = false
 	render_camera_lens_dirt_bloom = false
@@ -202,6 +203,7 @@ function render_setup(target, camera, owner, wid, hei)
 			render_camera_ca = render_camera_effect_enabled[e_cam_fx.CA]
 			render_camera_distort = render_camera_effect_enabled[e_cam_fx.DISTORT]
 			render_camera_pixelate = render_camera_effect_enabled[e_cam_fx.PIXELATE]
+			render_camera_outline = render_camera_effect_enabled[e_cam_fx.OUTLINE]
 			render_camera_vhs = render_camera_effect_enabled[e_cam_fx.VHS]
 
 			render_camera_lens_dirt = (

@@ -172,8 +172,10 @@ function app_startup_interface_tabs()
 		tbx_shadows_blur_size.suffix = "%"
 
 		tbx_ssao_radius = new_textbox_decimals()
-		tbx_outline_outer = new_textbox_decimals()
-		tbx_outline_inner = new_textbox_decimals()
+		tbx_ssao_ratio = new_textbox_integer()
+		tbx_ssao_ratio.suffix = "%"
+		tbx_ssao_ratio_balance = new_textbox_integer()
+		tbx_ssao_ratio_balance.suffix = "%"
 		tbx_ssao_power = new_textbox_integer()
 		tbx_ssao_power.suffix = "%"
 		tbx_ssao_blur_passes = new_textbox_integer()
@@ -864,6 +866,8 @@ function app_startup_interface_tabs()
 			tbx_vhs_chroma_shift.suffix = "%"
 			tbx_pixelate_amount = new_textbox_integer()
 			tbx_pixelate_amount.suffix = "px"
+			tbx_outline_outer = new_textbox_decimals()
+			tbx_outline_inner = new_textbox_decimals()
 			
 			tbx_vignette_radius = new_textbox_integer()
 			tbx_vignette_radius.suffix = "%"

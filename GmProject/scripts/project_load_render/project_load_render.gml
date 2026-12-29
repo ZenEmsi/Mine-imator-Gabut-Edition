@@ -3,11 +3,9 @@ function project_load_render(map)
 	if (!ds_map_valid(map))
 		return 0
 
-	// Projects without outline settings have it turned off
-	project_render_outline = value_get_real(map[?"render_outline"], false)
-	project_render_outline_outer = value_get_real(map[?"render_outline_outer"], 3)
-	project_render_outline_inner = value_get_real(map[?"render_outline_inner"], 1)
-	project_render_outline_color = value_get_color(map[?"render_outline_color"], c_black)
+	// A balance of 0 keeps older projects unchanged
+	project_render_ssao_ratio = value_get_real(map[?"render_ssao_ratio"], 0.222)
+	project_render_ssao_ratio_balance = value_get_real(map[?"render_ssao_ratio_balance"], 0)
 
 	project_render_godray_step = clamp(round(value_get_real(map[?"render_godray_step"], project_render_godray_step)), 8, 128)
 

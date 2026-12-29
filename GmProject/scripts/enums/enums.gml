@@ -284,6 +284,9 @@ function enums()
 		CAM_FX_VHS_SCANLINES,
 		CAM_FX_VHS_CHROMA_SHIFT,
 		CAM_FX_PIXELATE_AMOUNT,
+		CAM_FX_OUTLINE_OUTER,
+		CAM_FX_OUTLINE_INNER,
+		CAM_FX_OUTLINE_COLOR,
 		ENV_IMAGE_SHOW,
 		ENV_IMAGE_ROTATION,
 		ENV_SKY_MOON_PHASE,
@@ -745,6 +748,7 @@ function enums()
 		 MOTION_BLUR,
 		 VHS,
 		 PIXELATE,
+		 OUTLINE,
 		 amount
 	}
 
@@ -1533,6 +1537,8 @@ function enums()
 		FOG_VOLUME_BOUNDS_MAX,
 		VOLUME_DEPTH,
 		OUTLINE_PASS,
+		SSAO_RATIO,
+		SSAO_RATIO_BALANCE,
 		amount
 	} // Update shader_startup_uniforms() when adding uniforms
 

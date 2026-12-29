@@ -106,6 +106,15 @@ function tab_renderer()
 		draw_dragger("render/ssao/power", dx, dy, dragger_width, round(project_render_ssao_power * 100), .5, 0, no_limit * 100, 100, 1, tab.tbx_ssao_power, action_project_render_ssao_power)
 		tab_next()
 
+		// AVE-X contact radius
+		tab_control_meter()
+		draw_meter("render/ssao/ratio", dx, dy, dw, round(project_render_ssao_ratio * 100), 0, 100, 22, 1, tab.tbx_ssao_ratio, action_project_render_ssao_ratio)
+		tab_next()
+		
+		tab_control_meter()
+		draw_meter("render/ssao/ratio_balance", dx, dy, dw, round(project_render_ssao_ratio_balance * 100), 0, 100, 0, 1, tab.tbx_ssao_ratio_balance, action_project_render_ssao_ratio_balance)
+		tab_next()
+		
 		tab_control_meter()
 		draw_meter("render/ssao/blur_passes", dx, dy, dw, rendererset.ssao_blur_passes, 0, 8, 2, 1, tab.tbx_ssao_blur_passes, action_project_render_ssao_blur_passes)
 		tab_next()
@@ -342,30 +351,6 @@ function tab_renderer()
 		tab_collapse_end()
 	}
 
-	// Outline
-	tab_control_switch()
-	draw_button_collapse("render/outline", collapse_map[?"render/outline"], action_project_render_outline, project_render_outline, "render/outline", "render/outline_tip")
-	tab_next()
-	
-	if (project_render_outline && collapse_map[?"render/outline"])
-	{
-		tab_collapse_start()
-		
-		tab_control_dragger()
-		draw_dragger("render/outline/outer", dx, dy, dragger_width, project_render_outline_outer, 0.05, 0, 10, 3, 0.1, tab.tbx_outline_outer, action_project_render_outline_outer)
-		tab_next()
-		
-		tab_control_dragger()
-		draw_dragger("render/outline/inner", dx, dy, dragger_width, project_render_outline_inner, 0.05, 0, 10, 1, 0.1, tab.tbx_outline_inner, action_project_render_outline_inner)
-		tab_next()
-		
-		tab_control_color()
-		draw_button_color("render/outline/color", dx, dy, dw, project_render_outline_color, c_black, false, action_project_render_outline_color)
-		tab_next()
-		
-		tab_collapse_end()
-	}
-	
 	// AA
 	tab_control_switch()
 	draw_button_collapse("render/aa", collapse_map[?"render/aa"], action_project_render_aa, rendererset.aa, "render/aa", "render/aa_tip")

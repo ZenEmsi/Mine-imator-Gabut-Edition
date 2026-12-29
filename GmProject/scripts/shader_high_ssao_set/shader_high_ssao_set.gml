@@ -22,6 +22,8 @@ function shader_high_ssao_set(wid, hei)
 	
 	render_set_uniform(e_uniform.KERNEL, render_ssao_kernel)
 	render_set_uniform(e_uniform.RADIUS, app.project_render_ssao_radius)
+	render_set_uniform(e_uniform.SSAO_RATIO, app.project_render_ssao_ratio)
+	render_set_uniform(e_uniform.SSAO_RATIO_BALANCE, app.project_render_ssao_ratio_balance)
 	render_set_uniform(e_uniform.POWER, app.project_render_ssao_power)
 	render_set_uniform_color(e_uniform.COLOR, app.project_render_ssao_color, 1)
 }

@@ -2,10 +2,8 @@ function project_save_render()
 {
 	json_save_object_start("render")
 		json_save_var("render_godray_step", project_render_godray_step)
-		json_save_var_bool("render_outline", project_render_outline)
-		json_save_var("render_outline_outer", project_render_outline_outer)
-		json_save_var("render_outline_inner", project_render_outline_inner)
-		json_save_var_color("render_outline_color", project_render_outline_color)
+		json_save_var("render_ssao_ratio", project_render_ssao_ratio)
+		json_save_var("render_ssao_ratio_balance", project_render_ssao_ratio_balance)
 		
 		// Standard renderer performance settings
 		with (render_preset_map[?project_render_preset[e_renderer.STANDARD]])

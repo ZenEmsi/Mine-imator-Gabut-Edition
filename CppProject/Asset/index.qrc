@@ -75,8 +75,6 @@
 		<file>Shaders/Compiled/shader_high_samples_add.vsh.d3d</file>
 		<file>Shaders/Compiled/shader_high_samples_unpack.fsh.d3d</file>
 		<file>Shaders/Compiled/shader_high_samples_unpack.vsh.d3d</file>
-		<file>Shaders/Compiled/shader_high_ssao.fsh.d3d</file>
-		<file>Shaders/Compiled/shader_high_ssao.vsh.d3d</file>
 		<file>Shaders/Compiled/shader_high_subsurface.fsh.d3d</file>
 		<file>Shaders/Compiled/shader_high_subsurface.vsh.d3d</file>
 		<file>Shaders/Compiled/shader_high_subsurface_scatter.fsh.d3d</file>

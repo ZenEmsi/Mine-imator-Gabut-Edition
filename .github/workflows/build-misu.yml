@@ -2,7 +2,7 @@ name: Build MISU 2.1
 
 on:
   push:
-    branches: ['2.1-Misu', 'ik-stretch', 'outline']
+    branches: ['2.1-Misu', 'ik-stretch', 'outline', 'lighting']
   workflow_dispatch:
 
 jobs:

@@ -2,11 +2,14 @@
 
 function render_outline(surf)
 {
-	var outer, inner;
-	outer = app.project_render_outline_outer
-	inner = app.project_render_outline_inner
+	if (!render_camera_outline || render_pass)
+		return surf
 	
-	if (!app.project_render_outline || render_pass || (outer <= 0 && inner <= 0))
+	var outer, inner;
+	outer = render_camera_effects[e_value.CAM_FX_OUTLINE_OUTER]
+	inner = render_camera_effects[e_value.CAM_FX_OUTLINE_INNER]
+	
+	if (outer <= 0 && inner <= 0)
 		return surf
 	
 	// Radii are in pixels at 1080p, so exports match the viewport
@@ -61,7 +64,7 @@ function render_outline(surf)
 				render_set_uniform(e_uniform.THRESHOLD, 0.25 / render_height)
 				render_set_uniform(e_uniform.RADIUS, outer)
 				render_set_uniform(e_uniform.POWER, inner)
-				render_set_uniform_color(e_uniform.COLOR, app.project_render_outline_color, 1)
+				render_set_uniform_color(e_uniform.COLOR, render_camera_effects[e_value.CAM_FX_OUTLINE_COLOR], 1)
 			}
 			
 			draw_surface_exists(source, 0, 0)
@@ -82,34 +85,23 @@ function render_outline(surf)
 	return surf
 }
 
-function action_project_render_outline(value)
+function action_tl_frame_cam_fx_outline_outer(value, add)
 {
-	if (!history_undo && !history_redo)
-		history_set_var(action_project_render_outline, project_render_outline, value, true)
-	
-	project_render_outline = value
+	tl_value_set_start(action_tl_frame_cam_fx_outline_outer, true)
+	tl_value_set(e_value.CAM_FX_OUTLINE_OUTER, value, add)
+	tl_value_set_done()
 }
 
-function action_project_render_outline_outer(value, add)
+function action_tl_frame_cam_fx_outline_inner(value, add)
 {
-	if (!history_undo && !history_redo)
-		history_set_var(action_project_render_outline_outer, project_render_outline_outer, project_render_outline_outer * add + value, true)
-	
-	project_render_outline_outer = project_render_outline_outer * add + value
+	tl_value_set_start(action_tl_frame_cam_fx_outline_inner, true)
+	tl_value_set(e_value.CAM_FX_OUTLINE_INNER, value, add)
+	tl_value_set_done()
 }
 
-function action_project_render_outline_inner(value, add)
+function action_tl_frame_cam_fx_outline_color(value)
 {
-	if (!history_undo && !history_redo)
-		history_set_var(action_project_render_outline_inner, project_render_outline_inner, project_render_outline_inner * add + value, true)
-	
-	project_render_outline_inner = project_render_outline_inner * add + value
-}
-
-function action_project_render_outline_color(value)
-{
-	if (!history_undo && !history_redo)
-		history_set_var(action_project_render_outline_color, project_render_outline_color, value, true)
-	
-	project_render_outline_color = value
+	tl_value_set_start(action_tl_frame_cam_fx_outline_color, true)
+	tl_value_set(e_value.CAM_FX_OUTLINE_COLOR, value, false)
+	tl_value_set_done()
 }

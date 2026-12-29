@@ -556,6 +556,31 @@ function tab_frame_editor_camera_effect_type(fxtype)
 			break
 		}
 		
+		// Outline
+		case e_cam_fx.OUTLINE:
+		{
+			if (frame_editor_child_section("frame_editor/outline", nameprefix + "outline", nameprefix + "outline/tip"))
+			{
+				tab_collapse_start()
+				
+				tab_control_dragger()
+				draw_dragger(nameprefix + "outline/outer", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_OUTLINE_OUTER], 0.05, 0, 10, 3, 0.1, tab.camera_effects.tbx_outline_outer, action_tl_frame_cam_fx_outline_outer)
+				tab_next()
+				
+				tab_control_dragger()
+				draw_dragger(nameprefix + "outline/inner", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_OUTLINE_INNER], 0.05, 0, 10, 1, 0.1, tab.camera_effects.tbx_outline_inner, action_tl_frame_cam_fx_outline_inner)
+				tab_next()
+				
+				tab_control_color()
+				draw_button_color(nameprefix + "outline/color", dx, dy, dw, tl_edit.value[e_value.CAM_FX_OUTLINE_COLOR], c_black, false, action_tl_frame_cam_fx_outline_color)
+				tab_next()
+				
+				tab_collapse_end()
+			}
+			
+			break
+		}
+		
 		// Pixelate
 		case e_cam_fx.PIXELATE:
 		{

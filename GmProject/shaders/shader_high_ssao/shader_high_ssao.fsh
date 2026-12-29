@@ -15,6 +15,8 @@ uniform float uNoiseSize;
 uniform vec3 uKernel[SAMPLES];
 uniform float uRadius;
 uniform float uPower;
+uniform float uRatio;
+uniform float uRatioBalance;
 uniform vec4 uColor;
 
 #pragma shady: inline(common_constants.MATH)
@@ -65,6 +67,7 @@ void main()
 	
 	// Calculate occlusion factor
 	float occlusion = 0.0;
+	float contact = 0.0;
 	float bias = originDepth * 50.0;
 	float depthRange = uFar - uNear;
 	for (int i = 0; i < SAMPLES; i++)
@@ -90,7 +93,28 @@ void main()
 		float rangeCheck = smoothstep(0.0, 1.0, sampleRadius / abs(origin.z - sampleDepth));
 		float angleCheck = clamp((1.0 - dot(sampleNormal, normal)) * 2.0, 0.0, 1.0);
 		occlusion += depthCheck * rangeCheck * sampleStrength * angleCheck;
+		
+		// Second, smaller radius for contact shading (from AVE-X)
+		if (uRatioBalance > 0.0)
+		{
+			float contactRadius = sampleRadius * uRatio;
+			vec3 contactPos = origin + (kernelBasis * uKernel[i]) * contactRadius;
+			vec4 contactScreen = uProjMatrix * vec4(contactPos, 1.0);
+			vec2 contactCoord = (contactScreen.xy / contactScreen.w) * 0.5 + 0.5;
+			contactCoord.y = 1.0 - contactCoord.y;
+			
+			float contactDepth = uNear + readDepth(contactCoord) * depthRange;
+			vec4 contactNormalData = texture2D(uNormalBuffer, contactCoord);
+			float contactStrength = getSSAOstrength(contactCoord, contactNormalData.a);
+			float contactAngle = clamp((1.0 - dot(unpackNormal(contactNormalData), normal)) * 2.0, 0.0, 1.0);
+			
+			float contactCheck = (contactDepth <= (contactPos.z - bias)) ? 1.0 : 0.0;
+			float contactRange = smoothstep(0.0, 1.0, contactRadius / abs(origin.z - contactDepth));
+			contact += contactCheck * contactRange * contactStrength * contactAngle;
+		}
 	}
+	
+	occlusion = mix(occlusion, contact, uRatioBalance);
 	
 	// Raise to power
 	occlusion = clamp(1.0 - pow(max(0.0, 1.0 - occlusion / float(SAMPLES)), uPower), 0.0, 1.0);

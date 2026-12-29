@@ -450,6 +450,8 @@ function shader_startup()
 
 	with (shader_map[?shader_high_ssao])
 	{
+		new_shader_uniform(e_uniform.SSAO_RATIO)
+		new_shader_uniform(e_uniform.SSAO_RATIO_BALANCE)
 		new_shader_sampler(e_sampler.DEPTH_BUFFER)
 		new_shader_sampler(e_sampler.NORMAL_BUFFER)
 		new_shader_sampler(e_sampler.MATERIAL_BUFFER)

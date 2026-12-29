@@ -4067,17 +4067,12 @@
 			"realistic_blur": "Realistic Blur",
 			"realistic_blur_tip": "Handles blurring objects better, but adds noise."
 		},
-		"outline": "Outline",
-		"outline_tip": "Draws lines around objects and along their edges.",
-		"outline/": {
-			"outer": "Outer radius",
-			"inner": "Inner radius",
-			"color": "Color"
-		},
 		"ssao": "Ambient occlusion",
 		"ssao_tip": "Darkens areas that are less exposed to light.",
 		"ssao/": {
 			"radius": "Radius",
+			"ratio": "Contact radius",
+			"ratio_balance": "Contact amount",
 			"power": "Strength",
 			"blur_passes": "Blur passes",
 			"color": "Color",
@@ -5274,6 +5269,13 @@
 			"pixelate/": {
 				"tip": "Renders the image at a lower resolution with sharp, blocky pixels.",
 				"amount": "Pixel size"
+			},
+			"outline": "Outline",
+			"outline/": {
+				"tip": "Draws lines around objects and along their edges.",
+				"outer": "Outer radius",
+				"inner": "Inner radius",
+				"color": "Color"
 			}
 		},
 		"sound": "SOUND",
