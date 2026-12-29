@@ -149,13 +149,42 @@ def main():
     shutil.copy2(image_path, output_dir / texture_name)
 
     roots = [bone for bone in armature.data.bones if bone.parent is None]
+
+    def root_group(bone):
+        name = bone.name.lower()
+        if any(token in name for token in ("arm", "finger", "wrist", "hand", "shoulder")):
+            return "Arms and hands"
+        if any(token in name for token in ("leg", "ankle", "foot", "toe")):
+            return "Legs and feet"
+        if any(token in name for token in ("head", "eye", "jaw", "mouth", "brow", "eyelid", "teeth", "tongue", "face")):
+            return "Head and face"
+        if any(token in name for token in ("body", "hip", "torso", "spine", "chest", "root_scale")):
+            return "Body width"
+        return "Other controls"
+
+    grouped_roots = {name: [] for name in ("Body width", "Head and face", "Arms and hands", "Legs and feet", "Other controls")}
+    for bone in roots:
+        grouped_roots[root_group(bone)].append(make_part(bone))
+
+    def control_part(name, children):
+        return {
+            "name": name,
+            "position": [0, 0, 0],
+            "rotation": [0, 0, 0],
+            "scale": [1, 1, 1],
+            "show_position": True,
+            "parts": children,
+        }
+
+    body_controls = [control_part(name, children) for name, children in grouped_roots.items() if children]
+    rig_controls = control_part("Ice Cube Controls", [control_part("Overall height and size", body_controls)])
     model = {
         "name": "Ice Cube Rig",
-        "description": "Ice Cube Blender rig, exported as Mine-imator bone parts",
+        "description": "Ice Cube rig with grouped scale controls and Mine-imator bone parts",
         "texture": texture_name,
         "texture_size": texture_size,
         "scale": [1, 1, 1],
-        "parts": [make_part(bone) for bone in roots],
+        "parts": [rig_controls],
     }
     output_path = output_dir / "Ice Cube Rig.mimodel"
     output_path.write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")
