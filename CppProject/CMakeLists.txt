@@ -598,3 +598,27 @@ else()
 		FILES_MATCHING PATTERN "*.so*"
 	)
 endif()
+
+# Keep Jolt headers and compiler flags out of the Qt translation units.
+include(FetchContent)
+foreach(opt OVERRIDE_CXX_FLAGS INTERPROCEDURAL_OPTIMIZATION ENABLE_ALL_WARNINGS ENABLE_INSTALL USE_AVX USE_AVX2 USE_F16C USE_FMADD USE_SSE4_1 USE_SSE4_2 USE_LZCNT USE_TZCNT DEBUG_RENDERER_IN_DEBUG_AND_RELEASE PROFILER_IN_DEBUG_AND_RELEASE)
+    set(${opt} OFF CACHE BOOL "" FORCE)
+endforeach()
+FetchContent_Declare(joltphysics
+    URL https://github.com/jrouwe/JoltPhysics/archive/a63aa3b8e24cf95f3fab2613f9a3015b164ef62c.tar.gz
+    SOURCE_SUBDIR Build)
+FetchContent_MakeAvailable(joltphysics)
+add_library(GabutPhysics STATIC ../Physics/JoltBridge.cpp)
+target_link_libraries(GabutPhysics PRIVATE Jolt)
+target_link_libraries(${PROJECT_NAME} PRIVATE GabutPhysics)
+install(FILES "${joltphysics_SOURCE_DIR}/LICENSE" DESTINATION Licenses RENAME "Jolt Physics (MIT).txt")
+if(MSVC)
+    set_property(TARGET GabutPhysics PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+endif()
+if(WIN32 AND DEFINED ENV{GITHUB_ACTIONS})
+    add_executable(PhysicsSmoke ../Physics/Smoke.cpp)
+    set_property(TARGET PhysicsSmoke PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+    target_link_libraries(PhysicsSmoke PRIVATE GabutPhysics)
+    add_custom_command(TARGET PhysicsSmoke POST_BUILD COMMAND $<TARGET_FILE:PhysicsSmoke>)
+    add_dependencies(${PROJECT_NAME} PhysicsSmoke)
+endif()
