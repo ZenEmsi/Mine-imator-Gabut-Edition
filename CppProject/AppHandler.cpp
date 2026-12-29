@@ -654,7 +654,7 @@ namespace CppProject
 	#endif
 
 		auto stepStart = std::chrono::steady_clock::now();
-		BoolType loading = (!headless && global::_app && load_active());
+		BoolType loading = (!headless && global::_app && load_active(ScopeAny(global::_app->id)));
 		BoolType drawFrame = (!loading || stepStart >= loadDrawDeadline);
 		BoolType loadMore = false;
 
@@ -732,7 +732,7 @@ namespace CppProject
 
 				// Load resources
 				if (loading && win == mainWindow)
-					loadMore = load_update();
+					loadMore = load_update(ScopeAny(global::_app->id));
 				
 				if (drawFrame)
 				{
@@ -834,7 +834,7 @@ namespace CppProject
 		if (!drawFrame)
 		{
 			int delay = 0;
-			if (!loadMore && load_active())
+			if (!loadMore && load_active(ScopeAny(global::_app->id)))
 				delay = 33;
 			stepTimer.start(delay, Qt::PreciseTimer, this);
 			
@@ -896,7 +896,7 @@ namespace CppProject
 		SoundInstance::CleanSounds();
 
 		// Loading throughput is independent of the normal frame limit
-		if (!headless && load_active())
+		if (!headless && load_active(ScopeAny(global::_app->id)))
 		{
 			int delay = 0;
 			if (!loadMore)

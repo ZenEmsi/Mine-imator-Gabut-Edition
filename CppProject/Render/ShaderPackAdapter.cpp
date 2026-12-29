@@ -1,4 +1,5 @@
 #include "ShaderPackAdapter.hpp"
+#include "AppHandler.hpp"
 #include "Asset/Shader.hpp"
 #include "Asset/Surface.hpp"
 #include "Render/GraphicsApiHandler.hpp"
@@ -133,7 +134,7 @@ namespace CppProject
 				continue;
 			QByteArray bytes;
 			char buffer[16384];
-			zip_int64 count = 0;
+			zip_int64_t count = 0;
 			while ((count = zip_fread(entry, buffer, sizeof(buffer))) > 0)
 			{
 				if (bytes.size() + count > 16 * 1024 * 1024 || totalBytes + bytes.size() + count > 64 * 1024 * 1024)
@@ -294,8 +295,9 @@ namespace CppProject
 		qsizetype bodyEnd = bodyStart + 1;
 		for (; bodyEnd < finalSource.size() && braces; bodyEnd++)
 		{
-			if (finalSource[bodyEnd] == '{') braces++;
-			else if (finalSource[bodyEnd] == '}') braces--;
+			const QChar token = finalSource[(int)bodyEnd];
+			if (token == '{') braces++;
+			else if (token == '}') braces--;
 		}
 		if (braces != 0)
 		{
