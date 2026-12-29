@@ -2608,6 +2608,7 @@
     {"id":{"name":"render_high_shadows_sun","path":"scripts/render_high_shadows_sun/render_high_shadows_sun.yy",},},
     {"id":{"name":"render_high_shadows_update_cascades","path":"scripts/render_high_shadows_update_cascades/render_high_shadows_update_cascades.yy",},},
     {"id":{"name":"render_high_shadows_update_kernel","path":"scripts/render_high_shadows_update_kernel/render_high_shadows_update_kernel.yy",},},
+    {"id":{"name":"render_high_shadows_jitter_active","path":"scripts/render_high_shadows_jitter_active/render_high_shadows_jitter_active.yy",},},
     {"id":{"name":"render_high_shadows_viewports","path":"scripts/render_high_shadows_viewports/render_high_shadows_viewports.yy",},},
     {"id":{"name":"render_high_shadows","path":"scripts/render_high_shadows/render_high_shadows.yy",},},
     {"id":{"name":"render_high_ssao","path":"scripts/render_high_ssao/render_high_ssao.yy",},},

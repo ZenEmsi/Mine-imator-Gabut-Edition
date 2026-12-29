@@ -17,7 +17,7 @@ function render_high_update_jitter()
 			render_sun_shadow_jitter = vec2(0.0, 1.0)
 	}
 
-	if (render_shadows && !project_render_shadows_jittered && project_render_shadows_blur_quality > 0 && render_sample_current > 0)
+	if (render_shadows && !render_high_shadows_jitter_active() && project_render_shadows_blur_quality > 0 && render_sample_current > 0)
 	{
 		var pcsssamples, pcsskernel, diskangle;
 		pcsssamples = array_length(render_pcss_kernel) / 2

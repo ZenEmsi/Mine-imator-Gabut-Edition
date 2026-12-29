@@ -1,0 +1,13 @@
+{
+  "%Name":"render_high_shadows_jitter_active",
+  "%Type":"GMScript",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"render_high_shadows_jitter_active",
+  "parent":{
+    "name":"Rendering",
+    "path":"folders/Scripts/Rendering.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

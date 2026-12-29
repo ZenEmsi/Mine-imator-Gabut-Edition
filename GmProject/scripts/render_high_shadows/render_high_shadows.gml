@@ -127,7 +127,7 @@ function render_high_shadows()
 			if (!value_inherit[e_value.VISIBLE] || hide || !mode_visible[renderer_current])
 				continue
 			
-			if (type != e_tl_type.AREA_LIGHT && app.project_render_shadows_jittered && render_sample_current > 1)
+			if (type != e_tl_type.AREA_LIGHT && render_high_shadows_jitter_active() && render_sample_current > 0)
 			{
 				var xyang, zang, dis;
 				xyang = random(360)

@@ -10,7 +10,7 @@ function render_high_shadows_sun()
 		render_sun_shadow_scale = tan(degtorad(min(env_sunlight_angle, 179)) * .5) * project_render_shadows_blur_size
 
 	// Jitter sun direction
-	if (project_render_shadows_jittered && render_sample_current > 1)
+	if (render_high_shadows_jitter_active() && render_sample_current > 0)
 	{
 		var ref, tangent, bitangent, diskangle, diskradius, diskoffset;
 		ref = abs(angle[Z]) < .999 ? vec3(0, 0, 1) : vec3(0, 1, 0)
