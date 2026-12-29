@@ -1,0 +1,67 @@
+name: Build MISU 2.1
+
+on:
+  push:
+    branches: ['2.1-Misu']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    env:
+      DEV_DIR: C:\Dev
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Ambil Qt dari cache
+        id: qt
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            C:\Dev\Qt\5.15.19\install
+            C:\Dev\Qt\5.15.19\qt5\qtbase\src\3rdparty\freetype\include
+          key: qt-5.15.19-x64-${{ hashFiles('Setup.ps1') }}
+
+      - name: Build Qt (lama, hanya jika belum ada di cache)
+        if: steps.qt.outputs.cache-hit != 'true'
+        shell: powershell
+        run: .\Setup.ps1 Qt x64
+
+      - name: Simpan Qt ke cache
+        if: steps.qt.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            C:\Dev\Qt\5.15.19\install
+            C:\Dev\Qt\5.15.19\qt5\qtbase\src\3rdparty\freetype\include
+          key: ${{ steps.qt.outputs.cache-primary-key }}
+
+      - name: Ekstrak source library (saat Qt dari cache)
+        if: steps.qt.outputs.cache-hit == 'true'
+        shell: powershell
+        run: |
+          $archives = @{
+            FFmpeg = "ffmpeg-5.1.10.tar.xz"
+            Libzip = "libzip-1.11.4.tar.gz"
+            OpenAL = "openal-soft-1.24.3.tar.bz2"
+            Zstd   = "zstd-1.5.7.tar.gz"
+          }
+          foreach ($name in $archives.Keys) {
+            New-Item -ItemType Directory -Force "C:\Dev\$name" | Out-Null
+            Push-Location "C:\Dev\$name"
+            cmake -E tar xf "$env:GITHUB_WORKSPACE\CppProject\External\Sources\$($archives[$name])"
+            if ($LASTEXITCODE -ne 0) { throw "Gagal ekstrak $name" }
+            Pop-Location
+          }
+
+      - name: Build Mine-imator
+        shell: powershell
+        run: .\Setup.ps1 Release x64
+
+      - name: Upload hasil build
+        uses: actions/upload-artifact@v6
+        with:
+          name: MISU-2.1-Windows-x64
+          path: install/Mine-imator/
+          if-no-files-found: error
