@@ -83,6 +83,7 @@ namespace CppProject
 		deleteAndReset(finalProgram);
 		packLoaded = false;
 		finalCompileAttempted = false;
+		applyLogged = false;
 		if (finalVao && IS_OPENGL)
 		{
 			GFX->glDeleteVertexArrays(1, &finalVao);
@@ -406,7 +407,7 @@ namespace CppProject
 			"  float2 uv = input.uv; float2 texel = 1.0 / viewSize;\n"
 			"  float3 color = colortex3.Sample(packSampler, uv).rgb;\n"
 			"  if (chromaAberration > 0.0) { float2 scale = float2(1.0, viewSize.y / viewSize.x); float2 offset = (uv - 0.5) * (2.0 / viewSize) * scale * chromaAberration; color.rb = float2(colortex3.Sample(packSampler, uv + offset).r, colortex3.Sample(packSampler, uv - offset).b); }\n"
-			"  if (imageSharpening > 0.0) { float amount = 0.0125 * imageSharpening * 0.5; color *= 1.0 + 0.025 * imageSharpening; color -= colortex3.Sample(packSampler, uv + float2(texel.x, 0)).rgb * amount; color -= colortex3.Sample(packSampler, uv + float2(0, texel.x)).rgb * amount; color -= colortex3.Sample(packSampler, uv - float2(texel.x, 0)).rgb * amount; color -= colortex3.Sample(packSampler, uv - float2(0, texel.x)).rgb * amount; }\n"
+			"  if (imageSharpening > 0.0) { float amount = 0.00625 * imageSharpening; color *= 1.0 + 0.025 * imageSharpening; color -= colortex3.Sample(packSampler, uv + float2(texel.x, 0)).rgb * amount; color -= colortex3.Sample(packSampler, uv + float2(0, texel.y)).rgb * amount; color -= colortex3.Sample(packSampler, uv - float2(texel.x, 0)).rgb * amount; color -= colortex3.Sample(packSampler, uv - float2(0, texel.y)).rgb * amount; }\n"
 			"  if (vignetteEnabled > 0.5) { float2 d = uv - 0.5; color *= 1.0 - dot(d, d) * (1.0 - luminance(color)); }\n"
 			"  float dither = hashNoise(floor(uv * viewSize)); color += (dither - 0.25) / 128.0;\n"
 			"  return float4(color, 1.0);\n"
@@ -520,6 +521,14 @@ namespace CppProject
 		Surface* source = FindSurface(sourceSurface);
 		if (!source || !source->frameBuffer || !source->size.isValid())
 			return -1;
+		if (!applyLogged)
+		{
+			Printer::Line("Shaderpack final pass is active on " + (IS_D3D11 ? QString("Direct3D 11") : QString("OpenGL")) +
+				"; profile=" + selectedProfile + ", sharpening=" + NumStr(imageSharpening) +
+				", chromatic aberration=" + NumStr(chromaAberration) + ", vignette=" + (vignette ? "on" : "off") +
+				", frame=" + NumStr(source->size.width()) + "x" + NumStr(source->size.height()));
+			applyLogged = true;
+		}
 		if (!finalSurface)
 			finalSurface = new Surface({}, surface_rgba8unorm, false);
 		finalSurface->Resize(source->size);

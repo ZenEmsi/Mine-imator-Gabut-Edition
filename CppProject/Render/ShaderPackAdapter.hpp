@@ -45,7 +45,7 @@ namespace CppProject
 		ID3D11SamplerState* d3dSampler = nullptr;
 	#endif
 		int chromaAberration = 0, imageSharpening = 0;
-		bool vignette = false, packLoaded = false, finalCompileAttempted = false;
+		bool vignette = false, packLoaded = false, finalCompileAttempted = false, applyLogged = false;
 
 	};
 }
