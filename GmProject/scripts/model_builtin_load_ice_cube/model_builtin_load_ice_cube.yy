@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"model_builtin_load_ice_cube",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"model_builtin_load_ice_cube",
+  "parent":{
+    "name":"Load",
+    "path":"folders/Scripts/Minecraft/Models/Load.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

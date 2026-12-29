@@ -10,7 +10,14 @@ function action_bench_model(res)
 	else
 	{
 		var fn = "";
-		if (res = e_option.BROWSE)
+		if (res = e_option.ICE_CUBE_RIG)
+		{
+			res = model_builtin_load_ice_cube()
+			if (res = null)
+				return 0
+			fn = res.load_folder + "/" + res.filename
+		}
+		else if (res = e_option.BROWSE)
 		{
 			fn = file_dialog_open_model()
 			

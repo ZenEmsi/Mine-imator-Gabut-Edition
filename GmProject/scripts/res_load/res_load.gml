@@ -283,8 +283,41 @@ function res_load(reload = false)
 			// Free model textures
 			res_clear_model_textures()
 
+			// Load native .blend source through Blender into a temporary runtime model.
+			if (filename_ext(fn) = ".blend")
+			{
+				var imported_fn = blend_import(fn);
+				if (imported_fn = "")
+				{
+					error("error/load_model")
+					break
+				}
+				model_format = e_model_format.MIMODEL
+				var source_load_folder = load_folder;
+				load_folder = filename_path(imported_fn);
+				model_file = model_file_load(imported_fn, id)
+				load_folder = source_load_folder;
+				if (model_file = null)
+					error("error/load_model")
+				else
+				{
+					if (model_texture_name_map != null) ds_map_destroy(model_texture_name_map)
+					model_texture_name_map = ds_map_create()
+					model_texture_name_map[?""] = model_file.texture_name
+					if (model_texture_material_name_map != null) ds_map_destroy(model_texture_material_name_map)
+					model_texture_material_name_map = ds_map_create()
+					model_texture_material_name_map[?""] = model_file.texture_material_name
+					if (model_texture_normal_name_map != null) ds_map_destroy(model_texture_normal_name_map)
+					model_texture_normal_name_map = ds_map_create()
+					model_texture_normal_name_map[?""] = model_file.texture_normal_name
+					if (model_color_name_map != null) ds_map_destroy(model_color_name_map)
+					model_color_name_map = ds_map_create()
+					res_update_model_shape()
+					model_shape_update_color()
+				}
+			}
 			// Load model from .mimodel or block .json
-			if (filename_ext(fn) = ".mimodel")
+			else if (filename_ext(fn) = ".mimodel")
 			{
 				model_format = e_model_format.MIMODEL
 				model_file = model_file_load(fn, id) // model_file will be null if unsuccessful

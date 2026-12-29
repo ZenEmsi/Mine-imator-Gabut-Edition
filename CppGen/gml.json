@@ -271,6 +271,7 @@
         "buffer_seek": { "return": "void", "args": [ "int", "int", "int" ] },
         "buffer_tell": { "return": "int", "args": [ "int" ] },
         "buffer_write": { "return": "int", "args": [ "int", "int", "unknown" ] },
+        "blend_import": { "return": "string", "args": [ "string" ] },
         "camera_apply": { "return": "void", "args": [ "int" ] },
         "camera_create": { "return": "int", "args": [] },
         "camera_set_proj_mat": { "return": "void", "args": [ "int", "matrix" ] },
