@@ -257,6 +257,8 @@ function render_startup()
 	render_sample_noise_size = 128
 	render_sample_noise_texture_array = []
 	
+	globalvar render_pcss_ave_prev;
+	render_pcss_ave_prev = false
 	render_pcss_kernel = render_generate_progressive_disk_samples(4, 0)
 	render_pcss_kernel_rotated = render_pcss_kernel
 	render_pcss_quality_prev = -1

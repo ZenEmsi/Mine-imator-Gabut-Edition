@@ -607,7 +607,24 @@ namespace CppProject
         std::string targetStd = target.toStdString();
 
         DEBUG("Compiling " + name + " (" + target + ")");
-        if (FAILED(D3DCompile(codeStd.c_str(), code.length(), nullptr, nullptr, nullptr, "main", targetStd.c_str(), flags, 0, &data, &errMsgs)))
+        auto compile = [&](DWORD options) {
+            return D3DCompile(codeStd.c_str(), codeStd.size(), nullptr, nullptr, nullptr, "main",
+                              targetStd.c_str(), options, 0, &data, &errMsgs);
+        };
+        HRESULT result = compile(flags);
+        // FXC can fail internally while optimizing divergent PCSS loops.
+        // Retain strict validation and only retry that compiler failure.
+        if (FAILED(result) && errMsgs && target == "ps_4_0" &&
+            QString::fromUtf8(static_cast<const char*>(errMsgs->GetBufferPointer()), errMsgs->GetBufferSize())
+                .contains("internal error", Qt::CaseInsensitive))
+        {
+            DEBUG("Retrying pixel shader without FXC optimizations: " + name);
+            releaseAndReset(errMsgs);
+            releaseAndReset(data);
+            result = compile(D3DCOMPILE_PACK_MATRIX_COLUMN_MAJOR | D3DCOMPILE_ENABLE_STRICTNESS |
+                             D3DCOMPILE_SKIP_OPTIMIZATION);
+        }
+        if (FAILED(result))
         {
             QString errMsg = errMsgs ? QString::fromUtf8((const char*)errMsgs->GetBufferPointer(), errMsgs->GetBufferSize()) : "No compiler diagnostics";
             WARNING("Compiling " + name + " (" + target + ") shader failed\n\t" + errMsg);
