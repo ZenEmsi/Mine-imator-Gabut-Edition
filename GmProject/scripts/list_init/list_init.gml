@@ -539,6 +539,7 @@ function list_init(name)
 			
 			// Browse
 			menu_add_item(e_option.BROWSE, text_get("list/browse"), null, icons.FOLDER)
+			menu_add_item("ice_cube_rig", text_get("model/ice_cube_rig"))
 			
 			// Add resources
 			for (var i = 0; i < ds_list_size(res_list.display_list); i++)

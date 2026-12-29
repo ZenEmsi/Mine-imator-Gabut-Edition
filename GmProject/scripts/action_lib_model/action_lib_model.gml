@@ -11,7 +11,14 @@ function action_lib_model(res)
 	else
 	{
 		var fn = "";
-		if (res = e_option.BROWSE)
+		if (res = "ice_cube_rig")
+		{
+			res = model_builtin_load_ice_cube()
+			if (res = null)
+				return 0
+			fn = res.load_folder + "/" + res.filename
+		}
+		else if (res = e_option.BROWSE)
 		{
 			fn = file_dialog_open_model()
 			
