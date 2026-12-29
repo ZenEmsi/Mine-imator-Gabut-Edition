@@ -3,6 +3,10 @@
 function tl_event_destroy()
 {
 	plane_video_free()
+	if (ph_mesh != null)
+		vbuffer_destroy(ph_mesh)
+	if (ph_handle || ph_mode)
+		app.ph_dirty = true
 	if (frame_editor_textboxes != null)
 	{
 		for (var key = ds_map_find_first(frame_editor_textboxes); !is_undefined(key); key = ds_map_find_next(frame_editor_textboxes, key))

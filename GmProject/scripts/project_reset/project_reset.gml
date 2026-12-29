@@ -26,6 +26,24 @@ function project_reset()
 	project_file = ""
 	project_folder = ""
 	project_changed = false
+	ph_live = 0
+	ph_gravity = 9.81
+	ph_steps = 4
+	ph_floor_on = 1
+	ph_ground = 0
+	ph_wind = 0
+	ph_heading = 0
+	ph_gust = 0
+	ph_particles = 0
+	ph_first = 0
+	ph_last = 60
+	ph_stride = 1
+	ph_dirty = true
+	ph_frame = -1
+	ph_request = 0
+	ph_running = false
+	ph_replay = false
+
 	project_name = ""
 	project_author = ""
 	project_description = ""

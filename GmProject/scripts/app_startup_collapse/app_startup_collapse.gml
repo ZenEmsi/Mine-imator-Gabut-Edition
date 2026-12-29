@@ -92,6 +92,8 @@ function app_startup_collapse()
 	collapse_register("library/text_outline")
 	
 	collapse_register("timeline_editor/inherit")
+	collapse_register("physics/object")
+	collapse_register("physics/scene")
 	collapse_register("timeline_editor/glint", true)
 	collapse_register("timeline_editor/glow", true)
 	collapse_register("timeline_editor/depth", true)

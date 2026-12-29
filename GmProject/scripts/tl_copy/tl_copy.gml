@@ -4,6 +4,21 @@ function tl_copy(to)
 {
 	to.keyframe_value_cache_valid = false
 
+	to.ph_mode = ph_mode
+	to.ph_motion = ph_motion
+	to.ph_shape = ph_shape
+	to.ph_sx = ph_sx
+	to.ph_sy = ph_sy
+	to.ph_sz = ph_sz
+	to.ph_mass = ph_mass
+	to.ph_friction = ph_friction
+	to.ph_bounce = ph_bounce
+	to.ph_damping = ph_damping
+	to.ph_spring = ph_spring
+	to.ph_drag = ph_drag
+	to.ph_both = ph_both
+	to.ph_corners = ph_corners
+	to.ph_grid = ph_grid
 	to.type = type
 	to.modifier_type = modifier_type
 	to.name = name

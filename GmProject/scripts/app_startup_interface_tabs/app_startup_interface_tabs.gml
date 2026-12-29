@@ -23,6 +23,16 @@ function app_startup_interface_tabs()
 		project = tab_add_category("project", icons.CLAPPERBOARD_SMALL, tab_properties_project, false)
 		with (project)
 		{
+			tbx_ph_gravity = new_textbox_decimals()
+			tbx_ph_steps = new_textbox_decimals()
+			tbx_ph_ground = new_textbox_decimals()
+			tbx_ph_wind = new_textbox_decimals()
+			tbx_ph_heading = new_textbox_decimals()
+			tbx_ph_gust = new_textbox_decimals()
+			tbx_ph_first = new_textbox_decimals()
+			tbx_ph_last = new_textbox_decimals()
+			tbx_ph_stride = new_textbox_decimals()
+
 			tbx_name = new_textbox(true, 0, "")
 			tbx_author = new_textbox(true, 0, "")
 			tbx_description = new_textbox(false, 0, "")
@@ -716,6 +726,19 @@ function app_startup_interface_tabs()
 		
 		// Hierarchy
 		hierarchy = tab_add_category("timeline_editor/hierarchy", icons.HIERARCHY_SMALL, tab_timeline_editor_hierarchy, true)
+		with (hierarchy)
+		{
+			tbx_ph_sx = new_textbox_decimals()
+			tbx_ph_sy = new_textbox_decimals()
+			tbx_ph_sz = new_textbox_decimals()
+			tbx_ph_mass = new_textbox_decimals()
+			tbx_ph_friction = new_textbox_decimals()
+			tbx_ph_bounce = new_textbox_decimals()
+			tbx_ph_damping = new_textbox_decimals()
+			tbx_ph_spring = new_textbox_decimals()
+			tbx_ph_drag = new_textbox_decimals()
+			tbx_ph_grid = new_textbox_decimals()
+		}
 		
 		// Graphics
 		appearance = tab_add_category("timeline_editor/appearance", [ icons.SPHERE_SHADING_SMALL, icons.SPHERE_SHADING_SMALL_DARK ], tab_timeline_editor_appearance, true)

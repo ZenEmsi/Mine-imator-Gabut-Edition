@@ -29,9 +29,9 @@ function tl_update_path()
 		
 		if (tl.type = e_tl_type.PATH_POINT)
 			ds_list_add(path_points_list, [
-				tl.value[e_value.POS_X],
-				tl.value[e_value.POS_Y],
-				tl.value[e_value.POS_Z],
+				(tl.ph_apply ? tl.ph_local[X] : tl.value[e_value.POS_X]),
+				(tl.ph_apply ? tl.ph_local[Y] : tl.value[e_value.POS_Y]),
+				(tl.ph_apply ? tl.ph_local[Z] : tl.value[e_value.POS_Z]),
 				tl.value[e_value.PATH_POINT_ANGLE],
 				tl.value[e_value.PATH_POINT_SCALE],
 				0, 0, 0, 0, 0, 0

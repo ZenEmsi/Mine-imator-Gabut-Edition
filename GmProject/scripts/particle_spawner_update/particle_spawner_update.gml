@@ -293,6 +293,18 @@ function particle_spawner_update(spawner)
 				if (pt.color_mix > -1)
 					pt.color = merge_color(pt.color_mix_start, pt.color_mix, clamp((s - pt.spawntime) / pt.color_mix_time, 0, 1))
 				
+				if (app.ph_running && app.ph_particles && app.ph_floor_on && pt.pos[Z] < app.ph_ground)
+				{
+					pt.pos[Z] = app.ph_ground
+					if (pt.spd[Z] < 0)
+						pt.spd[Z] *= -pt.type.bounce_factor
+					if (pt.angle[Z] < 0)
+					{
+						pt.angle[Z] *= -1
+						pt.angle_speed *= pt.type.bounce_factor
+					}
+				}
+
 				// Bounding box
 				var hitboundingbox = false;
 				

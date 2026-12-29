@@ -34,6 +34,7 @@ function tl_keyframe_add(pos, kf = null)
 	if (kf < 0)
 	{
 		kf = new_obj(obj_keyframe)
+		kf.ph_baked = false
 		kf.selected = false
 		
 		// Get current parameters
