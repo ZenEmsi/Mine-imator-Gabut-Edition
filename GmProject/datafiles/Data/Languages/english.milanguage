@@ -17,7 +17,7 @@
 		"wind": "Wind (m/s²)",
 		"heading": "Wind direction",
 		"gust": "Turbulence",
-		"particles": "Particle ground contact",
+		"particles": "Particle contacts",
 		"first": "Bake from",
 		"last": "Bake through",
 		"stride": "Key interval",

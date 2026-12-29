@@ -115,7 +115,7 @@ function action_ph_mode(nval)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_mode = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_mode = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -140,7 +140,7 @@ function action_ph_motion(nval)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_motion = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_motion = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -165,7 +165,7 @@ function action_ph_shape(nval)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_shape = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_shape = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -190,7 +190,7 @@ function action_ph_sx(nval, add)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_sx = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_sx = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -215,7 +215,7 @@ function action_ph_sy(nval, add)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_sy = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_sy = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -240,7 +240,7 @@ function action_ph_sz(nval, add)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_sz = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_sz = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -265,7 +265,7 @@ function action_ph_mass(nval, add)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_mass = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_mass = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -290,7 +290,7 @@ function action_ph_friction(nval, add)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_friction = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_friction = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -315,7 +315,7 @@ function action_ph_bounce(nval, add)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_bounce = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_bounce = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -340,7 +340,7 @@ function action_ph_damping(nval, add)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_damping = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_damping = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -365,7 +365,7 @@ function action_ph_spring(nval, add)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_spring = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_spring = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -390,7 +390,7 @@ function action_ph_drag(nval, add)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_drag = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_drag = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -415,7 +415,7 @@ function action_ph_both(nval)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_both = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_both = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -440,7 +440,7 @@ function action_ph_corners(nval)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_corners = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_corners = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{
@@ -465,7 +465,7 @@ function action_ph_grid(nval, add)
 		with (history_data)
 			for (var t = 0; t < save_var_amount; t++)
 				with (save_id_find(save_var_save_id[t]))
-					ph_grid = (app.history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+					ph_grid = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
 	}
 	else
 	{

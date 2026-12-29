@@ -10,6 +10,9 @@
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Constraints/DistanceConstraint.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
+#include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <memory>
 #include <vector>
 #include <algorithm>
@@ -35,6 +38,7 @@ struct Scene {
     JobSystemSingleThreaded jobs{cMaxPhysicsJobs};
     PhysicsSystem world;
     std::vector<Body*> bodies{nullptr};
+    Vec3 normal=Vec3::sAxisZ();
     Vec3 size{0.5f,0.5f,0.5f};
     Quat rotation = Quat::sIdentity();
     float mass=1, friction=.5f, bounce=.2f, damping=.1f;
@@ -113,6 +117,18 @@ double gabut_jolt(double op,double a,double b,double c,double d,double e,double 
         Vec3 accel=pos(b,c,d)*float(e)-p->GetLinearVelocity()*float(f)+pos(g,h,0);
         bi.AddForce(p->GetID(),accel/p->GetMotionProperties()->GetInverseMass());
     } break;
+    case 9: { // Sweep particle motion against the current collision scene.
+        Vec3 origin=pos(a,b,c), delta=pos(d,e,f)-origin;
+        if (delta.IsNearZero()) return 0;
+        RRayCast ray(origin,delta);
+        RayCastResult hit;
+        if (!s.world.GetNarrowPhaseQuery().CastRay(ray,hit) || hit.mFraction<=0) return 0;
+        auto *target=s.world.GetBodyLockInterfaceNoLock().TryGetBody(hit.mBodyID);
+        if (!target) return 0;
+        s.normal=target->GetWorldSpaceSurfaceNormal(hit.mSubShapeID2,ray.GetPointOnRay(hit.mFraction));
+        return hit.mFraction;
+    }
+    case 10: return s.normal[int(a)];
     }
     return 0;
 }

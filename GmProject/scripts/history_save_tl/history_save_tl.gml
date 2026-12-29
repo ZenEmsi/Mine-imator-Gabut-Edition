@@ -54,6 +54,7 @@ function history_save_tl(tl)
 			with (tl.keyframe_list[|k])
 			{
 				save.kf_pos[k] = position
+				save.kf_physics[k] = ph_baked
 				for (var v = 0; v < e_value.amount; v++)
 					save.kf_value[k, v] = tl_value_get_save_id(v, value[v])
 			}

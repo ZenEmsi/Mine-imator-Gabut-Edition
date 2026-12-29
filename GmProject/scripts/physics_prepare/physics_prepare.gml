@@ -4,11 +4,19 @@ function physics_prepare()
 	var destframe = timeline_marker;
 	var request = ph_request;
 	ph_request = 0
+	var batch = null;
+	if (request != 0)
+	{
+		batch = history_set(action_ph_keys)
+		batch.ph_removal = (request = 3)
+		batch.ph_records = []
+	}
 	if (request = 3)
 	{
 		with (obj_timeline)
 			if (selected || (parent != app && parent.selected && parent.ph_mode = 4))
-				physics_clear_keys()
+				physics_clear_keys(batch)
+		physics_refresh_keys()
 		ph_dirty = true
 	}
 	var baking = (request = 1 || request = 2);
@@ -42,9 +50,9 @@ function physics_prepare()
 	if (baking)
 	{
 		with (obj_timeline)
-			physics_write_keys()
+			physics_write_keys(batch)
 		physics_release()
-		tl_update_length()
+		physics_refresh_keys()
 		timeline_marker_previous = -1
 		if (ph_live)
 			physics_prepare()
@@ -210,7 +218,7 @@ function physics_sample(tick)
 	array_push(ph_samples, [tick, samplevalues])
 }
 
-function physics_write_keys()
+function physics_write_keys(batch)
 {
 	for (var j = 0; j < array_length(ph_samples); j++)
 	{
@@ -222,6 +230,7 @@ function physics_write_keys()
 		var bakedkey = tl_keyframe_add(tick);
 		bakedkey.value = sampledata[1]
 		bakedkey.ph_baked = true
+		physics_record(batch, bakedkey)
 		ph_has_bake = true
 		animated = true
 		app.project_changed = true
@@ -229,7 +238,7 @@ function physics_write_keys()
 	ph_samples = []
 }
 
-function physics_clear_keys()
+function physics_clear_keys(batch)
 {
 	if (!ph_has_bake)
 		return 0
@@ -238,6 +247,8 @@ function physics_clear_keys()
 		var oldkey = keyframe_list[|j];
 		if (oldkey.ph_baked)
 		{
+			physics_record(batch, oldkey)
+			tl_keyframe_deselect(oldkey)
 			with (oldkey)
 				instance_destroy()
 			app.project_changed = true
@@ -248,4 +259,65 @@ function physics_clear_keys()
 	keyframe_prev = null
 	keyframe_value_cache_valid = false
 	ph_has_bake = false
+}
+
+function physics_record(batch, entry)
+{
+	var snapshot = [];
+	for (var v = 0; v < e_value.amount; v++)
+		snapshot[v] = tl_value_get_save_id(v, entry.value[v])
+	with (batch)
+		array_push(ph_records, [other.save_id, entry.position, snapshot, other.animated])
+}
+
+function action_ph_keys()
+{
+	var records = history_data.ph_records;
+	var removing = (history_data.ph_removal != history_undo);
+	for (var j = array_length(records) - 1; j >= 0; j--)
+	{
+		var rec = records[j];
+		with (save_id_find(rec[0]))
+		{
+			var idx = tl_keyframe_index_after(keyframe_list, rec[1]) - 1;
+			var occupied = (idx >= 0 && keyframe_list[|idx].position = rec[1]);
+			if (removing && occupied && keyframe_list[|idx].ph_baked)
+			{
+				tl_keyframe_deselect(keyframe_list[|idx])
+				with (keyframe_list[|idx])
+					instance_destroy()
+				animated = rec[3]
+			}
+			if (!removing && !occupied)
+			{
+				var restored = tl_keyframe_add(rec[1]);
+				restored.ph_baked = true
+				for (var v = 0; v < e_value.amount; v++)
+					restored.value[v] = tl_value_find_save_id(v, null, rec[2][v])
+				animated = true
+			}
+			keyframe_current = null
+			keyframe_prev = null
+			keyframe_next = null
+			keyframe_value_cache_valid = false
+			update_matrix = true
+		}
+	}
+	physics_refresh_keys()
+}
+
+function physics_refresh_keys()
+{
+	with (obj_timeline)
+		ph_has_bake = false
+	with (obj_keyframe)
+		if (ph_baked)
+			timeline.ph_has_bake = true
+	ph_dirty = true
+	timeline_marker_previous = -1
+	tl_update_length()
+	if (setting_timeline_hide_nonanimated)
+		tl_update_list()
+	app_update_tl_edit()
+	project_update_counts()
 }
