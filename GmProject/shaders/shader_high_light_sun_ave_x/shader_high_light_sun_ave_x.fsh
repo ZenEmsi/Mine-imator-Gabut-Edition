@@ -10,12 +10,12 @@ varying vec2 vTexCoord;
 varying vec4 vCustom;
 varying vec4 vColor;
 
-#pragma shady: inline(common_material.MATERIAL_LIB)
+#pragma shady: inline(common_material_ave_x.MATERIAL_LIB)
 #pragma shady: inline(common_util.TBN_LIB)
-#pragma shady: inline(common_material.NORMAL_MAP_LIB)
-#pragma shady: inline(common_material.ALPHA_DISCARD_LIB)
-#pragma shady: inline(common_material.FRESNEL_LIB)
-#pragma shady: inline(common_sun.SUN_LIB)
+#pragma shady: inline(common_material_ave_x.NORMAL_MAP_LIB)
+#pragma shady: inline(common_material_ave_x.ALPHA_DISCARD_LIB)
+#pragma shady: inline(common_material_ave_x.FRESNEL_LIB)
+#pragma shady: inline(common_sun_ave_x.SUN_LIB)
 
 void main()
 {

@@ -14,7 +14,7 @@ uniform float uNoiseSize;
 #pragma shady: inline(common_util.DEPTH_BUFFER_LIB)
 #pragma shady: inline(common_util.TBN_LIB)
 #pragma shady: inline(common_util.BLUE_NOISE_DIRECTION_LIB)
-#pragma shady: inline(common_raytrace.RAYTRACE_LIB)
+#pragma shady: inline(common_raytrace_ave_x.RAYTRACE_LIB)
 
 void main()
 {

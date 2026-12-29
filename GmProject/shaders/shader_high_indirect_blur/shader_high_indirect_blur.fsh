@@ -1,9 +1,6 @@
-#define SAMPLES 27
+#define SAMPLES 16
 #define KERNEL_RADIUS 4.5
 
-uniform int uAveX;
-uniform int uSampleAmount;
-uniform float uAveAmount;
 varying vec2 vTexCoord;
 
 uniform sampler2D uDepthBuffer;
@@ -35,31 +32,6 @@ void main()
 	vec3 centerNormal = unpackNormal(texture2D(uNormalBuffer, vTexCoord));
 	vec3 centerPos = posFromBuffer(vTexCoord, centerDepth);
 	
-	// 7 x 3 bilateral kernel, transposed on the second pass.
-	if (uAveX >= 2)
-	{
-		vec3 accum = vec3(0.0);
-		float sum = 0.0;
-		float radius = max(0.01, uAveAmount * 3.12 * uScreenSize.y / 480.0);
-		for (int j = -3; j <= 3; j++)
-		{
-			for (int k = -1; k <= 1; k++)
-			{
-				vec2 off = vec2(float(j), float(k));
-				vec2 uv = vTexCoord + (uAveX == 2 ? off.yx : off) * radius * texelSize;
-				float delta = abs(readDepth(uv) - centerDepth);
-				if (delta <= 0.002 && min(uv.x, uv.y) >= 0.0 && max(uv.x, uv.y) <= 1.0)
-				{
-					vec3 n = unpackNormal(texture2D(uNormalBuffer, uv));
-					float w = exp(-dot(off, off) / 8.0 - 120.0 * delta * delta - 32.0 * max(0.0, 1.0 - dot(centerNormal, n)));
-					accum += texture2D(gm_BaseTexture, uv).rgb * w;
-					sum += w;
-				}
-			}
-		}
-		gl_FragColor = vec4(sum > 0.0001 ? accum / sum : texture2D(gm_BaseTexture, vTexCoord).rgb, texture2D(uMask, vTexCoord).a);
-		return;
-	}
 	// Generate random direction
 	float theta, cosTheta, sinTheta;
 	theta = texture2D(uNoiseBuffer, vTexCoord * (uScreenSize / uNoiseSize)).r * TWO_PI;
@@ -90,22 +62,9 @@ void main()
 	taps[14] = vec2( 2.116917,  -1.789436);
 	taps[15] = vec2(-1.863933,  -2.742254);
 	
-	// Additional low-sample AVE-X taps
-	taps[16] = vec2(-2.854452,   1.313645);
-	taps[17] = vec2( 3.102514,   1.717692);
-	taps[18] = vec2( 1.915774,  -3.425885);
-	taps[19] = vec2(-3.974553,   0.5459405);
-	taps[20] = vec2(-1.108632,  -4.023479);
-	taps[21] = vec2(-0.5396664,  4.1938);
-	taps[22] = vec2( 4.181541,   0.5883132);
-	taps[23] = vec2( 0.4621856, -3.62525);
-	taps[24] = vec2(-2.175307,   3.885795);
-	taps[25] = vec2(-4.125739,  -1.283028);
-	taps[26] = vec2( 4.22244,   -1.11029);
-	
 	float weight = 1.0;
 	vec3 color = texture2D(gm_BaseTexture, vTexCoord).rgb;
-	float sampleAmount = uAveX != 0 ? float(uSampleAmount) : clamp(ceil(16.0 / sqrt(max(uSamples, 1.0))), 4.0, 16.0);
+	float sampleAmount = clamp(ceil(16.0 / sqrt(max(uSamples, 1.0))), 4.0, 16.0);
 	
 	for (int i = 0; i < SAMPLES; i++)
 	{

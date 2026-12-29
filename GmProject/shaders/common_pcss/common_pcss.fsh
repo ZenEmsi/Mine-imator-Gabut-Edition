@@ -170,7 +170,6 @@ bool findShadowBlockerDepth(
 
 float getPCSSShadow(ShadowReceiver receiver, int quality, float minimumRadius, float centerDepth, float surfaceDepth)
 {
-	if (uAveX != 0) receiver.bias *= uAveShadowBias;
 	if (quality > PCSS_MAX_SAMPLES)
 		quality = PCSS_MAX_SAMPLES;
 	

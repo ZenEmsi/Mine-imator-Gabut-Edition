@@ -15,9 +15,9 @@ uniform float uNoiseSize;
 #pragma shady: inline(common_util.BLUE_NOISE_DIRECTION_LIB)
 #pragma shady: inline(common_util.MATH_FUNC_LIB)
 #pragma shady: inline(common_constants.MATH)
-#pragma shady: inline(common_raytrace.RAYTRACE_LIB)
-#pragma shady: inline(common_raytrace.FOG_FALLBACK_LIB)
-#pragma shady: inline(common_material.SAMPLE_GGX_LIB)
+#pragma shady: inline(common_raytrace_ave_x.RAYTRACE_LIB)
+#pragma shady: inline(common_raytrace_ave_x.FOG_FALLBACK_LIB)
+#pragma shady: inline(common_material_ave_x.SAMPLE_GGX_LIB)
 
 void main()
 {

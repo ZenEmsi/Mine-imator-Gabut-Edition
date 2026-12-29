@@ -1,4 +1,3 @@
-uniform int uAveX;
 varying vec2 vTexCoord;
 
 uniform sampler2D uDepthBuffer;
@@ -55,8 +54,6 @@ void main()
 
 			// Drop raytrace precision with roughness
 			float roughnessScale = mix(1.0, 0.25, percent(materialData.r, 0.0, 0.95));
-			if (uAveX != 0)
-				roughnessScale = max(roughnessScale, 0.75);
 			rayTrace(rayData.rgb, rayPos, rayDir, normal, noise.b, roughnessScale, true);
 		}
 	}

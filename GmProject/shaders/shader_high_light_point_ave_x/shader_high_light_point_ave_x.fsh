@@ -30,15 +30,15 @@ varying vec2 vTexCoord;
 varying vec4 vCustom;
 varying vec4 vColor;
 
-#pragma shady: inline(common_material.MATERIAL_LIB)
+#pragma shady: inline(common_material_ave_x.MATERIAL_LIB)
 #pragma shady: inline(common_util.TBN_LIB)
-#pragma shady: inline(common_material.NORMAL_MAP_LIB)
-#pragma shady: inline(common_material.ALPHA_DISCARD_LIB)
-#pragma shady: inline(common_material.FRESNEL_LIB)
-#pragma shady: inline(common_material.SPECULAR_LIB)
-#pragma shady: inline(common_material.SSS_TRANSLUCENCY_LIB)
+#pragma shady: inline(common_material_ave_x.NORMAL_MAP_LIB)
+#pragma shady: inline(common_material_ave_x.ALPHA_DISCARD_LIB)
+#pragma shady: inline(common_material_ave_x.FRESNEL_LIB)
+#pragma shady: inline(common_material_ave_x.SPECULAR_LIB)
+#pragma shady: inline(common_material_ave_x.SSS_TRANSLUCENCY_LIB)
 #pragma shady: inline(common_constants.MATH)
-#pragma shady: inline(common_pcss.PCSS_COMMON_LIB)
+#pragma shady: inline(common_pcss_ave_x.PCSS_COMMON_LIB)
 #pragma shady: inline(common_shadows.PCSS_PLANE_LIB)
 
 vec2 getShadowMapCoord(vec3 look, vec3 toPoint)
@@ -204,7 +204,7 @@ float getShadowSampleDepth(ShadowReceiver receiver, vec2 offset, out float surfa
 	return getPointTexelDepth(texelCoord);
 }
 
-#pragma shady: inline(common_pcss.PCSS_FILTER_LIB)
+#pragma shady: inline(common_pcss_ave_x.PCSS_FILTER_LIB)
 
 float getPointShadow(vec3 toReceiver, float fragDepth, vec3 receiverNormal, float bias, out float centerDepth)
 {

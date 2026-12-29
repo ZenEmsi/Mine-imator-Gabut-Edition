@@ -25,8 +25,6 @@ uniform float uBladeRounding;
 uniform float uBladeStretch;
 uniform int uPixelRotation;
 
-uniform int uAveX;
-uniform float uAveAmount;
 varying vec2 vTexCoord;
 
 vec3 apertureSample(vec2 polar, float pixelAngle, vec2 cameraRotation, vec2 bladeGeometry)
@@ -168,16 +166,6 @@ void main()
 			float sampleBlur = getBlur(tex);
 			float tapWeight = weight * (1.0 - (1.0 - sampleBlur) * blur);
 			vec4 tapColor = getColor(tex, sampleBlur);
-			if (uAveX != 0)
-			{
-				float luminance = dot(tapColor.rgb, vec3(0.299, 0.587, 0.114));
-				float falloff = exp(-dot(aperture.xy, aperture.xy) * uStrength);
-				float bias = max(0.0, mix(1.0, rim, 0.2 * uBias));
-				tapWeight = aperture.z * bias * falloff * (1.0 - (1.0 - sampleBlur) * blur);
-				tapWeight *= mix(uStrength / 5.0, 1.0, smoothstep(0.0, 1.0, luminance));
-				if (uAveX == 2 && abs(sampleBlur - blur) > uAveAmount)
-					tapWeight = 0.0;
-			}
 			color += tapColor * tapWeight;
 			totalWeight += tapWeight;
 		}

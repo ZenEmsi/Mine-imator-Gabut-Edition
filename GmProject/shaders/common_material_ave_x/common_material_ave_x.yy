@@ -1,0 +1,12 @@
+{
+  "$GMShader":"",
+  "%Name":"common_material_ave_x",
+  "name":"common_material_ave_x",
+  "parent":{
+    "name":"Common",
+    "path":"folders/Shaders/Common.yy",
+  },
+  "resourceType":"GMShader",
+  "resourceVersion":"2.0",
+  "type":1,
+}
