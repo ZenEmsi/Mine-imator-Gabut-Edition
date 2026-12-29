@@ -4,6 +4,10 @@ function project_load_render(map)
 		return 0
 
 	project_render_effects_last = value_get_real(map[?"render_effects_last"], true)
+	project_render_shaderpack = value_get_string(map[?"shaderpack"], "")
+	project_render_shaderpack_profile = value_get_string(map[?"shaderpack_profile"], "")
+	project_render_shaderpack_custom = value_get_string(map[?"shaderpack_custom"], "")
+	project_render_shaderpack_ready = false
 
 	// A balance of 0 keeps older projects unchanged
 	project_render_ssao_ratio = value_get_real(map[?"render_ssao_ratio"], 0.222)

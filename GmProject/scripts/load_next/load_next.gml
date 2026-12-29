@@ -14,6 +14,8 @@ function load_next(object = null)
 	else
 	{
 		popup_close()
+		if (project_render_shaderpack_pending)
+			shaderpack_load_start()
 		
 		lib_preview.update = true
 		res_preview.update = true

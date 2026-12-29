@@ -371,6 +371,12 @@ function render_high()
 		
 		if (app.project_render_aa && (app.project_render_aa_mode = e_aa_mode.FXAA || (render_ave_x && render_ave_smaa)))
 			finalsurf = render_fx_aa(finalsurf)
+		if (project_render_shaderpack != "" && project_render_shaderpack_ready)
+		{
+			var shaderpacksurf = shaderpack_apply(project_render_shaderpack, project_render_shaderpack_profile, project_render_shaderpack_custom, finalsurf);
+			if (surface_exists(shaderpacksurf))
+				finalsurf = shaderpacksurf
+		}
 		
 		render_target = surface_require(render_target, render_width, render_height)
 		if (finalsurf != render_target)

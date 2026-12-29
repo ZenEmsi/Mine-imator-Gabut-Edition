@@ -128,6 +128,7 @@ function project_load(fn = "")
 	// Update project
 	project_load_find_save_ids(true)
 	project_load_update()
+	shaderpack_load_request()
 	project_reset_loaded()
 	
 	log("Project loaded")

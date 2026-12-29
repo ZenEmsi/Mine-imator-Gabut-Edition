@@ -1,0 +1,39 @@
+#pragma once
+#include "Common.hpp"
+#include <QOpenGLShaderProgram>
+
+namespace CppProject { struct Surface; }
+
+namespace CppProject
+{
+	// Reads Iris/OptiFine style shaderpack sources and resolves their GLSL includes.
+	// Rendering and Minecraft uniform emulation are handled by the render adapter.
+	struct ShaderPackAdapter
+	{
+		BoolType Load(const QString& archivePath, const QString& profile = "", const QString& customSettings = "", const QString& world = "world0");
+		BoolType CompileFinal();
+		QString Source(const QString& pass, const QString& stage) const;
+		QStringList Profiles() const { return profiles; }
+		IntType Apply(const QString& archivePath, const QString& profile, const QString& customSettings, IntType sourceSurface);
+		QString Error() const { return error; }
+		QString ArchivePath() const { return archivePath; }
+		BoolType IsLoaded() const { return packLoaded; }
+		QStringList Passes() const { return passes; }
+
+	private:
+		QString ReadEntry(const QString& name) const;
+		QString ExpandIncludes(const QString& source, QStringList stack, int depth) const;
+		QString ResolveEntry(const QString& name) const;
+
+		QString archivePath, shaderRoot, worldRoot, error, selectedProfile, customSettings;
+		QStringList passes, profiles;
+		QHash<QString, QString> entries;
+		QHash<QString, QString> profileOptions;
+		QOpenGLShaderProgram* finalProgram = nullptr;
+		Surface* finalSurface = nullptr;
+		GLuint finalVao = 0, noiseTex = 0;
+		int chromaAberration = 0, imageSharpening = 0;
+		bool vignette = false, packLoaded = false, finalCompileAttempted = false;
+
+	};
+}

@@ -323,6 +323,13 @@
 		"blocks": "Loading blocks...",
 		"done": "Done"
 	},
+	"loading/": {
+		"shaderpack": "Loading shaderpack",
+		"shaderpack_read": "Reading shaderpack settings...",
+		"shaderpack_compile": "Compiling shaderpack screen pass...",
+		"shaderpack_failed": "Shaderpack settings could not be loaded. Check the log or use OpenGL.",
+		"shaderpack_profile_failed": "Could not read the shader settings text file."
+	},
 	"welcome/": {
 		"caption": "Welcome to Mine-imator!",
 		"description": "You're in \"Simple mode\" and certain features will be hidden to help you get started learning Mine-imator. Advanced features can be unlocked by upgrading Mine-imator at a later time.",
@@ -1008,6 +1015,14 @@
 			"standard": "Standard mode",
 			"realistic": "Realistic mode",
 			"pass": "Render pass",
+			"shaderpack": "Shaderpack final effects (OpenGL)",
+			"shaderpack/": {
+				"choose": "Choose shaderpack ZIP...",
+				"none": "Disabled",
+				"profile": "Shaderpack profile",
+				"default_profile": "Default profile",
+				"import_profile": "Import Minecraft settings .txt..."
+			},
 			"pass/": {
 				"combined": "Combined",
 				"depth": "Depth",

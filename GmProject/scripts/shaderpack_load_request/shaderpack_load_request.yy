@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"shaderpack_load_request",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"shaderpack_load_request",
+  "parent":{
+    "name":"Render",
+    "path":"folders/Scripts/App/Render.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

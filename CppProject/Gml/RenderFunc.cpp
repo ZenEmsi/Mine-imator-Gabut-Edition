@@ -11,6 +11,7 @@
 #include "Render/GraphicsApiHandler.hpp"
 #include "Render/PrimitiveRenderer.hpp"
 #include "Render/Raycast.hpp"
+#include "Render/ShaderPackAdapter.hpp"
 #include "Render/VertexBufferRenderer.hpp"
 
 #include <cmath>
@@ -18,6 +19,46 @@
 
 namespace CppProject
 {
+	static ShaderPackAdapter& GetShaderPackAdapter()
+	{
+		static ShaderPackAdapter* adapter = new ShaderPackAdapter;
+		return *adapter;
+	}
+
+	IntType shaderpack_apply(StringType archivePath, StringType profile, StringType customSettings, IntType sourceSurface)
+	{
+		return GetShaderPackAdapter().Apply(archivePath.QStr(), profile.QStr(), customSettings.QStr(), sourceSurface);
+	}
+
+	BoolType shaderpack_prepare(StringType archivePath, StringType profile, StringType customSettings)
+	{
+		return GetShaderPackAdapter().Load(archivePath.QStr(), profile.QStr(), customSettings.QStr());
+	}
+
+	BoolType shaderpack_compile()
+	{
+		return GetShaderPackAdapter().CompileFinal();
+	}
+
+	StringType shaderpack_profile_names(StringType archivePath)
+	{
+		ShaderPackAdapter& adapter = GetShaderPackAdapter();
+		if (QFileInfo(archivePath.QStr()).absoluteFilePath() != adapter.ArchivePath() || !adapter.IsLoaded())
+			adapter.Load(archivePath.QStr());
+		QStringList profiles = adapter.Profiles();
+		profiles.prepend("Custom");
+		profiles.append("@import");
+		return StringType(profiles.join('|'));
+	}
+
+	StringType shaderpack_read_profile(StringType filename)
+	{
+		QFile file(filename.QStr());
+		if (!file.open(QFile::ReadOnly) || file.size() > 1024 * 1024)
+			return "";
+		return StringType(QString::fromUtf8(file.readAll()));
+	}
+
 	IntType gpu_get_blendmode()
 	{
 		if (GFX->blendSrcFactor == bm_src_alpha && GFX->blendDstFactor == bm_one)

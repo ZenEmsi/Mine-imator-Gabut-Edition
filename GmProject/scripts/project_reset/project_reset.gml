@@ -24,6 +24,11 @@ function project_reset()
 	res_preview.update = true
 	
 	project_file = ""
+	project_render_shaderpack = ""
+	project_render_shaderpack_profile = ""
+	project_render_shaderpack_custom = ""
+	project_render_shaderpack_ready = false
+	project_render_shaderpack_pending = false
 	project_folder = ""
 	project_changed = false
 	project_name = ""

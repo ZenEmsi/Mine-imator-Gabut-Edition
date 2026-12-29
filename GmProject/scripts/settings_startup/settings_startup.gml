@@ -155,6 +155,12 @@ function settings_startup()
 	setting_export_image_watermark = trial_version
 	
 	project_render_pass = e_render_pass.COMBINED
+	project_render_shaderpack = ""
+	project_render_shaderpack_profile = ""
+	project_render_shaderpack_custom = ""
+	project_render_shaderpack_ready = false
+	project_render_shaderpack_pending = false
+	project_render_shaderpack_load_stage = 0
 	
 	// World
 	setting_world_unload_regions = true

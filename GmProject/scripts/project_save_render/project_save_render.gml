@@ -5,6 +5,9 @@ function project_save_render()
 		json_save_var_bool("render_effects_last", project_render_effects_last)
 		json_save_var("render_ssao_ratio", project_render_ssao_ratio)
 		json_save_var("render_ssao_ratio_balance", project_render_ssao_ratio_balance)
+		json_save_var("shaderpack", project_render_shaderpack)
+		json_save_var("shaderpack_profile", project_render_shaderpack_profile)
+		json_save_var("shaderpack_custom", project_render_shaderpack_custom)
 		
 		// Standard renderer performance settings
 		with (render_preset_map[?project_render_preset[e_renderer.STANDARD]])

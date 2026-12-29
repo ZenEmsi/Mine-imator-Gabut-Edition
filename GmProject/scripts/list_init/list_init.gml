@@ -1599,6 +1599,25 @@ function list_init(name)
 			
 			break
 		}
+		case "view/renderer/shaderpack":
+		{
+			list_item_add(text_get("view/renderer/shaderpack/choose"), true)
+			list_item_add(text_get("view/renderer/shaderpack/none"), false)
+			break
+		}
+		case "view/renderer/shaderpack/profile":
+		{
+			var profiles = string_split_escaped(shaderpack_profile_names(project_render_shaderpack), "|");
+			for (var i = 0; i < array_length(profiles); i++)
+			{
+				var profile = profiles[i];
+				if (profile = "@import")
+					list_item_add(text_get("view/renderer/shaderpack/import_profile"), profile)
+				else
+					list_item_add(profile, profile)
+			}
+			break
+		}
 
 		// View camera
 		case "view/camera/main":
