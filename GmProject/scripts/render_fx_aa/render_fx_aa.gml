@@ -2,7 +2,9 @@
 
 function render_fx_aa(prevsurf)
 {
-	var resultsurf = render_high_get_apply_surface();
+	var resultsurf, shadername;
+	resultsurf = render_high_get_apply_surface()
+	shadername = (render_ave_x ? shader_high_aa_ave_x : shader_high_aa)
 
 	gpu_set_texrepeat(false)
 	gpu_set_texfilter(true)
@@ -11,7 +13,7 @@ function render_fx_aa(prevsurf)
 	{
 		draw_clear_alpha(c_black, 0)
 
-		render_shader_obj = shader_map[?shader_high_aa]
+		render_shader_obj = shader_map[?shadername]
 		with (render_shader_obj)
 			shader_use()
 		

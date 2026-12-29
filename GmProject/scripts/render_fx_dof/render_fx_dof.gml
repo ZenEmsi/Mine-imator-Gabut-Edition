@@ -3,7 +3,7 @@
 
 function render_fx_dof(prevsurf, hdr = false)
 {
-	var cocsurf, resultsurf;
+	var cocsurf, resultsurf, dofshader;
 
 	// Create CoC buffer from depth
 	render_surface[1] = surface_require(render_surface[1], render_width, render_height)
@@ -66,7 +66,8 @@ function render_fx_dof(prevsurf, hdr = false)
 		gpu_set_texfilter(true)
 		gpu_set_texrepeat(false)
 		
-		render_shader_obj = shader_map[?shader_high_dof]
+		dofshader = (render_ave_x ? shader_high_dof_ave_x : shader_high_dof)
+		render_shader_obj = shader_map[?dofshader]
 		with (render_shader_obj)
 		{
 			shader_set(shader)

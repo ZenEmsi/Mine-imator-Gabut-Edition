@@ -3,7 +3,9 @@
 
 function render_high_reflections(surf)
 {
-	var ww, hh, sourcesurf;
+	var ww, hh, sourcesurf, hitshader, resolveshader;
+	hitshader = (render_ave_x ? shader_high_reflections_hit_ave_x : shader_high_reflections_hit)
+	resolveshader = (render_ave_x ? shader_high_reflections_resolve_ave_x : shader_high_reflections_resolve)
 	ww = ceil(render_width * app.project_render_reflections_resolution)
 	hh = ceil(render_height * app.project_render_reflections_resolution)
 	
@@ -17,7 +19,7 @@ function render_high_reflections(surf)
 		gpu_set_texrepeat(false)
 		draw_clear_alpha(c_black, 1)
 		
-		render_shader_obj = shader_map[?shader_high_reflections_hit]
+		render_shader_obj = shader_map[?hitshader]
 		with (render_shader_obj)
 		{
 			shader_set(shader)
@@ -52,7 +54,7 @@ function render_high_reflections(surf)
 		{
 			draw_clear_alpha(c_black, 0)
 			
-			render_shader_obj = shader_map[?shader_high_reflections_resolve]
+			render_shader_obj = shader_map[?resolveshader]
 			with (render_shader_obj)
 			{
 				shader_set(shader)

@@ -1,6 +1,9 @@
 function shader_high_light_spot_set()
 {
 	shader_ave_lighting_set()
+	render_set_uniform_int(e_uniform.AVE_X, render_ave_x)
+	if (render_ave_x)
+		render_set_uniform(e_uniform.AVE_SHADOW_BIAS, render_ave_settings.ave_shadow_bias)
 	render_set_uniform(e_uniform.EMISSIVE, 0)
 	
 	render_set_uniform_int(e_uniform.IS_SKY, 0)

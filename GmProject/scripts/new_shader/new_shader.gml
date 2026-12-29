@@ -5,6 +5,8 @@ function new_shader(name)
 		self.name = name
 		shader = asset_get_index(name)
 		script = asset_get_index(name + "_set")
+		if (script < 0 && string_length(name) > 6 && string_copy(name, string_length(name) - 5, 6) = "_ave_x")
+			script = asset_get_index(string_copy(name, 1, string_length(name) - 6) + "_set")
 		uniform_handle = array_create(e_uniform.amount, -1)
 		uniform_used = array_create(e_uniform.amount, false)
 		sampler_handle = array_create(e_sampler.amount, -1)

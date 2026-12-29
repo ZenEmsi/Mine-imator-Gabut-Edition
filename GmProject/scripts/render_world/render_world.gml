@@ -24,6 +24,12 @@ function render_world(mode)
 		render_shader_obj = shader_map[?shader_high_gbuffers_color]
 	else if (mode = e_render_mode.G_BUFFERS && render_sun_combined)
 		render_shader_obj = shader_map[?shader_high_gbuffers_sun]
+	else if (mode = e_render_mode.HIGH_LIGHT_SUN && render_ave_x)
+		render_shader_obj = shader_map[?shader_high_light_sun_ave_x]
+	else if (mode = e_render_mode.HIGH_LIGHT_SPOT && render_ave_x)
+		render_shader_obj = shader_map[?shader_high_light_spot_ave_x]
+	else if (mode = e_render_mode.HIGH_LIGHT_POINT && render_ave_x)
+		render_shader_obj = shader_map[?shader_high_light_point_ave_x]
 	else if (mode = e_render_mode.AUXILIARY && !render_auxiliary_material)
 		render_shader_obj = shader_map[?shader_high_auxiliary_standard]
 	else

@@ -2,7 +2,9 @@
 
 function render_high_indirect()
 {
-	var ww, hh, previoussurf, indirectsurf;
+	var ww, hh, previoussurf, indirectsurf, hitshader, blurshader;
+	hitshader = (render_ave_x ? shader_high_indirect_hit_ave_x : shader_high_indirect_hit)
+	blurshader = (render_ave_x ? shader_high_indirect_blur_ave_x : shader_high_indirect_blur)
 	ww = ceil(render_width * app.project_render_indirect_resolution)
 	hh = ceil(render_height * app.project_render_indirect_resolution)
 	
@@ -14,7 +16,7 @@ function render_high_indirect()
 		gpu_set_texrepeat(false)
 		draw_clear_alpha(c_black, 1)
 		
-		render_shader_obj = shader_map[?shader_high_indirect_hit]
+		render_shader_obj = shader_map[?hitshader]
 		with (render_shader_obj)
 		{
 			shader_set(shader)
@@ -87,7 +89,7 @@ function render_high_indirect()
 		{
 			draw_clear_alpha(c_black, 0)
 			
-			render_shader_obj = shader_map[?shader_high_indirect_blur]
+			render_shader_obj = shader_map[?blurshader]
 			with (render_shader_obj)
 			{
 				shader_set(shader)
@@ -115,7 +117,7 @@ function render_high_indirect()
 			surface_set_target(dest)
 			{
 				draw_clear_alpha(c_black, 0)
-				render_shader_obj = shader_map[?shader_high_indirect_blur]
+				render_shader_obj = shader_map[?blurshader]
 				with (render_shader_obj)
 				{
 					shader_set(shader)

@@ -1,6 +1,6 @@
 function render_high_ssao()
 {
-	var ssaow, ssaoh, surfidx0, surfidx1;
+	var ssaow, ssaoh, surfidx0, surfidx1, ssaoshader;
 	if (renderer_current = e_renderer.STANDARD)
 	{
 		ssaow = max(1, render_width div 2)
@@ -23,7 +23,8 @@ function render_high_ssao()
 		gpu_set_texrepeat(false)
 		draw_clear(c_white)
 		
-		render_shader_obj = shader_map[?shader_high_ssao]
+		ssaoshader = (render_ave_x ? shader_high_ssao_ave_x : shader_high_ssao)
+		render_shader_obj = shader_map[?ssaoshader]
 		with (render_shader_obj)
 		{
 			shader_set(shader)
