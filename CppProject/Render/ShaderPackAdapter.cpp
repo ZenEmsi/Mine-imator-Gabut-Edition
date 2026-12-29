@@ -93,6 +93,12 @@ namespace CppProject
 			GFX->glDeleteTextures(1, &noiseTex);
 			noiseTex = 0;
 		}
+	#if OS_WINDOWS
+		if (d3dVertexShader) { d3dVertexShader->Release(); d3dVertexShader = nullptr; }
+		if (d3dPixelShader) { d3dPixelShader->Release(); d3dPixelShader = nullptr; }
+		if (d3dParams) { d3dParams->Release(); d3dParams = nullptr; }
+		if (d3dSampler) { d3dSampler->Release(); d3dSampler = nullptr; }
+	#endif
 		this->archivePath = QFileInfo(archivePath).absoluteFilePath();
 		shaderRoot.clear();
 		worldRoot.clear();
@@ -274,9 +280,13 @@ namespace CppProject
 	BoolType ShaderPackAdapter::CompileFinal()
 	{
 		finalCompileAttempted = true;
+#if OS_WINDOWS
+		if (IS_D3D11)
+			return CompileFinalD3D11();
+#endif
 		if (!IS_OPENGL)
 		{
-			error = "Shaderpack adapter currently requires OpenGL";
+			error = "Shaderpack adapter requires OpenGL or Direct3D 11";
 			return false;
 		}
 		const QString finalSource = Source("final", "fsh");
@@ -372,16 +382,108 @@ namespace CppProject
 		return true;
 	}
 
+#if OS_WINDOWS
+	BoolType ShaderPackAdapter::CompileFinalD3D11()
+	{
+		const QByteArray vertexSource = QByteArrayLiteral(
+			"struct VOut { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };\n"
+			"VOut main(uint id : SV_VertexID) {\n"
+			"  float2 uv = float2((id << 1) & 2, id & 2);\n"
+			"  VOut o; o.position = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0); o.uv = uv; return o;\n"
+			"}\n");
+		const QByteArray pixelSource = QByteArrayLiteral(
+			"Texture2D colortex3 : register(t0);\n"
+			"SamplerState packSampler : register(s0);\n"
+			"cbuffer PackParams : register(b0) { float2 viewSize; float chromaAberration; float imageSharpening; float vignetteEnabled; float3 pad; };\n"
+			"struct PIn { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };\n"
+			"float luminance(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }\n"
+			"float hashNoise(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }\n"
+			"float4 main(PIn input) : SV_TARGET {\n"
+			"  float2 uv = input.uv; float2 texel = 1.0 / viewSize;\n"
+			"  float3 color = colortex3.Sample(packSampler, uv).rgb;\n"
+			"  if (chromaAberration > 0.0) { float2 scale = float2(1.0, viewSize.y / viewSize.x); float2 offset = (uv - 0.5) * (2.0 / viewSize) * scale * chromaAberration; color.rb = float2(colortex3.Sample(packSampler, uv + offset).r, colortex3.Sample(packSampler, uv - offset).b); }\n"
+			"  if (imageSharpening > 0.0) { float amount = 0.0125 * imageSharpening * 0.5; color *= 1.0 + 0.025 * imageSharpening; color -= colortex3.Sample(packSampler, uv + float2(texel.x, 0)).rgb * amount; color -= colortex3.Sample(packSampler, uv + float2(0, texel.x)).rgb * amount; color -= colortex3.Sample(packSampler, uv - float2(texel.x, 0)).rgb * amount; color -= colortex3.Sample(packSampler, uv - float2(0, texel.x)).rgb * amount; }\n"
+			"  if (vignetteEnabled > 0.5) { float2 d = uv - 0.5; color *= 1.0 - dot(d, d) * (1.0 - luminance(color)); }\n"
+			"  float dither = hashNoise(floor(uv * viewSize)); color += (dither - 0.25) / 128.0;\n"
+			"  return float4(color, 1.0);\n"
+			"}\n");
+
+		auto compile = [&](const QByteArray& source, const char* target, ID3DBlob** bytecode)
+		{
+			ID3DBlob* diagnostics = nullptr;
+			const HRESULT result = D3DCompile(source.constData(), (SIZE_T)source.size(), "Shaderpack final pass", nullptr, nullptr,
+				"main", target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, bytecode, &diagnostics);
+			if (FAILED(result))
+			{
+				error = diagnostics ? QString::fromLocal8Bit((const char*)diagnostics->GetBufferPointer(), (int)diagnostics->GetBufferSize()) : "D3D shader compilation failed";
+				if (diagnostics) diagnostics->Release();
+				return false;
+			}
+			if (diagnostics) diagnostics->Release();
+			return true;
+		};
+
+		ID3DBlob* vsBytecode = nullptr;
+		ID3DBlob* psBytecode = nullptr;
+		if (!compile(vertexSource, "vs_4_0", &vsBytecode) || !compile(pixelSource, "ps_4_0", &psBytecode))
+		{
+			if (vsBytecode) vsBytecode->Release();
+			if (psBytecode) psBytecode->Release();
+			return false;
+		}
+
+		HRESULT result = D3DDevice->CreateVertexShader(vsBytecode->GetBufferPointer(), vsBytecode->GetBufferSize(), nullptr, &d3dVertexShader);
+		vsBytecode->Release();
+		if (FAILED(result))
+		{
+			psBytecode->Release();
+			error = "Could not create the shaderpack D3D vertex shader";
+			return false;
+		}
+		result = D3DDevice->CreatePixelShader(psBytecode->GetBufferPointer(), psBytecode->GetBufferSize(), nullptr, &d3dPixelShader);
+		psBytecode->Release();
+		if (FAILED(result))
+		{
+			error = "Could not create the shaderpack D3D pixel shader";
+			return false;
+		}
+
+		D3D11_BUFFER_DESC paramsDesc = {};
+		paramsDesc.ByteWidth = 32;
+		paramsDesc.Usage = D3D11_USAGE_DEFAULT;
+		paramsDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+		result = D3DDevice->CreateBuffer(&paramsDesc, nullptr, &d3dParams);
+		if (FAILED(result))
+		{
+			error = "Could not create shaderpack D3D parameters";
+			return false;
+		}
+
+		D3D11_SAMPLER_DESC samplerDesc = {};
+		samplerDesc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+		samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+		samplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+		samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+		samplerDesc.MaxLOD = D3D11_FLOAT32_MAX;
+		result = D3DDevice->CreateSamplerState(&samplerDesc, &d3dSampler);
+		if (FAILED(result))
+		{
+			error = "Could not create shaderpack D3D sampler";
+			return false;
+		}
+		return true;
+	}
+#endif
+
 	IntType ShaderPackAdapter::Apply(const QString& archivePath, const QString& profile, const QString& customSettings, IntType sourceSurface)
 	{
-		if (!IS_OPENGL)
+		if (!IS_OPENGL
+	#if OS_WINDOWS
+			&& !IS_D3D11
+	#endif
+		)
 		{
-			static bool warnedApi = false;
-			if (!warnedApi)
-			{
-				WARNING("Shaderpack final effects require OpenGL; restart with --gfx OpenGL");
-				warnedApi = true;
-			}
+			WARNING("Shaderpack final effects require OpenGL or Direct3D 11");
 			return -1;
 		}
 
@@ -394,9 +496,18 @@ namespace CppProject
 				return -1;
 			}
 		}
-		else if (!packLoaded || (finalCompileAttempted && !finalProgram))
+		else if (!packLoaded || (finalCompileAttempted &&
+			((IS_OPENGL && !finalProgram)
+		#if OS_WINDOWS
+			|| (IS_D3D11 && (!d3dVertexShader || !d3dPixelShader || !d3dParams || !d3dSampler))
+		#endif
+			)))
 			return -1;
-		else if (!finalProgram && !CompileFinal())
+		else if ((IS_OPENGL && !finalProgram
+		#if OS_WINDOWS
+			|| (IS_D3D11 && !d3dPixelShader)
+		#endif
+			) && !CompileFinal())
 		{
 			WARNING("Shaderpack compile failed: " + error);
 			return -1;
@@ -420,6 +531,57 @@ namespace CppProject
 			appShader->BeginUse();
 			return -1;
 		}
+
+#if OS_WINDOWS
+		if (IS_D3D11)
+		{
+			const BoolType oldBlend = GFX->blend;
+			const BoolType oldDepthTest = GFX->depthTest;
+			const BoolType oldDepthMask = GFX->depthMask;
+			const BoolType oldCulling = GFX->culling;
+			const IntType oldColorWriteMask = GFX->colorWriteMask;
+			GFX->ClipSuspend();
+			GFX->SetBlending(false);
+			GFX->SetDepthTest(false);
+			GFX->SetDepthWrite(false);
+			GFX->SetCulling(false);
+			GFX->SetColorWrite(true, true, true, true);
+
+			struct PackParams { float viewWidth, viewHeight, chromaAberration, imageSharpening, vignetteEnabled, pad[3]; };
+			const PackParams params = {
+				(float)source->size.width(), (float)source->size.height(),
+				(float)chromaAberration, (float)imageSharpening, vignette ? 1.0f : 0.0f, { 0, 0, 0 }
+			};
+			D3DContext->UpdateSubresource(d3dParams, 0, nullptr, &params, 0, 0);
+			D3DContext->IASetInputLayout(nullptr);
+			D3DContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+			D3DContext->VSSetShader(d3dVertexShader, nullptr, 0);
+			D3DContext->PSSetShader(d3dPixelShader, nullptr, 0);
+			D3DContext->GSSetShader(nullptr, nullptr, 0);
+			D3DContext->VSSetConstantBuffers(0, 1, &d3dParams);
+			D3DContext->PSSetConstantBuffers(0, 1, &d3dParams);
+			D3DContext->PSSetSamplers(0, 1, &d3dSampler);
+			D3DContext->PSSetShaderResources(0, 1, &source->frameBuffer->d3dSRV);
+			D3DContext->Draw(3, 0);
+
+			ID3D11ShaderResourceView* nullView = nullptr;
+			ID3D11Buffer* nullBuffer = nullptr;
+			D3DContext->PSSetShaderResources(0, 1, &nullView);
+			D3DContext->VSSetConstantBuffers(0, 1, &nullBuffer);
+			D3DContext->PSSetConstantBuffers(0, 1, &nullBuffer);
+			GFX->SetBlending(oldBlend);
+			GFX->SetDepthTest(oldDepthTest);
+			GFX->SetDepthWrite(oldDepthMask);
+			GFX->SetCulling(oldCulling);
+			GFX->SetColorWrite((oldColorWriteMask & 1) != 0, (oldColorWriteMask & 2) != 0,
+				(oldColorWriteMask & 4) != 0, (oldColorWriteMask & 8) != 0);
+			GFX->ClipResume();
+			finalSurface->EndUse();
+			appSurface->BeginUse();
+			appShader->BeginUse();
+			return finalSurface->id;
+		}
+#endif
 
 		GLboolean blendEnabled = false, depthEnabled = false, scissorEnabled = false, cullEnabled = false;
 		GLboolean colorMask[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };

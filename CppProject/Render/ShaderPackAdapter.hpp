@@ -1,6 +1,9 @@
 #pragma once
 #include "Common.hpp"
 #include <QOpenGLShaderProgram>
+#if OS_WINDOWS
+#include <d3d11.h>
+#endif
 
 namespace CppProject { struct Surface; }
 
@@ -12,6 +15,9 @@ namespace CppProject
 	{
 		BoolType Load(const QString& archivePath, const QString& profile = "", const QString& customSettings = "", const QString& world = "world0");
 		BoolType CompileFinal();
+#if OS_WINDOWS
+		BoolType CompileFinalD3D11();
+#endif
 		QString Source(const QString& pass, const QString& stage) const;
 		QStringList Profiles() const { return profiles; }
 		IntType Apply(const QString& archivePath, const QString& profile, const QString& customSettings, IntType sourceSurface);
@@ -32,6 +38,12 @@ namespace CppProject
 		QOpenGLShaderProgram* finalProgram = nullptr;
 		Surface* finalSurface = nullptr;
 		GLuint finalVao = 0, noiseTex = 0;
+	#if OS_WINDOWS
+		ID3D11VertexShader* d3dVertexShader = nullptr;
+		ID3D11PixelShader* d3dPixelShader = nullptr;
+		ID3D11Buffer* d3dParams = nullptr;
+		ID3D11SamplerState* d3dSampler = nullptr;
+	#endif
 		int chromaAberration = 0, imageSharpening = 0;
 		bool vignette = false, packLoaded = false, finalCompileAttempted = false;
 
