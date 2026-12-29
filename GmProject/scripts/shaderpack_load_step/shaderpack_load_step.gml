@@ -39,14 +39,14 @@ function shaderpack_load_step()
 function shaderpack_apply_renderer_profile()
 {
 	if (renderer_edit = e_renderer.QUICK)
-		return
+		return 0
 
 	var shadowText = shaderpack_profile_option("SHADOW_QUALITY")
 	var ssaoText = shaderpack_profile_option("SSAO_QUALI_DEFINE")
 	var waterReflectText = shaderpack_profile_option("WATER_REFLECT_QUALITY")
 	var blockReflectText = shaderpack_profile_option("BLOCK_REFLECT_QUALITY")
 	if (shadowText = "" && ssaoText = "" && waterReflectText = "" && blockReflectText = "")
-		return
+		return 0
 
 	// Map the profile options supported by Mine-imator onto its renderer preset
 	action_project_render_preset_edit_locked()
@@ -75,4 +75,5 @@ function shaderpack_apply_renderer_profile()
 	}
 	render_apply_settings(render_preset_edit, renderer_edit)
 	project_changed = true
+	return 0
 }
