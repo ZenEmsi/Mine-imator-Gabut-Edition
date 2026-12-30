@@ -944,6 +944,10 @@ function app_startup_interface_tabs()
 			tbx_saturation.suffix = "%"
 			tbx_vibrance = new_textbox_integer()
 			tbx_vibrance.suffix = "%"
+			tbx_color_hue = new_textbox_integer()
+			tbx_color_hue.suffix = "°"
+			tbx_color_invert_strength = new_textbox_integer()
+			tbx_color_invert_strength.suffix = "%"
 		}
 		
 		// Sound

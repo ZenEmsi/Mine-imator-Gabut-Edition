@@ -5332,6 +5332,9 @@
 				"brightness": "Brightness",
 				"saturation": "Saturation",
 				"vibrance": "Vibrance",
+				"hue": "Hue",
+				"invert": "Invert colors",
+				"invert_strength": "Invert strength",
 				"color_burn": "Color burn"
 			},
 			"vhs": "VHS",

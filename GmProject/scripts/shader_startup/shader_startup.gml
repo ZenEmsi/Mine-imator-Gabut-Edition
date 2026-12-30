@@ -667,6 +667,9 @@ function shader_startup()
 		new_shader_uniform(e_uniform.SATURATION)
 		new_shader_uniform(e_uniform.VIBRANCE)
 		new_shader_uniform(e_uniform.COLOR_BURN)
+		new_shader_uniform(e_uniform.HUE)
+		new_shader_uniform(e_uniform.INVERT)
+		new_shader_uniform(e_uniform.INVERT_STRENGTH)
 	}
 	
 	with (shader_map[?shader_outline_lines])

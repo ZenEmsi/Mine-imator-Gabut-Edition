@@ -575,6 +575,18 @@ function tab_frame_editor_camera_effect_type(fxtype)
 				tab_control_dragger()
 				draw_dragger(nameprefix + "color_correction/vibrance", dx, dy, dragger_width, round(tl_edit.value[e_value.CAM_FX_VIBRANCE] * 100), .1, 0, no_limit * 100, 0, 1, tab.camera_effects.tbx_vibrance, action_tl_frame_cam_fx_clrcor_vibrance)
 				tab_next()
+
+				tab_control_dragger()
+				draw_dragger(nameprefix + "color_correction/hue", dx, dy, dragger_width, round(tl_edit.value[e_value.CAM_FX_COLOR_HUE] * 100), .1, 0, 360, 0, 1, tab.camera_effects.tbx_color_hue, action_tl_frame_cam_fx_clrcor_hue)
+				tab_next()
+
+				tab_control_switch()
+				draw_switch(nameprefix + "color_correction/invert", dx, dy, tl_edit.value[e_value.CAM_FX_COLOR_INVERT], action_tl_frame_cam_fx_clrcor_invert)
+				tab_next()
+
+				tab_control_meter()
+				draw_meter(nameprefix + "color_correction/invert_strength", dx, dy, dw, round(tl_edit.value[e_value.CAM_FX_COLOR_INVERT_STRENGTH] * 100), 0, 100, 100, 1, tab.camera_effects.tbx_color_invert_strength, action_tl_frame_cam_fx_clrcor_invert_strength)
+				tab_next()
 				
 				tab_control_color()
 				draw_button_color(nameprefix + "color_correction/color_burn", dx, dy, dw, tl_edit.value[e_value.CAM_FX_COLOR_BURN], c_white, false, action_tl_frame_cam_fx_clrcor_color_burn)

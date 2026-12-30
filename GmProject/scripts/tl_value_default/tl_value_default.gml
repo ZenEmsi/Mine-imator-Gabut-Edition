@@ -189,7 +189,10 @@ function tl_value_default(valueid)
 		case e_value.CAM_FX_CONTRAST:
 		case e_value.CAM_FX_BRIGHTNESS: return 0
 		case e_value.CAM_FX_SATURATION: return 1
-		case e_value.CAM_FX_VIBRANCE: return 0
+		case e_value.CAM_FX_VIBRANCE:
+		case e_value.CAM_FX_COLOR_HUE: return 0
+		case e_value.CAM_FX_COLOR_INVERT: return false
+		case e_value.CAM_FX_COLOR_INVERT_STRENGTH: return 1
 		case e_value.CAM_FX_COLOR_BURN: return c_white
 		case e_value.CAM_FX_VHS_DISTORTION:
 		case e_value.CAM_FX_VHS_NOISE:

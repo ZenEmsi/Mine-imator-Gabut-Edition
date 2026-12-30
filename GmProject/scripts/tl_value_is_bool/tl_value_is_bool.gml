@@ -22,6 +22,7 @@ function tl_value_is_bool(vid)
 			vid = e_value.CAM_FX_LENS_DIRT_GLOW ||
 			vid = e_value.CAM_FX_CA_DISTORT_CHANNELS ||
 			vid = e_value.CAM_FX_DISTORT_REPEAT ||
+			vid = e_value.CAM_FX_COLOR_INVERT ||
 			vid = e_value.TEXT_CUSTOM_ALIGNMENT ||
 			vid = e_value.TEXT_OUTLINE ||
 			vid = e_value.TEXT_CUSTOM_OUTLINE ||

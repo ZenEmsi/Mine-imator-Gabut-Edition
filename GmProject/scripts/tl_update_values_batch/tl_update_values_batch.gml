@@ -124,6 +124,10 @@ function tl_update_values_batch(transitions = false)
 		for (var vid = fxrange[0]; vid <= fxrange[1]; vid++)
 			if (camera_effect_type != e_cam_fx.FADE || vid != e_value.GLOW_COLOR)
 				tl_update_values_ease(vid, true)
+		var extra_ranges = camera_effect_extra_value_range_list[|camera_effect_type]
+		for (var r = 0; r < array_length(extra_ranges); r++)
+			for (var vid = extra_ranges[r][0]; vid <= extra_ranges[r][1]; vid++)
+				tl_update_values_ease(vid, true)
 
 		if (camera_effect_type_use_aperture(camera_effect_type))
 			for (var vid = e_value.CAM_FX_BLADE_AMOUNT; vid <= e_value.CAM_FX_BLADE_STRETCH; vid++)

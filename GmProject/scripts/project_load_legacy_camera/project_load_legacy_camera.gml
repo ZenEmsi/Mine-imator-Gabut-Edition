@@ -25,6 +25,10 @@ function project_load_legacy_camera()
 		for (var v = fxrange[0]; v <= fxrange[1]; v++)
 			if (fx != e_cam_fx.FADE || v != e_value.GLOW_COLOR)
 				fields[v] = true
+		var extra_ranges_clear = camera_effect_extra_value_range_list[|fx]
+		for (var r = 0; r < array_length(extra_ranges_clear); r++)
+			for (var v = extra_ranges_clear[r][0]; v <= extra_ranges_clear[r][1]; v++)
+				fields[v] = true
 
 		if (camera_effect_type_use_aperture(fx))
 			for (var v = e_value.CAM_FX_BLADE_AMOUNT; v <= e_value.CAM_FX_BLADE_STRETCH; v++)
@@ -231,6 +235,15 @@ function project_load_legacy_camera()
 			for (var k = 0; k < ds_list_size(cam.keyframe_list); k++)
 				cam.keyframe_list[|k].value[v] = app.value_default[v]
 		}
+		var extra_ranges = camera_effect_extra_value_range_list[|fx]
+		for (var r = 0; r < array_length(extra_ranges); r++)
+			for (var v = extra_ranges[r][0]; v <= extra_ranges[r][1]; v++)
+			{
+				cam.value_default[v] = app.value_default[v]
+				cam.value[v] = app.value_default[v]
+				for (var k = 0; k < ds_list_size(cam.keyframe_list); k++)
+					cam.keyframe_list[|k].value[v] = app.value_default[v]
+			}
 	}
 
 	for (var v = e_value.CAM_FX_BLADE_AMOUNT; v <= e_value.CAM_FX_BLADE_STRETCH; v++)

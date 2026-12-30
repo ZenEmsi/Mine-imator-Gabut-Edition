@@ -98,6 +98,23 @@ uniform float uBrightness;
 uniform float uSaturation;
 uniform float uVibrance;
 uniform vec4 uColorBurn;
+uniform float uHue;
+uniform bool uInvert;
+uniform float uInvertStrength;
+
+vec3 hueRotateYIQ(vec3 c, float angle)
+{
+	float Y = dot(c, vec3(0.299, 0.587, 0.114));
+	float I = dot(c, vec3(0.596, -0.274, -0.322));
+	float Q = dot(c, vec3(0.211, -0.523, 0.312));
+	float cosA = cos(angle);
+	float sinA = sin(angle);
+	float I2 = I * cosA - Q * sinA;
+	float Q2 = I * sinA + Q * cosA;
+	return clamp(vec3(Y + 0.956 * I2 + 0.621 * Q2,
+		Y - 0.272 * I2 - 0.647 * Q2,
+		Y - 1.107 * I2 + 1.704 * Q2), 0.0, 1.0);
+}
 
 vec4 applyColorCorrection(vec4 color)
 {
@@ -114,6 +131,10 @@ vec4 applyColorCorrection(vec4 color)
 	// Vibrance(Saturates desaturated colors)
 	color.rgb = applyVibrance(color.rgb, uVibrance);
 	color.rgb = clamp(color.rgb, vec3(0.0), vec3(1.0));
+	if (abs(uHue) >= 0.01)
+		color.rgb = hueRotateYIQ(color.rgb, radians(uHue));
+	if (uInvert)
+		color.rgb = mix(color.rgb, 1.0 - color.rgb, uInvertStrength);
 
 	// Color burn
 	color.rgb = 1.0 - (1.0 - color.rgb) / uColorBurn.rgb;

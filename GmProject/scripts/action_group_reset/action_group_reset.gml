@@ -63,6 +63,10 @@ function action_group_reset()
 				for (var v = fxrange[0]; v <= fxrange[1]; v++)
 					if (fxtype != e_cam_fx.FADE || v != e_value.GLOW_COLOR)
 						tl_value_set(v, tl_value_default(v))
+				var extra_ranges = camera_effect_extra_value_range_list[|fxtype]
+				for (var r = 0; r < array_length(extra_ranges); r++)
+					for (var v = extra_ranges[r][0]; v <= extra_ranges[r][1]; v++)
+						tl_value_set(v, tl_value_default(v))
 				
 				if (camera_effect_type_use_aperture(fxtype))
 					for (var v = e_value.CAM_FX_BLADE_AMOUNT; v <= e_value.CAM_FX_BLADE_STRETCH; v++)

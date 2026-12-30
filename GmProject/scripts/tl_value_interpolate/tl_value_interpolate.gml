@@ -143,6 +143,7 @@ function tl_value_interpolate(valueid, p, valuestart, valueend)
 		case e_value.CAM_FX_LENS_DIRT_GLOW:
 		case e_value.CAM_FX_CA_DISTORT_CHANNELS:
 		case e_value.CAM_FX_DISTORT_REPEAT:
+		case e_value.CAM_FX_COLOR_INVERT:
 		case e_value.ENV_IMAGE_SHOW:
 		case e_value.ENV_SKY_MOON_PHASE:
 		case e_value.ENV_TWILIGHT:

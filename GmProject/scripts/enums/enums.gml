@@ -558,6 +558,9 @@ function enums()
 		CAM_FX_BLACK_LINES_ROTATION,
 		CAM_FX_BLACK_LINES_OFFSET_Y,
 		CAM_FX_BLACK_LINES_COLOR,
+		CAM_FX_COLOR_HUE,
+		CAM_FX_COLOR_INVERT,
+		CAM_FX_COLOR_INVERT_STRENGTH,
 		amount
 	} // Update app_startup_lists() when adding values
 
@@ -1403,8 +1406,11 @@ function enums()
 		HSB_ADD,
 		HSB_MUL,
 		HSB_SUB,
+		HUE,
 		INDIRECT_ENABLED,
 		INDIRECT_STRENGTH,
+		INVERT,
+		INVERT_STRENGTH,
 		IS_GROUND,
 		IS_SKY,
 		IS_WATER,
