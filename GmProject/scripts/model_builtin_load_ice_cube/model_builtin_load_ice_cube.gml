@@ -4,7 +4,7 @@ function model_builtin_load_ice_cube()
 {
 	var source_folder = data_directory + "Models/Ice Cube Rig/";
 	var target_folder = project_folder + "/Ice Cube Rig";
-	var files = ["ice_cube.blend", "ice_cube.blend.runtime.json", "ice_cube_default.png"];
+	var files = ["ice_cube.blend", "ice_cube.blend.runtime.json", "ice_cube_default.png", "ice_cube_IceCubeReshade2023_png.png"];
 	if (!directory_exists_lib(target_folder))
 		directory_create_lib(target_folder)
 
