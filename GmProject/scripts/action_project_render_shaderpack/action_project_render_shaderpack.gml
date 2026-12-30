@@ -10,7 +10,11 @@ function action_project_render_shaderpack(choice)
 		return
 	}
 
-	var file = file_dialog_open("Shader packs|*.zip", filename_name(project_render_shaderpack), project_folder, "Select Iris / OptiFine shaderpack")
+	var file = ""
+	if (choice = 2)
+		file = get_existing_directory(project_folder, "Select shaderpack folder")
+	else
+		file = file_dialog_open("Shader packs|*.zip", filename_name(project_render_shaderpack), project_folder, "Select Iris / OptiFine shaderpack ZIP")
 	if (file != "")
 	{
 		project_render_shaderpack = file

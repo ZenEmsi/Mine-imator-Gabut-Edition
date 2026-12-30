@@ -1602,6 +1602,7 @@ function list_init(name)
 		case "view/renderer/shaderpack":
 		{
 			list_item_add(text_get("view/renderer/shaderpack/choose"), true)
+			list_item_add(text_get("view/renderer/shaderpack/choose_folder"), 2)
 			list_item_add(text_get("view/renderer/shaderpack/none"), false)
 			break
 		}

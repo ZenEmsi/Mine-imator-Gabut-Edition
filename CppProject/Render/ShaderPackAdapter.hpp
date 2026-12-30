@@ -20,6 +20,7 @@ namespace CppProject
 #endif
 		QString Source(const QString& pass, const QString& stage) const;
 		QStringList Profiles() const { return profiles; }
+		QStringList Programs() const { return passes; }
 		QString ProfileOption(const QString& name) const { return profileOptions.value(name); }
 		IntType Apply(const QString& archivePath, const QString& profile, const QString& customSettings, IntType sourceSurface);
 		QString Error() const { return error; }
@@ -31,9 +32,11 @@ namespace CppProject
 		QString ReadEntry(const QString& name) const;
 		QString ExpandIncludes(const QString& source, QStringList stack, int depth) const;
 		QString ResolveEntry(const QString& name) const;
+		QString FindShaderRoot(const QStringList& names) const;
 
 		QString archivePath, shaderRoot, worldRoot, error, selectedProfile, customSettings;
 		QStringList passes, profiles;
+		QHash<QString, QStringList> programStages;
 		QHash<QString, QString> entries;
 		QHash<QString, QString> profileOptions;
 		QOpenGLShaderProgram* finalProgram = nullptr;

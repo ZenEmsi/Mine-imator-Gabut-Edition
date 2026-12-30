@@ -7,15 +7,55 @@
 #define ZIP_STATIC
 #include <zip.h>
 #include <random>
+#include <QDirIterator>
 
 namespace CppProject
 {
+	static QString NormalizePackEntry(const QString& rawName)
+	{
+		QString path = rawName;
+		path.replace('\\', '/');
+		if (path.startsWith('/') || QRegularExpression("^[A-Za-z]:").match(path).hasMatch())
+			return {};
+		QStringList parts;
+		for (const QString& part : path.split('/', Qt::SkipEmptyParts))
+		{
+			if (part == ".")
+				continue;
+			if (part == "..")
+				return {};
+			parts.append(part);
+		}
+		return parts.join('/');
+	}
+
+	static BoolType IsShaderPackTextEntry(const QString& name)
+	{
+		const QString lowerName = name.toLower();
+		for (const QString& extension : { QString(".vsh"), QString(".fsh"), QString(".gsh"), QString(".csh"),
+			QString(".tcs"), QString(".tes"), QString(".glsl"), QString(".properties"), QString(".json"), QString(".txt") })
+			if (lowerName.endsWith(extension))
+				return true;
+		return false;
+	}
+
 	QString ShaderPackAdapter::ResolveEntry(const QString& name) const
 	{
-		QString path = QDir::cleanPath(name);
-		while (path.startsWith("../"))
-			path.remove(0, 3);
-		return path;
+		return NormalizePackEntry(name);
+	}
+
+	QString ShaderPackAdapter::FindShaderRoot(const QStringList& names) const
+	{
+		for (const QString& name : names)
+		{
+			const QStringList parts = name.split('/', Qt::SkipEmptyParts);
+			for (int i = 0; i < parts.size(); i++)
+			{
+				if (parts[i].compare("shaders", Qt::CaseInsensitive) == 0 && i + 1 < parts.size())
+					return parts.mid(0, i + 1).join('/') + '/';
+			}
+		}
+		return {};
 	}
 
 	QString ShaderPackAdapter::ReadEntry(const QString& name) const
@@ -29,7 +69,7 @@ namespace CppProject
 			return {};
 
 		QString result;
-		const QRegularExpression includeExpression("^\\s*#include\\s+\"/([^\"]+)\"\\s*$");
+		const QRegularExpression includeExpression("^\\s*(?:#include|#moj_import)\\s+\"([^\"]+)\"\\s*$");
 		for (const QString& line : source.split('\n'))
 		{
 			const auto match = includeExpression.match(line);
@@ -40,8 +80,14 @@ namespace CppProject
 				continue;
 			}
 
-			const QString relativePath = ResolveEntry(match.captured(1));
-			const QString entryName = shaderRoot + '/' + relativePath;
+			const QString includePath = match.captured(1);
+			QString entryName;
+			if (includePath.startsWith('/'))
+				entryName = shaderRoot + ResolveEntry(includePath.mid(1));
+			else
+				entryName = ResolveEntry(stack.last().section('/', 0, -2) + '/' + includePath);
+			if (entryName.isEmpty())
+				return {};
 			if (stack.contains(entryName))
 				return {};
 
@@ -105,78 +151,108 @@ namespace CppProject
 		worldRoot.clear();
 		passes.clear();
 		profiles.clear();
+		programStages.clear();
 		entries.clear();
 		profileOptions.clear();
 		error.clear();
 
-		int zipError = 0;
-		const QByteArray archiveName = QFile::encodeName(this->archivePath);
-		struct zip* archive = zip_open(archiveName.constData(), ZIP_RDONLY, &zipError);
-		if (!archive)
-		{
-			error = "Could not open shaderpack ZIP";
-			return false;
-		}
-
-		const zip_int64_t entryCount = zip_get_num_entries(archive, 0);
-		QStringList roots;
+		QStringList entryNames;
 		qsizetype totalBytes = 0;
-		for (zip_int64_t i = 0; i < entryCount; i++)
+		auto addEntry = [&](const QString& rawName, const QByteArray& bytes)
 		{
-			const char* rawName = zip_get_name(archive, i, 0);
-			if (!rawName)
-				continue;
-			const QString name = QString::fromUtf8(rawName);
-			const qsizetype marker = name.indexOf("shaders/");
-			if (marker >= 0)
-			{
-				const QString root = name.left(marker + QStringLiteral("shaders/").size());
-				if (!roots.contains(root))
-					roots.append(root);
-			}
+			const QString name = NormalizePackEntry(rawName);
+			if (name.isEmpty() || !IsShaderPackTextEntry(name) || bytes.size() > 16 * 1024 * 1024 ||
+				totalBytes + bytes.size() > 64 * 1024 * 1024)
+				return;
+			totalBytes += bytes.size();
+			entryNames.append(name);
+			entries.insert(name, QString::fromUtf8(bytes));
+		};
 
-			const QString lowerName = name.toLower();
-			if (!lowerName.endsWith(".fsh") && !lowerName.endsWith(".vsh") &&
-				!lowerName.endsWith(".glsl") && !lowerName.endsWith(".properties"))
-				continue;
-
-			struct zip_file* entry = zip_fopen_index(archive, i, 0);
-			if (!entry)
-				continue;
-			QByteArray bytes;
-			char buffer[16384];
-			zip_int64_t count = 0;
-			while ((count = zip_fread(entry, buffer, sizeof(buffer))) > 0)
+		const QFileInfo inputInfo(this->archivePath);
+		if (inputInfo.isDir())
+		{
+			const QString canonicalRoot = QDir(this->archivePath).canonicalPath();
+			if (canonicalRoot.isEmpty())
 			{
-				if (bytes.size() + count > 16 * 1024 * 1024 || totalBytes + bytes.size() + count > 64 * 1024 * 1024)
-				{
-					bytes.clear();
-					break;
-				}
-				bytes.append(buffer, (qsizetype)count);
+				error = "Could not open shaderpack directory";
+				return false;
 			}
-			zip_fclose(entry);
-			if (count == 0)
+			QDirIterator it(canonicalRoot, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+			while (it.hasNext())
 			{
-				totalBytes += bytes.size();
-				entries.insert(name, QString::fromUtf8(bytes));
+				const QString filePath = it.next();
+				const QFileInfo fileInfo(filePath);
+				const QString canonicalPath = fileInfo.canonicalFilePath();
+				if (canonicalPath.isEmpty() || !canonicalPath.startsWith(canonicalRoot + QDir::separator()))
+					continue;
+				const QString relativeName = QDir(canonicalRoot).relativeFilePath(canonicalPath).replace('\\', '/');
+				if (!IsShaderPackTextEntry(relativeName) || fileInfo.size() > 16 * 1024 * 1024 ||
+					totalBytes + fileInfo.size() > 64 * 1024 * 1024)
+					continue;
+				QFile file(canonicalPath);
+				if (file.open(QFile::ReadOnly))
+					addEntry(relativeName, file.read(16 * 1024 * 1024 + 1));
 			}
 		}
-		zip_close(archive);
-
-		for (const QString& root : roots)
+		else
 		{
-			const QString candidate = root + world + "/final.fsh";
-			if (!ReadEntry(candidate).isEmpty())
+			int zipError = 0;
+			const QByteArray archiveName = QFile::encodeName(this->archivePath);
+			struct zip* archive = zip_open(archiveName.constData(), ZIP_RDONLY, &zipError);
+			if (!archive)
 			{
-				shaderRoot = root;
-				worldRoot = root + world + "/";
+				error = "Could not open shaderpack ZIP or directory";
+				return false;
+			}
+			const zip_int64_t entryCount = zip_get_num_entries(archive, 0);
+			for (zip_int64_t i = 0; i < entryCount; i++)
+			{
+				const char* rawName = zip_get_name(archive, i, 0);
+				if (!rawName)
+					continue;
+				const QString name = NormalizePackEntry(QString::fromUtf8(rawName));
+				if (name.isEmpty() || !IsShaderPackTextEntry(name))
+					continue;
+				struct zip_file* entry = zip_fopen_index(archive, i, 0);
+				if (!entry)
+					continue;
+				QByteArray bytes;
+				char buffer[16384];
+				zip_int64_t count = 0;
+				while ((count = zip_fread(entry, buffer, sizeof(buffer))) > 0)
+				{
+					if (bytes.size() + count > 16 * 1024 * 1024 || totalBytes + bytes.size() + count > 64 * 1024 * 1024)
+					{
+						bytes.clear();
+						break;
+					}
+					bytes.append(buffer, (qsizetype)count);
+				}
+				zip_fclose(entry);
+				if (count == 0)
+					addEntry(name, bytes);
+			}
+			zip_close(archive);
+		}
+		entryNames.removeDuplicates();
+		shaderRoot = FindShaderRoot(entryNames);
+		worldRoot = shaderRoot + world + "/";
+		bool hasWorldProgram = false;
+		for (const QString& name : entryNames)
+			if (name.startsWith(worldRoot) && name.size() > worldRoot.size())
+			{
+				hasWorldProgram = true;
 				break;
 			}
-		}
 		if (shaderRoot.isEmpty())
 		{
-			error = "No Iris/OptiFine shader world with final.fsh was found";
+			error = "No shaders directory was found in the selected shaderpack";
+			return false;
+		}
+		if (!hasWorldProgram)
+		{
+			error = "No shader programs were found for " + world;
 			return false;
 		}
 
@@ -251,22 +327,24 @@ namespace CppProject
 			if (it.key() != "profile")
 				profileOptions.insert(it.key(), it.value());
 
-		int passCount = 0;
-		for (const QString& family : { QString("deferred"), QString("composite") })
+		const QStringList stageExtensions = { "vsh", "fsh", "gsh", "csh", "tcs", "tes" };
+		for (const QString& name : entryNames)
 		{
-			for (int i = 0; i <= 99; i++)
-			{
-				const QString name = i == 0 ? family : family + QString::number(i);
-				if (!ReadEntry(worldRoot + name + ".fsh").isEmpty())
-				{
-					passes.append(name);
-					passCount++;
-				}
-			}
+			if (!name.startsWith(worldRoot))
+				continue;
+			const QString relative = name.mid(worldRoot.size());
+			const qsizetype dot = relative.lastIndexOf('.');
+			if (dot <= 0)
+				continue;
+			const QString stage = relative.mid(dot + 1).toLower();
+			if (!stageExtensions.contains(stage))
+				continue;
+			const QString program = relative.left(dot);
+			if (!programStages.contains(program))
+				passes.append(program);
+			programStages[program].append(stage);
 		}
-		passes.append("final");
-		if (!passCount)
-			error = "Shaderpack contains final pass but no composite passes";
+		passes.sort();
 
 		const QString finalSource = Source("final", "fsh");
 		auto optionValue = [&](const QString& name, int fallback)
@@ -285,6 +363,11 @@ namespace CppProject
 	BoolType ShaderPackAdapter::CompileFinal()
 	{
 		finalCompileAttempted = true;
+		if (Source("final", "fsh").isEmpty())
+		{
+			error = "This shaderpack has no final.fsh screen pass; world and composite programs are catalogued but not executed yet";
+			return false;
+		}
 #if OS_WINDOWS
 		if (IS_D3D11)
 			return CompileFinalD3D11();
@@ -641,7 +724,7 @@ namespace CppProject
 
 	QString ShaderPackAdapter::Source(const QString& pass, const QString& stage) const
 	{
-		if (shaderRoot.isEmpty() || (stage != "fsh" && stage != "vsh"))
+		if (shaderRoot.isEmpty() || !QStringList{ "fsh", "vsh", "gsh", "csh", "tcs", "tes", "glsl" }.contains(stage.toLower()))
 			return {};
 		const QString entryName = worldRoot + pass + "." + stage;
 		const QString source = ReadEntry(entryName);

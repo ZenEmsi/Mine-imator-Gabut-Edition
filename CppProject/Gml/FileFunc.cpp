@@ -246,6 +246,21 @@ namespace CppProject
 		return "";
 	}
 
+	StringType get_existing_directory(StringType dir, StringType caption)
+	{
+		QFileDialog fd;
+		fd.setModal(true);
+		fd.setFileMode(QFileDialog::Directory);
+		fd.setOption(QFileDialog::ShowDirsOnly, true);
+		if (!dir.IsEmpty())
+			fd.setDirectory(dir);
+		fd.setWindowTitle(caption);
+		if (!App->ExecDialog(&fd))
+			return "";
+		const QStringList directories = fd.selectedFiles();
+		return directories.isEmpty() ? StringType("") : StringType(directories.first());
+	}
+
 	StringType get_save_filename_ext(StringType filter, StringType file, StringType dir, StringType caption)
 	{
 		QFileDialog fd;

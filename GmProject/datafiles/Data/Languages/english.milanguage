@@ -1018,6 +1018,7 @@
 			"shaderpack": "Shaderpack final effects",
 			"shaderpack/": {
 				"choose": "Choose shaderpack ZIP...",
+				"choose_folder": "Choose shaderpack folder...",
 				"none": "Disabled",
 				"profile": "Shaderpack profile",
 				"default_profile": "Default profile",
