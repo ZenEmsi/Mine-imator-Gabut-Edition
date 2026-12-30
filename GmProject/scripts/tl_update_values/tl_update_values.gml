@@ -40,11 +40,27 @@ function tl_update_values(temppose = false)
 	kfcount = ds_list_size(keyframe_list)
 	nextindex = tl_keyframe_index_after(keyframe_list, app.timeline_marker)
 	
+	if (ph_stale && ph_has_bake)
+	{
+		var beforeidx = nextindex - 1;
+		while (beforeidx >= 0 && keyframe_list[|beforeidx].ph_baked)
+			beforeidx--
+		while (nextindex < kfcount && keyframe_list[|nextindex].ph_baked)
+			nextindex++
+		if (beforeidx >= 0)
+			keyframe_current = keyframe_list[|beforeidx]
+		keyframe_next = keyframe_current
+		if (nextindex < kfcount)
+			keyframe_next = keyframe_list[|nextindex]
+	}
+	else
+	{
 	if (nextindex > 0)
 		keyframe_current = keyframe_list[|nextindex - 1]
 	if (kfcount > 0)
 		keyframe_next = keyframe_list[|min(nextindex, kfcount - 1)]
 
+	}
 	keyframe_progress = tl_update_values_progress(sample_marker)
 	keyframe_animate = (keyframe_current && keyframe_next && keyframe_current != keyframe_next)
 	

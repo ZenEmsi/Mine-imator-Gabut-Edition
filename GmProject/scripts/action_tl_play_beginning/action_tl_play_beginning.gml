@@ -1,5 +1,8 @@
 function action_tl_play_beginning()
 {
+	ph_armed = true
+	ph_paused = false
+	ph_dirty = true
 	timeline_playing = true
 	timeline_playing_start_time = current_time
 	

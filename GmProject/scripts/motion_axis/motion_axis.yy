@@ -1,9 +1,9 @@
 {
   "$GMScript":"v1",
-  "%Name":"gabut_jolt",
+  "%Name":"motion_axis",
   "isCompatibility":false,
   "isDnD":false,
-  "name":"gabut_jolt",
+  "name":"motion_axis",
   "parent":{
     "name":"Render",
     "path":"folders/Scripts/Render.yy",

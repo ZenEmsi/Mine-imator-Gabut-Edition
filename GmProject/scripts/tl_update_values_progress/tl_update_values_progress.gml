@@ -20,7 +20,7 @@ function tl_update_values_progress(markerpos)
 	}
 	
 	seamlessloop = (app.timeline_seamless_repeat && markerpos >= loopstart && markerpos < loopend)
-	if (!seamlessloop)
+	if (!seamlessloop || keyframe_next = null)
 	{
 		if (keyframe_current && keyframe_next && keyframe_current != keyframe_next)
 		{
@@ -47,7 +47,7 @@ function tl_update_values_progress(markerpos)
 		{
 			var kf = keyframe_list[|k];
 			
-			if (kf.position < loopstart || kf.position > loopend)
+			if ((ph_stale && kf.ph_baked) || kf.position < loopstart || kf.position > loopend)
 				continue
 			else
 			{
@@ -65,7 +65,7 @@ function tl_update_values_progress(markerpos)
 		{
 			var kf = keyframe_list[|k];
 				
-			if (kf.position < loopstart || kf.position > loopend)
+			if ((ph_stale && kf.ph_baked) || kf.position < loopstart || kf.position > loopend)
 				continue
 			else
 			{

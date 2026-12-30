@@ -3,6 +3,7 @@
 function history_pop(refreshscene = true)
 {
 	action_tl_play_break()
+	ph_check = true
 	
 	if (history_pos > 0)
 	{

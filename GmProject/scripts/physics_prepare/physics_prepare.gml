@@ -1,71 +1,5 @@
-// Called before animation evaluation. Replay seeks from rest at whole frames.
-function physics_prepare()
-{
-	var destframe = timeline_marker;
-	var request = ph_request;
-	ph_request = 0
-	var batch = null;
-	if (request != 0)
-	{
-		batch = history_set(action_ph_keys)
-		batch.ph_removal = (request = 3)
-		batch.ph_records = []
-	}
-	if (request = 3)
-	{
-		with (obj_timeline)
-			if (selected || (parent != app && parent.selected && parent.ph_mode = 4))
-				physics_clear_keys(batch)
-		physics_refresh_keys()
-		ph_dirty = true
-	}
-	var baking = (request = 1 || request = 2);
-	if (ph_dirty || baking || !ph_live || destframe < ph_frame || history_resource_update)
-	{
-		physics_release()
-		ph_dirty = false
-		timeline_marker_previous = -1
-	}
-	ph_running = (ph_live || baking)
-	if (!ph_running)
-		return 0
-
-	var prevmarker = timeline_marker_previous;
-	var targetframe = (baking ? max(ph_first, ph_last) : destframe);
-	ph_replay = true
-	for (var tick = floor(ph_frame) + 1; tick < targetframe || (baking && tick = targetframe); tick++)
-	{
-		physics_unpose()
-		timeline_marker = tick
-		timeline_marker_previous = tick - 1
-		app_update_animate(true)
-		if (baking && tick >= ph_first && ((tick - ph_first) mod ph_stride = 0 || tick = targetframe))
-			with (obj_timeline)
-				if (ph_apply && (request = 2 || selected || (ph_owner != null && ph_owner.selected)))
-					physics_sample(tick)
-	}
-	ph_replay = false
-	timeline_marker = destframe
-	timeline_marker_previous = prevmarker
-	if (baking)
-	{
-		with (obj_timeline)
-			physics_write_keys(batch)
-		physics_release()
-		physics_refresh_keys()
-		timeline_marker_previous = -1
-		if (ph_live)
-			physics_prepare()
-		return 0
-	}
-	if (ph_frame != destframe || timeline_marker_previous != destframe)
-	{
-		physics_unpose()
-		if (timeline_marker_previous = destframe)
-			timeline_marker_previous = -1
-	}
-}
-
+// A fixed timeline tick reads the clean pose of every target before any offset
+// is applied. At fractional markers the last completed tick is held.
 function physics_unpose()
 {
 	with (obj_timeline)
@@ -73,8 +7,6 @@ function physics_unpose()
 		{
 			ph_apply = false
 			update_matrix = true
-			if (ph_owner != null && instance_exists(ph_owner))
-				ph_owner.path_update = true
 		}
 }
 
@@ -82,129 +14,296 @@ function physics_release()
 {
 	physics_unpose()
 	with (obj_timeline)
-	{
-		ph_handle = 0
-		ph_owner = null
-		ph_nodes = []
-		ph_samples = []
-		if (ph_mesh != null)
-		{
-			vbuffer_destroy(ph_mesh)
-			ph_mesh = null
-		}
-	}
-	gabut_jolt(0, 0, 0, 0, 0, 0, 0, 0, 0)
+		ph_seed = false
 	ph_running = false
+	ph_paused = false
 	ph_frame = -1
+	timeline_marker_previous = -1
 }
 
-function physics_position(handle)
+function physics_prepare()
 {
-	return point3D(gabut_jolt(5, handle, 0, 0, 0, 0, 0, 0, 0), gabut_jolt(5, handle, 1, 0, 0, 0, 0, 0, 0), gabut_jolt(5, handle, 2, 0, 0, 0, 0, 0, 0))
-}
-
-function physics_axes(mat)
-{
-	gabut_jolt(2, mat[0], mat[1], mat[2], mat[4], mat[5], mat[6], 0, 0)
-}
-
-function physics_create_scene()
-{
-	gabut_jolt(0, ph_gravity, 1, 0, 0, 0, 0, 0, 0)
-	if (ph_floor_on)
+	if (window_busy = "timeline/marker")
 	{
-		gabut_jolt(1, 160000, 160000, 16, 1, 0.6, 0, 0, 0)
-		gabut_jolt(3, 0, 0, ph_ground - 16, 0, 0, 0, 0, 0)
+		ph_armed = false
+		ph_paused = false
 	}
-	with (obj_timeline)
+	if (ph_check || history_resource_update)
+		physics_validate()
+	if (ph_request != 0)
 	{
-		if (ph_mode = 0 || ph_has_bake || type = e_tl_type.PATH_POINT)
-			continue
-		if (ph_mode <= 3)
-		{
-			var scalex = vec3_length(vec3(matrix[0], matrix[1], matrix[2]));
-			var scaley = vec3_length(vec3(matrix[4], matrix[5], matrix[6]));
-			var scalez = vec3_length(vec3(matrix[8], matrix[9], matrix[10]));
-			physics_axes(matrix_rotation)
-			gabut_jolt(1, ph_sx * scalex, ph_sy * scaley, ph_sz * scalez, ph_mass, ph_friction, ph_bounce, ph_damping, 0)
-			ph_handle = gabut_jolt(3, world_pos[X], world_pos[Y], world_pos[Z], (ph_mode = 1 ? ph_motion : 1), ph_shape, 0, 0, 0)
-		}
-		if (ph_mode = 4 && type = e_tl_type.PATH)
-		{
-			var chain = [];
-			for (var j = 0; j < ds_list_size(tree_list); j++)
-				if (tree_list[|j].type = e_tl_type.PATH_POINT)
-					array_push(chain, tree_list[|j])
-			gabut_jolt(1, 0.35, 0.35, 0.35, ph_mass, ph_friction, ph_bounce, ph_damping, 0)
-			var lastbody = 0;
-			for (var j = 0; j < array_length(chain); j++)
-			{
-				var node = chain[j];
-				var pinned = (j = 0 || (ph_both && j = array_length(chain) - 1) || node.ph_has_bake);
-				node.ph_owner = id
-				node.ph_pin = pinned
-				node.ph_handle = gabut_jolt(3, node.world_pos[X], node.world_pos[Y], node.world_pos[Z], pinned ? 2 : 1, 1, 1, 0, 0)
-				if (lastbody > 0)
-					gabut_jolt(7, lastbody, node.ph_handle, 0, 0, 0, 0, 0, 0)
-				lastbody = node.ph_handle
-			}
-		}
-		if (ph_mode = 5 && type = e_tl_type.SURFACE)
-			physics_fabric(0)
+		var request = ph_request;
+		ph_request = 0
+		physics_manage(request)
+		return 0
 	}
-	with (obj_timeline)
-		if (ph_mode = 3 && ph_handle > 0 && parent != app && parent.ph_handle > 0)
-			gabut_jolt(7, parent.ph_handle, ph_handle, 1, world_pos[X], world_pos[Y], world_pos[Z], 0, 0)
+	var exporting = (window_state = "export_movie" || window_state = "export_image");
+	if (!ph_armed || !timeline_playing || exporting || ph_baked_only)
+	{
+		if (ph_running && (!ph_paused || ph_dirty || timeline_marker != timeline_marker_previous || exporting || ph_baked_only))
+			physics_release()
+		return 0
+	}
+	if (ph_dirty || timeline_marker < ph_frame)
+	{
+		physics_release()
+		ph_dirty = false
+	}
+	if (!ph_running)
+	{
+		with (obj_timeline)
+			if (ph_mode > 0 && !ph_has_bake)
+				app.ph_running = true
+		if (!ph_running)
+		{
+			ph_armed = false
+			return 0
+		}
+		timeline_marker_previous = -1
+	}
+	if (timeline_marker = timeline_marker_previous)
+		return 0
+	var destframe = timeline_marker;
+	var prevmarker = timeline_marker_previous;
+	var firsttick = (ph_frame < 0 ? floor(destframe) : ph_frame + 1);
+	ph_replay = true
+	for (var tick = firsttick; tick < destframe; tick++)
+	{
+		physics_unpose()
+		timeline_marker = tick
+		timeline_marker_previous = tick - 1
+		app_update_animate(true)
+	}
+	ph_replay = false
+	timeline_marker = destframe
+	timeline_marker_previous = prevmarker
+	physics_unpose()
 }
 
 function physics_tick()
 {
-	var dt = (timeline_marker - ph_frame) / max(1, project_tempo);
-	if (ph_frame < 0)
-		physics_create_scene()
-	else if (dt > 0)
-	{
-		var breeze = 16 * ph_wind * (1 + ph_gust * sin(timeline_marker * 0.23));
-		ph_wx = breeze * dcos(ph_heading)
-		ph_wy = breeze * dsin(ph_heading)
-		with (obj_timeline)
-		{
-			if (array_length(ph_nodes) > 0)
-				physics_fabric(dt)
-			if (ph_handle <= 0)
-				continue
-			if ((ph_owner != null && ph_pin) || (ph_mode = 1 && ph_motion = 2))
-			{
-				physics_axes(matrix_rotation)
-				gabut_jolt(6, ph_handle, world_pos[X], world_pos[Y], world_pos[Z], dt, 0, 0, 0)
-			}
-			else if (ph_mode = 2)
-			{
-				var diffpos = point3D_sub(world_pos, physics_position(ph_handle));
-				gabut_jolt(8, ph_handle, diffpos[X], diffpos[Y], diffpos[Z], ph_spring, ph_drag, app.ph_wx, app.ph_wy)
-			}
-			else if (app.ph_wind > 0)
-				gabut_jolt(8, ph_handle, 0, 0, 0, 0, 0, app.ph_wx, app.ph_wy)
-		}
-		gabut_jolt(4, dt, ph_steps, 0, 0, 0, 0, 0, 0)
-	}
-	ph_frame = timeline_marker
+	var advance = (floor(timeline_marker) > ph_frame);
 	with (obj_timeline)
-		if (ph_handle > 0 && (ph_owner != null ? !ph_pin : (ph_mode != 1 || ph_motion = 1)))
-		{
-			ph_apply = true
-			update_matrix = true
-		}
+	{
+		if ((app.ph_baking && !ph_target) || ph_mode = 0 || ph_has_bake || type = e_tl_type.MODIFIER || !value_type[e_value_type.TRANSFORM])
+			continue
+		if (advance)
+			physics_integrate()
+		ph_apply = true
+		update_matrix = true
+	}
+	ph_frame = floor(timeline_marker)
 	tl_update_matrix(false, false)
-	with (obj_timeline)
-	{
-		if (ph_mode = 4 && type = e_tl_type.PATH)
-			tl_update_path()
-		if (array_length(ph_nodes) > 0 && !app.ph_replay)
-			physics_draw_fabric()
-	}
 	if (array_length(project_use_path_tl_array) > 0)
 		tl_update_matrix(true, false)
+}
+
+function physics_integrate()
+{
+	var bendinput = vec3(value[e_value.BEND_ANGLE_X], value[e_value.BEND_ANGLE_Y], value[e_value.BEND_ANGLE_Z]);
+	if (!ph_seed)
+	{
+		ph_position = array_create(6, 0)
+		ph_velocity = array_create(6, 0)
+		ph_offset = array_create(6, 0)
+		ph_delay = vec3(0)
+		ph_seed = true
+	}
+	else
+	{
+		var invbasis = matrix_inverse_ext(ph_basis);
+		var delta = matrix_rotation_global(matrix_multiply(matrix_rotation, invbasis));
+		var travel = point3D_mul_matrix(point3D_sub(world_pos, ph_origin), invbasis);
+		// Lateral movement produces angular lag about the local pivot.
+		delta[X] += radtodeg(arctan2(travel[Y], 8))
+		delta[Y] -= radtodeg(arctan2(travel[X], 8))
+		var motionfps = max(1, app.project_tempo);
+		for (var channel = 0; channel < 6; channel++)
+		{
+			var axis = channel mod 3;
+			var bending = (channel >= 3);
+			ph_offset[channel] = 0
+			if (!ph_params[13 + channel] || (bending ? ph_mode = 1 : ph_mode = 2))
+				continue
+			if (bending && (type != e_tl_type.MODEL_PART || model_part = null || model_part.bend_part = null || !model_part.bend_axis[axis]))
+				continue
+			var drive = delta[axis];
+			var cap = ph_params[9];
+			var weight = ph_params[8] * 0.01;
+			if (bending)
+			{
+				drive += ((bendinput[axis] - ph_lastbend[axis] + 540) mod 360) - 180
+				if (model_part.bend_invert[axis])
+					drive = -drive
+				ph_delay[axis] = motion_axis(2, ph_delay[axis], 0, drive, motionfps, 0, 0, 0, ph_params[6] * 0.01, 0, ph_params[11] * 0.001)
+				drive = ph_delay[axis]
+				cap = ph_params[10]
+				weight *= ph_params[12] * 0.01
+			}
+			var prevpos = ph_position[channel];
+			var prevvel = ph_velocity[channel];
+			var inertia = ph_params[2] * ph_params[5] * 0.0001;
+			ph_position[channel] = motion_axis(0, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
+			ph_velocity[channel] = motion_axis(1, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
+			var vid = (bending ? e_value.BEND_ANGLE_X : e_value.ROT_X) + axis;
+			var goal = tl_value_clamp_constraint(vid, value[vid] + ph_position[channel] * weight);
+			if (bending)
+				goal = clamp(goal, model_part.bend_direction_min[axis], model_part.bend_direction_max[axis])
+			ph_offset[channel] = clamp(goal - value[vid], -cap, cap)
+		}
+	}
+	ph_basis = matrix_copy(matrix_rotation)
+	ph_basis[MAT_X] = 0
+	ph_basis[MAT_Y] = 0
+	ph_basis[MAT_Z] = 0
+	ph_origin = point3D(world_pos[X], world_pos[Y], world_pos[Z])
+	ph_lastbend = bendinput
+}
+
+function physics_status(tl)
+{
+	if (tl.ph_stale)
+		return "physics/stale"
+	if (tl.ph_has_bake)
+		return "physics/done"
+	if (!tl.ph_mode)
+		return "physics/disabled"
+	return (tl.ph_apply ? "physics/running" : "physics/ready")
+}
+
+// Only authored keys enter the source description. A user can freely edit
+// generated keys without invalidating their own bake.
+function physics_source()
+{
+	var source = string(app.project_tempo) + ":" + string(app.ph_first) + ":" + string(app.ph_last) + ":" + string(app.ph_stride);
+	var node = id;
+	var depth = 0;
+	while (node != app && node != null && instance_exists(node) && depth < 256)
+	{
+		source += "|" + string(node.save_id)
+		for (var j = 0; j < array_length(node.ph_params); j++)
+			source += "," + string(node.ph_params[j])
+		for (var k = -1; k < ds_list_size(node.keyframe_list); k++)
+		{
+			var arr = node.value_default;
+			if (k >= 0)
+			{
+				var entry = node.keyframe_list[|k];
+				if (entry.ph_baked)
+					continue
+				source += ";" + string(entry.position) + ":" + string(entry.value[e_value.TRANSITION])
+				arr = entry.value
+			}
+			for (var v = e_value.POS_X; v <= e_value.BEND_ANGLE_Z; v++)
+				source += "," + string(arr[v])
+		}
+		node = node.parent
+		depth++
+	}
+	return source
+}
+
+function physics_validate()
+{
+	ph_check = false
+	with (obj_timeline)
+	{
+		var previous = ph_stale;
+		ph_stale = (ph_has_bake && ph_signature != "" && ph_signature != physics_source())
+		if (previous != ph_stale)
+		{
+			keyframe_value_cache_valid = false
+			update_matrix = true
+			app.timeline_marker_previous = -1
+		}
+	}
+}
+
+function physics_manage(request)
+{
+	action_tl_play_break()
+	physics_release()
+	if (request = 8 || request = 10)
+	{
+		action_tl_play()
+		ph_baked_only = (request = 10)
+		return 0
+	}
+	ph_baked_only = false
+	if (request = 9)
+		return 0
+	if (request = 7)
+	{
+		tl_keyframes_deselect_all()
+		with (obj_keyframe)
+			if (ph_baked)
+				tl_keyframe_select(id)
+		app_update_tl_edit()
+		return 0
+	}
+	physics_bake(request)
+}
+
+// Build snapshots before inserting any keys. Never feed the new frames back
+// into the same simulation, and never displace an occupied manual frame.
+function physics_bake(request)
+{
+	var batch = history_set(action_ph_keys);
+	batch.ph_records = []
+	batch.ph_removal = true
+	var startframe = ph_first;
+	var endframe = max(ph_first, ph_last);
+	if (request = 6)
+	{
+		startframe = (timeline_region_start != null ? timeline_region_start : 0)
+		endframe = (timeline_region_end != null ? timeline_region_end : timeline_length)
+	}
+	var counttargets = 0;
+	with (obj_timeline)
+	{
+		ph_samples = []
+		ph_target = (request = 2 || request = 6 || selected)
+		if (request = 4 && type != e_tl_type.MODEL_PART)
+			ph_target = false
+		if (request != 3 && (!ph_mode || !value_type[e_value_type.TRANSFORM]))
+			ph_target = false
+		if (ph_target)
+		{
+			counttargets++
+			physics_clear_keys(batch)
+		}
+	}
+	if (request != 3 && counttargets > 0)
+	{
+		batch.ph_removal = false
+		var destframe = timeline_marker;
+		ph_replay = true
+		ph_running = true
+		ph_baking = true
+		for (var tick = startframe; tick <= endframe; tick++)
+		{
+			physics_unpose()
+			timeline_marker = tick
+			timeline_marker_previous = tick - 1
+			app_update_animate(true)
+			if ((tick - startframe) mod ph_stride = 0 || tick = endframe)
+				with (obj_timeline)
+					if (ph_target && ph_apply)
+						physics_sample(tick)
+		}
+		ph_replay = false
+		ph_baking = false
+		physics_release()
+		timeline_marker = destframe
+		with (obj_timeline)
+			if (ph_target)
+			{
+				ph_signature = physics_source()
+				physics_write_keys(batch)
+			}
+	}
+	physics_refresh_keys()
+	physics_validate()
 }
 
 function physics_sample(tick)
@@ -212,8 +311,8 @@ function physics_sample(tick)
 	var samplevalues = array_copy_1d(value);
 	for (var axis = 0; axis < 3; axis++)
 	{
-		samplevalues[e_value.POS_X + axis] = ph_local[axis]
-		samplevalues[e_value.ROT_X + axis] = ph_angles[axis]
+		samplevalues[e_value.ROT_X + axis] += ph_offset[axis]
+		samplevalues[e_value.BEND_ANGLE_X + axis] += ph_offset[axis + 3]
 	}
 	array_push(ph_samples, [tick, samplevalues])
 }
@@ -259,6 +358,7 @@ function physics_clear_keys(batch)
 	keyframe_prev = null
 	keyframe_value_cache_valid = false
 	ph_has_bake = false
+	ph_stale = false
 }
 
 function physics_record(batch, entry)
@@ -267,16 +367,17 @@ function physics_record(batch, entry)
 	for (var v = 0; v < e_value.amount; v++)
 		snapshot[v] = tl_value_get_save_id(v, entry.value[v])
 	with (batch)
-		array_push(ph_records, [other.save_id, entry.position, snapshot, other.animated])
+		array_push(ph_records, [other.save_id, entry.position, snapshot, other.animated, ph_removal, other.ph_signature])
 }
 
 function action_ph_keys()
 {
 	var records = history_data.ph_records;
-	var removing = (history_data.ph_removal != history_undo);
+	
 	for (var j = array_length(records) - 1; j >= 0; j--)
 	{
-		var rec = records[j];
+		var rec = records[history_undo ? j : array_length(records) - 1 - j];
+		var removing = (rec[4] != history_undo);
 		with (save_id_find(rec[0]))
 		{
 			var idx = tl_keyframe_index_after(keyframe_list, rec[1]) - 1;
@@ -292,6 +393,7 @@ function action_ph_keys()
 			{
 				var restored = tl_keyframe_add(rec[1]);
 				restored.ph_baked = true
+				ph_signature = rec[5]
 				for (var v = 0; v < e_value.amount; v++)
 					restored.value[v] = tl_value_find_save_id(v, null, rec[2][v])
 				animated = true
@@ -313,6 +415,7 @@ function physics_refresh_keys()
 	with (obj_keyframe)
 		if (ph_baked)
 			timeline.ph_has_bake = true
+	ph_check = true
 	ph_dirty = true
 	timeline_marker_previous = -1
 	tl_update_length()
@@ -320,4 +423,28 @@ function physics_refresh_keys()
 		tl_update_list()
 	app_update_tl_edit()
 	project_update_counts()
+}
+
+function physics_before_export()
+{
+	action_tl_play_break()
+	ph_request = 0
+	physics_release()
+	physics_validate()
+	var missing = false, outdated = false;
+	with (obj_timeline)
+	{
+		if (ph_stale)
+			outdated = true
+		if (ph_mode != 0 && !ph_has_bake)
+			missing = true
+	}
+	// Re-evaluate the clean frame even for still image export.
+	app_update_animate()
+	if (missing || outdated)
+	{
+		var message = (outdated ? text_get("physics/warning") + " " : "") + text_get("physics/unbaked");
+		return show_message_ext("Mine-imator", message, text_get("physics/proceed"), text_get("physics/back"), text_get("physics/cancel")) = 0
+	}
+	return true
 }

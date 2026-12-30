@@ -1,5 +1,7 @@
 function action_tl_play_stop()
 {
+	ph_armed = false
+	ph_paused = false
 	if (timeline_playing)
 	{
 		timeline_marker = timeline_playing_last_marker

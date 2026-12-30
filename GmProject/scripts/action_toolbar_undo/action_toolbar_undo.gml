@@ -4,6 +4,7 @@ function action_toolbar_undo()
 		return 0
 	
 	action_tl_play_break()
+	ph_check = true
 	
 	history_data = history[history_pos]
 	temp_edit = save_id_find(history_data.save_temp_edit)
