@@ -1,0 +1,12 @@
+{
+  "$GMShader":"",
+  "%Name":"shader_ave_downsample",
+  "name":"shader_ave_downsample",
+  "parent":{
+    "name":"Effects",
+    "path":"folders/Shaders/Effects.yy",
+  },
+  "resourceType":"GMShader",
+  "resourceVersion":"2.0",
+  "type":1,
+}

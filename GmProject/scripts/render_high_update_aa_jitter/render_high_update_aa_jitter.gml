@@ -5,8 +5,9 @@ function render_high_update_aa_jitter()
 		var haltonx, haltony, jitterx, jittery;
 		haltonx = 2 * halton(render_sample_current + 1, 2) - 1
 		haltony = 2 * halton(render_sample_current + 1, 3) - 1
-		jitterx = haltonx * (1 / render_width) * app.project_render_aa_power
-		jittery = haltony * (1 / render_height) * app.project_render_aa_power
+		// Keep the Halton pattern covering output pixels after BLUDS supersampling.
+		jitterx = haltonx * (render_ave_scale / render_width) * app.project_render_aa_power
+		jittery = haltony * (render_ave_scale / render_height) * app.project_render_aa_power
 		aa_jitter_matrix = [ 1, 0, 0, 0,
 							 0, 1, 0, 0,
 							 0, 0, 1, 0,

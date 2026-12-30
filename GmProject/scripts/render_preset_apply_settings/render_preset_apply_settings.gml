@@ -29,6 +29,7 @@ function render_preset_apply_settings(settings, renderer)
 		switch (name)
 		{
 			case "ave_x": realisticset.ave_x = val; break
+			case "ave_supersampling": realisticset.ave_supersampling = (val >= 1.75 ? 2 : (val >= 1.25 ? 1.5 : 1)); break
 			case "ave_denoise": realisticset.ave_denoise = val; break
 			case "ave_ghost": realisticset.ave_ghost = val; break
 			case "ave_probe": realisticset.ave_probe = val; break

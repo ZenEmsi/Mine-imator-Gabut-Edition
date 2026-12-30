@@ -38,6 +38,7 @@ function render_preset_event_create()
 	{
 		// Performance/quality
 		ave_x = false
+		ave_supersampling = 1
 		ave_denoise = false
 		ave_ghost = false
 		ave_probe = false

@@ -247,6 +247,18 @@ function render_setup(target, camera, owner, wid, hei)
 		render_height = hei
 	}
 
+	// Keep the requested output size separate from the BLUDS supersampled buffers.
+	render_output_width = render_width
+	render_output_height = render_height
+	render_ave_scale = (render_ave_x ? render_ave_settings.ave_supersampling : 1)
+	if (render_ave_scale > 1)
+	{
+		var maxscale = min(surface_get_max_size() / render_width, surface_get_max_size() / render_height);
+		render_ave_scale = max(1, min(render_ave_scale, maxscale))
+		render_width = max(1, round(render_output_width * render_ave_scale))
+		render_height = max(1, round(render_output_height * render_ave_scale))
+	}
+
 	// Re-use surfaces created for this render owner and output size
 	render_surface_pool_set(owner, render_width, render_height)
 

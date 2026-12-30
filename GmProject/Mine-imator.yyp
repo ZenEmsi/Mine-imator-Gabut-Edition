@@ -3463,6 +3463,7 @@
     {"id":{"name":"common_tonemap_pbr_neutral","path":"shaders/common_tonemap_pbr_neutral/common_tonemap_pbr_neutral.yy",},},
     {"id":{"name":"common_util","path":"shaders/common_util/common_util.yy",},},
     {"id":{"name":"shader_add","path":"shaders/shader_add/shader_add.yy",},},
+    {"id":{"name":"shader_ave_downsample","path":"shaders/shader_ave_downsample/shader_ave_downsample.yy",},},
     {"id":{"name":"shader_alpha_fix","path":"shaders/shader_alpha_fix/shader_alpha_fix.yy",},},
     {"id":{"name":"shader_blend","path":"shaders/shader_blend/shader_blend.yy",},},
     {"id":{"name":"shader_blur","path":"shaders/shader_blur/shader_blur.yy",},},

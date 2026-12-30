@@ -4128,6 +4128,11 @@
 			"custom": "Custom"
 		},
 		"samples": "Samples",
+		"ave_supersampling": "BLUDS render scale",
+		"ave_supersampling_tip": "Renders at a higher resolution and box-filters to the output size. 1.5x and 2x use substantially more GPU memory and render time.",
+		"ave_supersampling_1x": "1x (native)",
+		"ave_supersampling_15x": "1.5x",
+		"ave_supersampling_2x": "2x",
 		"ave_denoise": "BLUDS indirect denoiser",
 		"ave_ghost": "Reject out-of-focus bleed",
 		"ave_probe": "Skysphere reflections",

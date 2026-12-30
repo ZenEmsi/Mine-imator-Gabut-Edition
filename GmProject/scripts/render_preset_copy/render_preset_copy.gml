@@ -31,6 +31,7 @@ function render_preset_copy(to, allsettings = false)
 		toset = to.renderer[e_renderer.REALISTIC]
 		to.has_realistic = has_realistic
 		toset.ave_x = fromset.ave_x
+		toset.ave_supersampling = fromset.ave_supersampling
 		toset.ave_denoise = fromset.ave_denoise
 		toset.ave_ghost = fromset.ave_ghost
 		toset.ave_probe = fromset.ave_probe

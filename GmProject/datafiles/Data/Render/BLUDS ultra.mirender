@@ -3,6 +3,7 @@
 	"created_in": "2.1",
 	"render": {
 		"realistic": {
+			"ave_supersampling": 2,
 			"samples": 18,
 			"ssao": true,
 			"ssao_blur_passes": 2,

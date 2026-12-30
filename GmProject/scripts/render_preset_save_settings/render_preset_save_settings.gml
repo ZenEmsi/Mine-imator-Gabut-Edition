@@ -29,6 +29,7 @@ function render_preset_save_settings(renderer)
 		json_save_object_start("realistic")
 		
 			json_save_var_bool("ave_x", set.ave_x)
+			json_save_var("ave_supersampling", set.ave_supersampling)
 			json_save_var_bool("ave_denoise", set.ave_denoise)
 			json_save_var_bool("ave_ghost", set.ave_ghost)
 			json_save_var_bool("ave_probe", set.ave_probe)

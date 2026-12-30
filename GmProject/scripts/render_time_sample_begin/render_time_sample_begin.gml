@@ -62,7 +62,7 @@ function render_time_sample_begin(owner, offset)
 	if (isviewport)
 		env_fog_show = (env_fog_show && owner.fog)
 
-	render_setup(render_target, cam, owner, render_width, render_height)
+	render_setup(render_target, cam, owner, render_output_width, render_output_height)
 
 	return [ fogshow, savedenv, abs(offset) ]
 }

@@ -37,6 +37,7 @@ function render_preset_equals(obj, renderer, allsettings)
 		match = (
 			obj.has_realistic &&
 			set.ave_x = objset.ave_x &&
+			set.ave_supersampling = objset.ave_supersampling &&
 			set.ave_denoise = objset.ave_denoise &&
 			set.ave_ghost = objset.ave_ghost &&
 			set.ave_probe = objset.ave_probe &&

@@ -1393,6 +1393,14 @@ function list_init(name)
 			break
 		}
 
+		case "render/ave_supersampling":
+		{
+			menu_add_item(1, text_get("render/ave_supersampling_1x"))
+			menu_add_item(1.5, text_get("render/ave_supersampling_15x"))
+			menu_add_item(2, text_get("render/ave_supersampling_2x"))
+			break
+		}
+
 		// Shadow map detail
 		case "render/shadows/sun_buffer_size":
 		case "render/shadows/spot_buffer_size":

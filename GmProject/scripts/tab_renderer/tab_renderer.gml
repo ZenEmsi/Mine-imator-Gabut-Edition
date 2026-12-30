@@ -111,6 +111,13 @@ function tab_renderer()
 		tab_control_dragger()
 		draw_dragger("render/samples", dx, dy, dragger_width, rendererset.samples, .5, 1, 256, 24, 1, tab.tbx_samples, action_project_render_samples)
 		tab_next()
+		if (rendererset.ave_x)
+		{
+			var scaletext = (rendererset.ave_supersampling >= 1.75 ? text_get("render/ave_supersampling_2x") : (rendererset.ave_supersampling >= 1.25 ? text_get("render/ave_supersampling_15x") : text_get("render/ave_supersampling_1x")));
+			tab_control_menu()
+			draw_button_menu("render/ave_supersampling", e_menu.LIST, dx, dy, dw, 24, rendererset.ave_supersampling, scaletext, action_project_render_ave_supersampling, false, null, null, "", null, null, null, "render/ave_supersampling_tip")
+			tab_next()
+		}
 		
 		tab_control_switch()
 		draw_switch("render/effects_last", dx, dy, project_render_effects_last, action_project_render_effects_last, "render/effects_last_tip")

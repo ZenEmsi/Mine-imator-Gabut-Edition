@@ -34,6 +34,16 @@ function action_project_render_ave_x(enabled)
 	render_samples = -1
 }
 
+function action_project_render_ave_supersampling(scale)
+{
+	action_project_render_preset_edit_locked()
+	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
+	if (!history_undo && !history_redo)
+		history_set_var(action_project_render_ave_supersampling, settings.ave_supersampling, scale, true)
+	settings.ave_supersampling = scale
+	render_samples = -1
+}
+
 function action_project_render_ave_denoise(enabled)
 {
 	action_project_render_preset_edit_locked()

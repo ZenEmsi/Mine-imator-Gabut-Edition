@@ -72,6 +72,7 @@ function shader_startup()
 		new_shader("shader_high_ssao_blur")
 		new_shader("shader_high_bloom_threshold")
 		new_shader("shader_add")
+		new_shader("shader_ave_downsample")
 		new_shader("shader_blur")
 		new_shader("shader_color_correction")
 		new_shader("shader_vignette")
@@ -741,6 +742,13 @@ function shader_startup()
 		new_shader_uniform(e_uniform.AVE_X)
 		new_shader_uniform(e_uniform.SCREEN_SIZE)
 		new_shader_uniform(e_uniform.POWER)
+	}
+
+	with (shader_map[?shader_ave_downsample])
+	{
+		new_shader_uniform(e_uniform.SCREEN_SIZE)
+		new_shader_uniform(e_uniform.AVE_AMOUNT)
+		new_shader_uniform(e_uniform.GAMMA)
 	}
 	
 	with (shader_map[?shader_distort])

@@ -32,6 +32,8 @@ function render_preset_load_settings(map)
 		has_realistic = true
 		set = renderer[e_renderer.REALISTIC]
 		set.ave_x = value_get_real(realisticmap[?"ave_x"], false)
+		var supersampling = value_get_real(realisticmap[?"ave_supersampling"], 1);
+		set.ave_supersampling = (supersampling >= 1.75 ? 2 : (supersampling >= 1.25 ? 1.5 : 1))
 		set.ave_denoise = value_get_real(realisticmap[?"ave_denoise"], false)
 		set.ave_ghost = value_get_real(realisticmap[?"ave_ghost"], false)
 		set.ave_probe = value_get_real(realisticmap[?"ave_probe"], false)
