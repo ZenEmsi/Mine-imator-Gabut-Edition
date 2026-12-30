@@ -149,7 +149,8 @@ function asset_load(fn = "")
 					hobj.rig_snapshot = blender_snapshot()
 				}
 			}
-			blender_cleanup()
+			if (rootmap = null)
+				blender_cleanup()
 		}
 		if (rootmap = null)
 			return false
@@ -268,6 +269,10 @@ function asset_load(fn = "")
 		}
 	}
 	
+	// Resources are copied from the staging directory by project_load_update
+	if (isblend)
+		blender_cleanup()
+
 	// Mark for undo
 	with (hobj)
 	{

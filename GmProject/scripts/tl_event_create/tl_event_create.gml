@@ -33,6 +33,7 @@ function tl_event_create()
 	type_name = ""
 	name = ""
 	display_name = ""
+	rig_control = false
 	rig_index = -2
 	rig_length = 0
 	rig_rest = ""

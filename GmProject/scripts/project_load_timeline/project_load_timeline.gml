@@ -20,6 +20,7 @@ function project_load_timeline(map)
 		
 		if (type = e_tl_type.CUBE && ds_map_exists(map, "rig_rest"))
 		{
+			rig_control = value_get_real(map[?"rig_control"], false)
 			rig_rest = value_get_string(map[?"rig_rest"])
 			rig_bind = blender_rest(rig_rest)
 			rig_index = value_get_real(map[?"rig_index"], -2)

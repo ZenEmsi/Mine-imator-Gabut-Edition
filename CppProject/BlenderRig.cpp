@@ -140,6 +140,32 @@ bool assemble(QDir dir, QJsonObject& doc)
 }
 }
 
+// Preserve packed textures with the undo snapshot and restore them before res_load
+static bool stageTextures(QJsonObject& doc, const QDir& dir, bool restoring)
+{
+    auto images = doc["rig_images"].toObject();
+    for (const auto resource : doc["resources"].toArray()) {
+        auto item = resource.toObject();
+        QString name = item["filename"].toString();
+        if (item["type"].toString() != "texture" ||
+            !QRegularExpression("^rig_[A-F0-9]{16}\\.png$").match(name).hasMatch())
+            return false;
+        auto path = dir.filePath(name);
+        if (restoring) {
+            QByteArray png = QByteArray::fromBase64(images[name].toString().toLatin1());
+            QFile file(path);
+            if (png.isEmpty() || !file.open(QIODevice::NewOnly | QIODevice::WriteOnly) ||
+                file.write(png) != png.size() || !file.flush()) return false;
+        } else {
+            auto png = readFile(path);
+            if (png.isEmpty()) return false;
+            images[name] = QString::fromLatin1(png.toBase64());
+        }
+    }
+    doc["rig_images"] = images;
+    return true;
+}
+
 StringType blender_snapshot()
 {
     return QString::fromLatin1(readFile(staging->filePath("import.miobject")));
@@ -158,6 +184,8 @@ StringType blender_import(StringType filename, StringType snapshot)
     if (!snapshot.IsEmpty()) {
         QFile saved(dir.filePath("import.miobject"));
         auto bytes=snapshot.QStr().toLatin1();
+        auto doc=QJsonDocument::fromJson(bytes).object();
+        if (!stageTextures(doc,dir,true)) return fail("Cannot restore Blender textures.");
         if (!saved.open(QIODevice::WriteOnly) || saved.write(bytes)!=bytes.size() || !saved.flush())
             return fail("Cannot restore Blender import.");
         return saved.fileName();
@@ -175,7 +203,7 @@ StringType blender_import(StringType filename, StringType snapshot)
     QVBoxLayout layout(&options);
     QCheckBox meshes("Import associated meshes");
     QCheckBox materials("Keep material references");
-    QCheckBox textures("Keep texture paths");
+    QCheckBox textures("Import diffuse textures");
     QCheckBox hierarchy("Preserve bone hierarchy");
     QCheckBox transforms("Preserve armature world transforms");
     for (auto box : {&meshes,&materials,&textures,&hierarchy,&transforms}) {
@@ -221,6 +249,7 @@ StringType blender_import(StringType filename, StringType snapshot)
         if (error.isEmpty()) error="Invalid rig package or Blender failure.\n"+QString::fromUtf8(process.readAllStandardError().right(800));
         return fail(error);
     }
+    if (!stageTextures(doc,dir,false)) return fail("Invalid Blender texture package.");
     QStringList warnings;
     for (auto warning : doc["warnings"].toArray()) warnings<<warning.toString();
     if (!warnings.isEmpty()) QMessageBox::information(nullptr,"Blender Rig",warnings.join("\n"));

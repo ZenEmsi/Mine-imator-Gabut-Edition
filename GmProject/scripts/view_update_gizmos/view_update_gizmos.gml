@@ -67,7 +67,7 @@ function view_update_gizmos(view, cam)
 						else
 							draw_set_color((tl.selected || tl.parent_is_selected) ? c_white : c_controls)
 					
-						if (tl.rig_index >= 0)
+						if (tl.rig_index >= 0 && (!tl.rig_control || tl.selected))
 						{
 							if (tl.selected)
 								draw_set_color(c_yellow)

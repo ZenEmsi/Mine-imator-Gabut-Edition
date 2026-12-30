@@ -38,6 +38,8 @@ function render_world_tl()
 	if (rig_index >= 0 && render_mode != e_render_mode.CLICK && render_mode != e_render_mode.SELECT && render_mode != e_render_mode.PLACE_SELECT && render_mode != e_render_mode.PLACE_PARENT)
 		return 0
 
+	if (rig_control && render_mode = e_render_mode.CLICK)
+		return 0
 	var volume_capture = (render_mode = e_render_mode.VOLUMETRIC_FOG_ENTRY || render_mode = e_render_mode.VOLUMETRIC_FOG_EXIT);
 	var volumetricFogEnabled = (volumetric_fog_override != null ? volumetric_fog_override : value[e_value.FOG_VOLUME_ENABLED]);
 	if (volume_capture)
