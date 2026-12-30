@@ -1,6 +1,31 @@
 /// @arg view
 /// @arg camera
 
+// Draw and hit-test exactly the same projected Blender control segments
+function rig_wire_lines(track, picking, mx, my)
+{
+	var bestdist = 6;
+	var wire = track.rig_wire;
+	var basis = track.matrix;
+	var roottrack = rig_root_for(track);
+	if (roottrack != null)
+		basis = blender_control_matrix(roottrack, track.rig_index, basis)
+	for (var k = 0; k + 5 < array_length(wire); k += 6)
+	{
+		var pa = view_shape_project(point3D_mul_matrix(point3D(wire[k], wire[k+1], wire[k+2]), basis));
+		if (point3D_project_error)
+			continue
+		var pb = view_shape_project(point3D_mul_matrix(point3D(wire[k+3], wire[k+4], wire[k+5]), basis));
+		if (point3D_project_error)
+			continue
+		if (picking)
+			bestdist = min(bestdist, point_line_distance(pa[X], pa[Y], pb[X], pb[Y], mx, my))
+		else
+			view_shape_line_draw(pa, pb)
+	}
+	return bestdist
+}
+
 function view_update_gizmos(view, cam)
 {
 	var prevcolor, prevalpha, prevmouseon;
@@ -71,7 +96,13 @@ function view_update_gizmos(view, cam)
 						{
 							if (tl.selected)
 								draw_set_color(c_yellow)
-							view_shape_bone(point3D(0), tl.rig_length, tl.matrix, true)
+							if (array_length(tl.rig_wire) > 0)
+							{
+								draw_set_color(tl.selected ? c_yellow : tl.rig_color)
+								rig_wire_lines(tl, false, 0, 0)
+							}
+							else
+								view_shape_bone(point3D(0), tl.rig_length, tl.matrix, true)
 						}
 						else if ((tl.type = e_tl_type.AUDIO_TRACK && tl.audio_spatial) ||
 							(tl.type = e_tl_type.SURFACE && tl.video_texture != null && tl.video_spatial))

@@ -162,6 +162,71 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used):
                 triangles=len(faces), material_indices=faces)
 
 
+def wire_control(pose):
+    """Store the controller mesh as pairs of bone-local endpoints."""
+    shape = pose.custom_shape
+    if not shape or shape.type != "MESH" or len(shape.data.edges) > 1024:
+        return []
+    size = pose.bone.length if pose.use_custom_shape_bone_size else 1
+    matrix = Matrix.LocRotScale(pose.custom_shape_translation * size,
+                                pose.custom_shape_rotation_euler,
+                                pose.custom_shape_scale_xyz * size)
+    if pose.custom_shape_transform:
+        matrix = pose.bone.matrix_local.inverted() @ pose.custom_shape_transform.bone.matrix_local @ matrix
+    points = [tuple(round(v*16,5) for v in matrix @ vert.co) for vert in shape.data.vertices]
+    return [v for edge in shape.data.edges for i in edge.vertices for v in points[i]]
+
+
+def control_profile(arm, bones, tracks, used):
+    index = {b.name:i for i,b in enumerate(bones)}
+    chains = []
+    visible = set()
+    # Recognize the Ice Cube constraint layout, independent of object names.
+    # Other armatures retain their original vertex groups and rest transforms.
+    for p in arm.pose.bones:
+        if not p.name.endswith(" Upper Deform"):
+            continue
+        prefix = p.name[:-len(" Upper Deform")]
+        key = prefix.lower().replace(" ", "_") + "_ik"
+        if key not in arm:
+            continue
+        names = [prefix + suffix for suffix in (" Upper FK"," Lower FK"," IK"," IK Pole")]
+        names.append(next((prefix+s for s in (" Wrist Control"," Ankle Control") if prefix+s in index), ""))
+        names.append(prefix+" Twist")
+        if not all(n in index for n in names) or "Root" not in index:
+            continue
+        upper, lower, target, pole, end, twist = [index[n] for n in names]
+        if not bones[upper].parent or bones[lower].parent != bones[upper]:
+            continue
+        spline = [i for i,b in enumerate(bones) if i in used and
+                  (b.name == prefix+" Spline" or b.name.startswith(prefix+" Spline."))]
+        if not spline:
+            continue
+        base = index[bones[upper].parent.name]
+        roll = index.get(prefix+" Footroll", -1)
+        chains.append(dict(upper=upper, lower=lower, target=target, pole=pole, end=end,
+                           twist=twist, base=base, root=index["Root"], roll=roll,
+                           ik=bool(arm[key]), spline=spline))
+        visible.update([upper,lower,target,pole,end,twist,roll])
+    for i,b in enumerate(bones):
+        pose = arm.pose.bones[b.name]
+        show = not b.hide and (not b.collections or any(c.is_visible_effectively for c in b.collections))
+        if chains:
+            show = i in visible or b.name in {"Head","Root","Body","Body Top Bend","Waist",
+                                              "Hip","Left Shoulder","Right Shoulder","Head Squish"}
+        if show:
+            points = wire_control(pose)
+            if points:
+                tracks[i]["rig_wire"] = points
+                tracks[i]["rig_color"] = (0xff9944 if b.name.startswith("Left ") else
+                                          0x5050ff if b.name.startswith("Right ") else 0x55dc86)
+        if chains or used:
+            tracks[i]["rig_control"] = not ("rig_wire" in tracks[i] or (not chains and i in used))
+    return dict(chains=chains, head=index.get("Head",-1), squish=index.get("Head Squish",-1),
+                chest=index.get("Body Top Bend",-1), torso=index.get("Body Bendy",-1))
+
+
+
 def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, transforms=True):
     scene = bpy.context.scene
     arms = [o for o in scene.objects if o.type == "ARMATURE" and o.data.bones]
@@ -220,11 +285,9 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         warnings.add("Procedural materials use native shape shading.")
             if arm.animation_data or any(p.constraints for p in arm.pose.bones):
                 warnings.add("Actions and constraints are omitted. Bones start at rest.")
-            root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, meshes=associated),
+            profile = control_profile(arm, bones, tracks[-len(bones):], used) if hierarchy else {}
+            root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, meshes=associated, controls=profile),
                                               ensure_ascii=False, allow_nan=False)
-        if used:
-            for t in tracks[-len(bones):]:
-                t["rig_control"] = t["rig_index"] not in used
         tex = "null"
         if skin:
             tex = uid()

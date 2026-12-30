@@ -15,7 +15,7 @@ function rig_render_shape(textures)
 {
 	if (rig_index = -1)
 	{
-		if (render_mode != e_render_mode.CLICK && blender_begin(id, rig_skin))
+		if (render_mode != e_render_mode.CLICK && blender_begin(id, rig_skin, rig_metadata))
 		{
 			rig_collect_pose(id)
 			matrix_set(matrix_world, matrix)

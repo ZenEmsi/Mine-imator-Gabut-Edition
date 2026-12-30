@@ -10,6 +10,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <memory>
+#include "BlenderControls.hpp"
 #include "Generated/Scripts.hpp"
 #include <QMatrix4x4>
 #include <QFileDialog>
@@ -27,6 +28,8 @@ struct Corner {
     int first, count;
 };
 struct Skin {
+    BlenderControls controls;
+    QMatrix4x4 world;
     QVector<QMatrix4x4> bind, pose, palette;
     QVector<QMatrix3x3> normals;
     QVector<Corner> corners;
@@ -283,11 +286,27 @@ void blender_release(IntType id)
     skins.erase(it);
 }
 
-BoolType blender_begin(IntType id, StringType data)
+MatrixType blender_control_matrix(IntType id, IntType index, MatrixType fallback)
+{
+    auto it=skins.find(id);
+    if (it==skins.end()) return fallback;
+    const auto& display=it->second.controls.display;
+    auto control=display.constFind(int(index));
+    if (control==display.constEnd()) return fallback;
+    Matrix result;
+    for (int i=0; i<16; ++i) result.m[i]=control.value().constData()[i];
+    return result;
+}
+
+BoolType blender_begin(IntType id, StringType data, StringType metadata)
 {
     if (!skins.count(id)) {
         Skin& skin=skins[id];
         if (!skin.load(QByteArray::fromBase64(data.QStr().toLatin1()))) skin=Skin();
+        else {
+            auto doc=QJsonDocument::fromJson(QByteArray::fromBase64(metadata.QStr().toLatin1()));
+            skin.controls.load(doc.object()["controls"].toObject(),skin.bind);
+        }
     }
     return !skins[id].corners.isEmpty();
 }
@@ -306,16 +325,15 @@ void blender_pose(IntType id, IntType index, MatrixType matrix)
 IntType blender_buffer(IntType id, MatrixType root)
 {
     auto& skin=skins.at(id);
-    auto inverse=toQt(root).inverted();
-    for (int i=0; i<skin.pose.size(); ++i) {
-        auto matrix=inverse*skin.pose[i]*skin.bind[i];
-        if (skin.palette[i]!=matrix || !skin.buffer) {
-            skin.palette[i]=matrix;
-            skin.normals[i]=matrix.normalMatrix();
-            skin.dirty=true;
-        }
-    }
-    if (!skin.dirty) return skin.buffer;
+    auto world=toQt(root);
+    if (!skin.dirty && skin.world==world) return skin.buffer;
+    skin.world=world;
+    auto inverse=world.inverted();
+    for (int i=0; i<skin.pose.size(); ++i)
+        skin.palette[i]=inverse*skin.pose[i]*skin.bind[i];
+    skin.controls.evaluate(skin.palette,world);
+    for (int i=0; i<skin.palette.size(); ++i)
+        skin.normals[i]=skin.palette[i].normalMatrix();
     if (skin.buffer) vertex_delete_buffer(skin.buffer);
     auto buffer=skin.buffer=vertex_create_buffer();
     for (const Corner& c : qAsConst(skin.corners)) {

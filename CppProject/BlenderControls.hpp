@@ -1,0 +1,155 @@
+#pragma once
+
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QMatrix4x4>
+#include <QQuaternion>
+#include <QVector>
+#include <cmath>
+
+namespace CppProject
+{
+struct BlenderControls
+{
+    using Mat = QMatrix4x4;
+    using V = QVector3D;
+    struct Limb {
+        int upper, lower, target, pole, end, twist, base, root, roll;
+        bool ik;
+        QVector<int> spline;
+    };
+    QVector<Limb> limbs;
+    QVector<Mat> rest;
+    QHash<int,Mat> display;
+    int head=-1, squish=-1, chest=-1, torso=-1;
+
+    void load(const QJsonObject& profile, const QVector<Mat>& bind)
+    {
+        auto index = [&](QJsonValue value) {
+            int i=value.toInt(-1);
+            return i>=0 && i<bind.size() ? i : -1;
+        };
+        for (auto value : profile["chains"].toArray()) {
+            auto c=value.toObject();
+            Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),
+                      index(c["end"]),index(c["twist"]),index(c["base"]),index(c["root"]),
+                      index(c["roll"]),c["ik"].toBool(),{}};
+            if (limb.upper<0 || limb.lower<0 || limb.target<0 || limb.pole<0 ||
+                limb.end<0 || limb.twist<0 || limb.base<0 || limb.root<0) continue;
+            for (auto item : c["spline"].toArray())
+                if (index(item)>=0) limb.spline.append(index(item));
+            limbs.append(limb);
+        }
+        if (limbs.isEmpty()) return;
+        for (const auto& m : bind) rest.append(m.inverted());
+        head=index(profile["head"]);
+        squish=index(profile["squish"]);
+        chest=index(profile["chest"]);
+        torso=index(profile["torso"]);
+    }
+
+    static bool changed(const Mat& m)
+    {
+        for (int i=0; i<16; ++i)
+            if (std::abs(m.constData()[i]-(i%5==0 ? 1.f : 0.f))>0.0001f) return true;
+        return false;
+    }
+
+    static Mat align(V origin, V direction, V target)
+    {
+        Mat m;
+        m.translate(origin);
+        m.rotate(QQuaternion::rotationTo(direction.normalized(),target.normalized()));
+        m.translate(-origin);
+        return m;
+    }
+
+    void evaluate(QVector<Mat>& palette, const Mat& world)
+    {
+        if (limbs.isEmpty()) return;
+        display.clear();
+        const auto raw=palette;
+        auto pivot=[&](int i) { return rest[i].column(3).toVector3D(); };
+        auto show=[&](int i,const Mat& m) { display[i]=world*m*rest[i]; };
+        for (const Limb& c : limbs) {
+            V start=pivot(c.upper), mid=pivot(c.lower), tip=pivot(c.end);
+            V axis=tip-start;
+            float a=(mid-start).length(), b=(tip-mid).length();
+            if (a<0.001f || b<0.001f || axis.lengthSquared()<0.001f) continue;
+            Mat base=raw[c.base], upper=raw[c.upper], lower=raw[c.lower];
+            Mat goal=raw[c.root]*raw[c.target];
+            Mat pole=raw[c.root]*raw[c.pole];
+            Mat foot;
+            if (c.roll>=0) foot=raw[c.target].inverted()*raw[c.roll];
+            bool fkEdited=changed(base.inverted()*upper) || changed(upper.inverted()*lower);
+            bool ikEdited=changed(raw[c.target]) || changed(raw[c.pole]) || changed(foot);
+            bool useIK=ikEdited || (c.ik && !fkEdited);
+            Mat wrist=base.inverted()*raw[c.end];
+            Mat turn=raw[c.end].inverted()*raw[c.twist];
+            show(c.target,goal);
+            show(c.pole,pole);
+            if (c.roll>=0) show(c.roll,goal*foot);
+            if (useIK) {
+                // Solve the triangle in the shoulder/hip space, preserving parent scale
+                Mat local=base.inverted()*goal*foot;
+                V delta=local.map(tip)-start;
+                float reach=qBound(std::abs(a-b)+0.00001f,delta.length(),a+b);
+                V dir=delta.lengthSquared()<1e-9f ? axis.normalized() : delta.normalized();
+                V side=base.inverted().map(pole.map(pivot(c.pole)))-start;
+                side-=dir*V::dotProduct(dir,side);
+                if (side.lengthSquared()<1e-8f) {
+                    side=V::crossProduct(dir,V(0,0,1));
+                    if (side.lengthSquared()<1e-8f) side=V::crossProduct(dir,V(1,0,0));
+                }
+                float along=(a*a-b*b+reach*reach)/(2*reach);
+                float height=std::sqrt(qMax(0.f,a*a-along*along));
+                if (reach>=a+b-0.00001f) height=0;
+                V joint=start+dir*along+side.normalized()*height;
+                upper=base*align(start,mid-start,joint-start);
+                Mat shift;
+                shift.translate(joint-mid);
+                lower=base*shift*align(mid,tip-mid,start+dir*reach-joint);
+                show(c.upper,upper);
+                show(c.lower,lower);
+            }
+            Mat extremity=lower*wrist;
+            if (useIK) {
+                Mat orient=goal*foot;
+                Mat offset;
+                offset.translate(lower.map(tip)-orient.map(tip));
+                extremity=offset*orient*wrist;
+            }
+            show(c.end,extremity);
+            show(c.twist,extremity*turn);
+            V forward=axis.normalized();
+            Mat invBase=base.inverted();
+            for (int i : c.spline) {
+                // Retain the source cage weights and any keyed spline adjustments
+                float along=V::dotProduct(pivot(i)-start,forward);
+                Mat driver=along<a-0.001f ? upper : (along<a+b-0.001f ? lower : extremity*turn);
+                palette[i]=driver*invBase*raw[i];
+            }
+        }
+        if (head>=0 && squish>=0) {
+            Mat relative=raw[head].inverted()*raw[squish];
+            V axis=pivot(squish)-pivot(head);
+            if (axis.lengthSquared()>0.001f && changed(relative)) {
+                float scale=qBound(0.1f,V::dotProduct(relative.map(pivot(squish))-pivot(head),axis)/axis.lengthSquared(),4.f);
+                Mat stretch;
+                stretch.scale(1.f/std::sqrt(scale),scale,1.f/std::sqrt(scale));
+                palette[head]=raw[head]*rest[head]*stretch*rest[head].inverted();
+            }
+        }
+        if (torso>=0 && chest>=0 && head>=0) {
+            V origin=pivot(torso), end=pivot(head);
+            V target=raw[torso].inverted().map(raw[chest].map(end))-origin;
+            if (target.lengthSquared()>0.001f && (end-origin).length()>0.001f) {
+                Mat stretch;
+                stretch.scale(1.f,target.length()/(end-origin).length(),1.f);
+                palette[torso]=raw[torso]*align(origin,end-origin,target)*rest[torso]*stretch*rest[torso].inverted();
+            }
+        }
+    }
+};
+}

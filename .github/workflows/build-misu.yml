@@ -74,6 +74,14 @@ jobs:
         shell: powershell
         run: .\Setup.ps1 Release x64
 
+      - name: Test Blender FK and IK controls
+        shell: powershell
+        run: |
+          cmake --build build-release --config Release --target BlenderControlsTest
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\build-release\Release\BlenderControlsTest.exe
+          exit $LASTEXITCODE
+
       - name: Upload hasil build
         uses: actions/upload-artifact@v6
         with:

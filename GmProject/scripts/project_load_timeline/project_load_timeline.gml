@@ -20,6 +20,13 @@ function project_load_timeline(map)
 		
 		if (type = e_tl_type.CUBE && ds_map_exists(map, "rig_rest"))
 		{
+			var wirelist = map[?"rig_wire"];
+			if (ds_list_valid(wirelist) && ds_list_size(wirelist) <= 6144 && ds_list_size(wirelist) mod 6 = 0)
+			{
+				rig_color = value_get_real(map[?"rig_color"], c_white)
+				for (var w = 0; w < ds_list_size(wirelist); w++)
+					array_push(rig_wire, value_get_real(wirelist[|w], 0))
+			}
 			rig_control = value_get_real(map[?"rig_control"], false)
 			rig_rest = value_get_string(map[?"rig_rest"])
 			rig_bind = blender_rest(rig_rest)

@@ -426,6 +426,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 
 if(WIN32)
+	add_executable(BlenderControlsTest EXCLUDE_FROM_ALL "${REPO_DIR}/tests/BlenderControls.cpp")
+	set_property(TARGET BlenderControlsTest PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+	target_link_libraries(BlenderControlsTest PRIVATE Qt5::Gui Qt5::Core)
+
 	message(STATUS "Windows platform (${WINDOWS_ARCH})")
 	set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" PROPERTY VS_STARTUP_PROJECT ${PROJECT_NAME})
 

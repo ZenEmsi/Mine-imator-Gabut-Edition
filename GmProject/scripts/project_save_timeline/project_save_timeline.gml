@@ -15,6 +15,11 @@ function project_save_timeline()
 			json_save_var("rig_rest", json_string_encode(rig_rest))
 			json_save_var("rig_index", rig_index)
 			json_save_var_bool("rig_control", rig_control)
+			if (array_length(rig_wire) > 0)
+			{
+				json_save_var("rig_wire", rig_wire)
+				json_save_var("rig_color", rig_color)
+			}
 			json_save_var("rig_length", rig_length)
 			if (rig_index = -1)
 			{

@@ -25,6 +25,23 @@ function view_click(view, cam, ctrl = false)
 	
 	var tl = surface_getpixel(surf, mouse_x - content_x, mouse_y - content_y);
 	
+	if (view.gizmos && setting_overlay_view_shapes)
+	{
+		var bestwire = 6;
+		var pickx = mouse_x - content_x;
+		var picky = mouse_y - content_y;
+		with (obj_timeline)
+		{
+			if (hide || lock || !value_inherit[e_value.VISIBLE] || array_length(rig_wire) = 0)
+				continue
+			var wiredist = rig_wire_lines(id, true, pickx, picky);
+			if (wiredist < bestwire)
+			{
+				bestwire = wiredist
+				tl = id
+			}
+		}
+	}
 	if (tl > 0)
 	{
 		// Prefer a model root until it or one of its parts is selected
