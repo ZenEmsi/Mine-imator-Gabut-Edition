@@ -45,7 +45,9 @@ function shaderpack_apply_renderer_profile()
 	var ssaoText = shaderpack_profile_option("SSAO_QUALI_DEFINE")
 	var waterReflectText = shaderpack_profile_option("WATER_REFLECT_QUALITY")
 	var blockReflectText = shaderpack_profile_option("BLOCK_REFLECT_QUALITY")
-	if (shadowText = "" && ssaoText = "" && waterReflectText = "" && blockReflectText = "")
+	var lightshaftText = shaderpack_profile_option("LIGHTSHAFT_QUALI_DEFINE")
+	var coloredLightingText = shaderpack_profile_option("COLORED_LIGHTING")
+	if (shadowText = "" && ssaoText = "" && waterReflectText = "" && blockReflectText = "" && lightshaftText = "" && coloredLightingText = "")
 		return 0
 
 	// Map the profile options supported by Mine-imator onto its renderer preset
@@ -73,7 +75,15 @@ function shaderpack_apply_renderer_profile()
 		var blockQuality = (blockReflectText = "" ? -1 : real(blockReflectText))
 		settings.reflections = (max(waterQuality, blockQuality) > 0)
 	}
+	if (renderer_edit = e_renderer.REALISTIC && coloredLightingText != "")
+		settings.indirect = (real(coloredLightingText) > 0)
+	if (lightshaftText != "")
+	{
+		var lightshaftQuality = real(lightshaftText)
+		project_render_godray_step = clamp(16 + round(lightshaftQuality * 28), 8, 128)
+	}
 	render_apply_settings(render_preset_edit, renderer_edit)
+	render_samples = -1
 	project_changed = true
 	return 0
 }
