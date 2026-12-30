@@ -102,57 +102,7 @@ def check(folder):
                 obj.pose.bones[selected].rotation_euler.x = 0
 
 
-def check_controller_export():
-    bpy.ops.object.armature_add(enter_editmode=True)
-    arm = bpy.context.object
-    arm.name = "Ice Cube control fixture"
-    edit = arm.data.edit_bones
-    edit[0].name = "Root"
-    base = edit.new("Left Shoulder")
-    base.head, base.tail = (0, 0, 0), (0, 1, 0)
-    upper = edit.new("Left Arm Upper FK")
-    upper.head, upper.tail, upper.parent = (0, 1, 0), (0, 2, 0), base
-    lower = edit.new("Left Arm Lower FK")
-    lower.head, lower.tail, lower.parent = (0, 2, 0), (0, 3, 0), upper
-    for name, head, tail in (
-        ("Left Arm Upper Deform", (0,1,0), (0,2,0)),
-        ("Left Arm Lower Deform", (0,2,0), (0,3,0)),
-        ("Left Arm IK", (1,1,0), (1,2,0)),
-        ("Left Arm IK Pole", (1,2,0), (1,3,0)),
-        ("Left Arm Wrist Control", (0,3,0), (0,4,0)),
-        ("Left Arm Twist", (0,3,0), (0,3.5,0)),
-        ("Left Arm Spline", (0,1,0), (0,2,0)),
-        ("Left Arm Tweak 1", (0,1.5,0), (.5,1.5,0)),
-    ):
-        bone = edit.new(name)
-        bone.head, bone.tail = head, tail
-        if name == "Left Arm Spline":
-            bone.use_deform = True
-    bpy.ops.object.mode_set(mode="OBJECT")
-    arm["left_arm_ik"] = .37
-    shape_mesh = bpy.data.meshes.new("control shape")
-    shape_mesh.from_pydata([(0,0,0),(1,0,0)], [(0,1)], [])
-    shape = bpy.data.objects.new("control shape", shape_mesh)
-    scene.collection.objects.link(shape)
-    arm.pose.bones["Left Arm Tweak 1"].custom_shape = shape
-    bones = list(arm.data.bones)
-    tracks = [dict(id=f"fixture{i}") for i in range(len(bones))]
-    used = {list(arm.data.bones.keys()).index("Left Arm Spline")}
-    profile = processor["control_profile"](arm, bones, tracks, used, False)
-    assert len(profile["chains"]) == 1
-    assert abs(profile["chains"][0]["ik"] - .37) < 1e-6, "continuous source IK/FK blend was reduced to a toggle"
-    target_index = profile["chains"][0]["target"]
-    assert abs(tracks[target_index]["rig_blend"] - .37) < 1e-6, "source blend default was not preserved"
-    idx = list(arm.data.bones.keys()).index("Left Arm Tweak 1")
-    assert tracks[idx].get("rig_wire"), "custom-shaped source control wire was not exported"
-    assert tracks[idx].get("rig_tool", 0) >= 3, "secondary source control should be available in Controls: All"
-    assert tracks[idx].get("rig_control") is False, "source control must remain visible and selectable"
-    bpy.data.objects.remove(shape, do_unlink=True)
-    bpy.data.objects.remove(arm, do_unlink=True)
-
-
 with tempfile.TemporaryDirectory() as folder:
-    check_controller_export()
     create(2)
     create(32)
     path = sys.argv[sys.argv.index("--")+1] if "--" in sys.argv else str(Path(folder)/"fixture.blend")
@@ -167,4 +117,4 @@ with tempfile.TemporaryDirectory() as folder:
     assert all(matrix(json.loads(r["rig_rest"])) == Matrix.Identity(4) for r in roots)
     assert all(not json.loads(r["rig_metadata"])["meshes"] for r in roots)
     assert all(t["parent"] in [r["id"] for r in roots] for t in flat["timelines"] if t["rig_index"] >= 0)
-    print("PASS options, rest, hierarchy, all 34 single-bone rotations and source controller export")
+    print("PASS options, rest, hierarchy and all 34 single-bone rotations")

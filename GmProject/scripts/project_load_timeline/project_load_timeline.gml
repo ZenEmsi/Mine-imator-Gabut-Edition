@@ -20,7 +20,7 @@ function project_load_timeline(map)
 		
 		if (type = e_tl_type.CUBE && ds_map_exists(map, "rig_rest"))
 		{
-			rig_solver = clamp(round(value_get_real(map[?"rig_solver"], -1)), -1, 3)
+			rig_solver = clamp(round(value_get_real(map[?"rig_solver"], -1)), -1, 2)
 			var wirelist = map[?"rig_wire"];
 			if (ds_list_valid(wirelist) && ds_list_size(wirelist) <= 6144 && ds_list_size(wirelist) mod 6 = 0)
 			{
@@ -35,11 +35,6 @@ function project_load_timeline(map)
 			rig_mode_hidden = value_get_real(map[?"rig_mode_hidden"], false)
 			rig_mode_gizmo_hidden = value_get_real(map[?"rig_mode_gizmo_hidden"], false)
 			rig_ik_default = value_get_real(map[?"rig_ik_default"], false)
-			rig_blend = clamp(value_get_real(map[?"rig_blend"], rig_ik_default), 0, 1)
-			rig_lock = clamp(value_get_real(map[?"rig_lock"], 0), 0, 1)
-			rig_stretch = clamp(value_get_real(map[?"rig_stretch"], 0), 0, 1)
-			rig_parent_count = clamp(round(value_get_real(map[?"rig_parent_count"], 0)), 0, 16)
-			rig_parent_space = clamp(round(value_get_real(map[?"rig_parent_space"], 0)), 0, max(0, rig_parent_count - 1))
             rig_tool = value_get_real(map[?"rig_tool"], 0)
 			rig_rest = value_get_string(map[?"rig_rest"])
 			rig_bind = blender_rest(rig_rest)
@@ -51,15 +46,6 @@ function project_load_timeline(map)
 			rig_length = value_get_real(map[?"rig_length"], 0)
 			rig_skin = value_get_string(map[?"rig_skin"], "")
 			rig_metadata = value_get_string(map[?"rig_metadata"], "")
-			if (rig_mode_role = 3)
-			{
-				value_type[e_value_type.RIG] = true
-				value_default[e_value.RIG_MODE] = clamp(rig_solver, 0, 3)
-				value_default[e_value.RIG_BLEND] = rig_blend
-				value_default[e_value.RIG_LOCK] = rig_lock
-				value_default[e_value.RIG_PARENT_SPACE] = rig_parent_space
-				value_default[e_value.RIG_STRETCH] = rig_stretch
-			}
 		}
 		temp = value_get_save_id(map[?"temp"], temp)
 		has_temp = value_get_real(map[?"has_temp"], type < e_temp_type.amount)

@@ -6,28 +6,7 @@ function rig_collect_pose(rootid)
 		with (tree_list[|i])
 			if (rig_index >= 0)
 			{
-				var pose_mode = rig_solver;
-				if (rig_mode_role = 3 && rig_mode_target = save_id)
-				{
-					var rigmode, rigblend, riglock, rigparent, rigstretch, modecode, useik, blendmode, ownertrack;
-					rigmode = clamp(round(value[e_value.RIG_MODE]), 0, 3)
-					rigblend = clamp(value[e_value.RIG_BLEND], 0, 1)
-					riglock = clamp(value[e_value.RIG_LOCK], 0, 1)
-					rigparent = clamp(round(value[e_value.RIG_PARENT_SPACE]), 0, max(0, rig_parent_count - 1))
-					rigstretch = clamp(value[e_value.RIG_STRETCH], 0, 1)
-					modecode = rigmode * 1001 + (rigmode = 3 ? round(rigblend * 1000) : 0)
-					pose_mode = 100000000000 + rigparent * 5010005000 + round(rigstretch * 1000) * 5005000 + round(riglock * 1000) * 5000 + modecode
-					useik = rigmode = 2 || (rigmode = 0 && rig_ik_default > 0)
-					blendmode = rigmode = 3 || (rigmode = 0 && rig_ik_default > 0 && rig_ik_default < 1)
-					if (rig_solver_display != rigmode)
-					{
-						ownertrack = rig_root_for(id)
-						if (ownertrack != null)
-							rig_mode_apply(ownertrack, save_id, blendmode ? -1 : useik)
-						rig_solver_display = rigmode
-					}
-				}
-				blender_pose(rootid, rig_index, matrix, pose_mode)
+				blender_pose(rootid, rig_index, matrix, rig_solver)
 				rig_collect_pose(rootid)
 			}
 }

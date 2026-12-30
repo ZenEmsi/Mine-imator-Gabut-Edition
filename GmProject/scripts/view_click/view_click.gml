@@ -27,7 +27,7 @@ function view_click(view, cam, ctrl = false)
 	
 	if (view.gizmos && setting_overlay_view_shapes)
 	{
-		var bestwire = 12;
+		var bestwire = 6;
 		var pickx = mouse_x - content_x;
 		var picky = mouse_y - content_y;
 		with (obj_timeline)

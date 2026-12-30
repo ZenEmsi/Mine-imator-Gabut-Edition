@@ -12,15 +12,6 @@ function tl_value_clamp(vid, val)
 	if (vid = e_value.CAM_FX_MOTION_BLUR_STRENGTH)
 		return clamp(val, 0, 5)
 
-	if (vid = e_value.RIG_MODE)
-		return clamp(round(val), 0, 3)
-
-	if (vid = e_value.RIG_PARENT_SPACE)
-		return clamp(round(val), 0, 15)
-
-	if (vid = e_value.RIG_BLEND || vid = e_value.RIG_LOCK || vid = e_value.RIG_STRETCH)
-		return clamp(val, 0, 1)
-
 	if (vid = e_value.FOG_NOISE_STRENGTH)
 		return clamp(val, 0, 1)
 

@@ -15,9 +15,7 @@ int main()
     bind[10].translate(-2,0,0);
     QJsonObject limb{{"upper",0},{"lower",1},{"target",2},{"pole",3},
                      {"end",4},{"tip",11},{"twist",5},{"base",6},{"root",7},{"ik",true},
-                     {"spline",QJsonArray{8,9,10}},
-                     {"parent_spaces",QJsonArray{QJsonObject{{"bone",7}},QJsonObject{{"bone",9}}}},
-                     {"parent_default",0}};
+                     {"spline",QJsonArray{8,9,10}}};
     Rig rig;
     rig.load(QJsonObject{{"chains",QJsonArray{limb}}},bind);
     if (rig.limbs.size()!=1) return 1;
@@ -39,29 +37,13 @@ int main()
     rig.evaluate(pose,Mat());
     if ((pose[9].map(V(2,0,0))-V(2,0,0)).length()>.0001f) return 6;
     auto stretching=limb;
-    stretching.insert("stretch",1.0);
+    stretching.insert("stretch",true);
     Rig stretchRig;
     stretchRig.load(QJsonObject{{"chains",QJsonArray{stretching}}},bind);
     pose.fill(Mat());
     pose[2].translate(8,0,0);
     stretchRig.evaluate(pose,Mat());
     if ((pose[11].map(V(2,0,0))-V(10,0,0)).length()>.001f) return 20;
-    stretching.insert("stretch",.5);
-    Rig partialStretchRig;
-    partialStretchRig.load(QJsonObject{{"chains",QJsonArray{stretching}}},bind);
-    pose.fill(Mat());
-    pose[2].translate(8,0,0);
-    partialStretchRig.evaluate(pose,Mat());
-    if ((pose[11].map(V(2,0,0))-V(6,0,0)).length()>.001f) return 25;
-    Rig animatedStretchRig;
-    auto animatedStretch=limb;
-    animatedStretch.insert("stretch",1.0);
-    animatedStretchRig.load(QJsonObject{{"chains",QJsonArray{animatedStretch}}},bind);
-    animatedStretchRig.stretches[2]=.5f;
-    pose.fill(Mat());
-    pose[2].translate(8,0,0);
-    animatedStretchRig.evaluate(pose,Mat());
-    if ((pose[11].map(V(2,0,0))-V(6,0,0)).length()>.001f) return 30;
     pose.fill(Mat());
     pose[0].rotate(90,0,0,1);
     pose[1]=pose[0];
@@ -77,62 +59,6 @@ int main()
     pose[2].translate(-1,0,0);
     rig.evaluate(pose,Mat());
     if (Rig::changed(pose[11])) return 9;
-    rig.modes[2]=3;
-    rig.blends[2]=.5f;
-    pose.fill(Mat());
-    pose[2].translate(-1,0,0);
-    rig.evaluate(pose,Mat());
-    if ((pose[11].map(V(2,0,0))-V(1.5f,0,0)).length()>.001f) return 24;
-    Rig parentSpaceRig;
-    parentSpaceRig.load(QJsonObject{{"chains",QJsonArray{limb}}},bind);
-    parentSpaceRig.modes[2]=2;
-    parentSpaceRig.parents[2]=1;
-    pose.fill(Mat());
-    pose[2].translate(-1,0,0);
-    pose[9].translate(0,2,0);
-    parentSpaceRig.evaluate(pose,Mat());
-    if (pose[11].map(V(2,0,0)).y()<1.7f) return 26;
-    auto parentOffsetLimb=limb;
-    QJsonArray identity{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,-2,0,1};
-    parentOffsetLimb.insert("parent_spaces",QJsonArray{
-        QJsonObject{{"bone",7},{"inverse",QJsonArray{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}}},
-        QJsonObject{{"bone",9},{"inverse",identity}}});
-    Rig parentOffsetRig;
-    parentOffsetRig.load(QJsonObject{{"chains",QJsonArray{parentOffsetLimb}}},bind);
-    parentOffsetRig.modes[2]=2;
-    parentOffsetRig.parents[2]=1;
-    pose.fill(Mat());
-    pose[2].translate(-1,0,0);
-    pose[9].translate(0,2,0);
-    parentOffsetRig.evaluate(pose,Mat());
-    if (std::abs(parentOffsetRig.display.value(2).column(3).y())>.001f) return 28;
-    auto lockedLimb=limb;
-    lockedLimb.insert("lock_target",10);
-    lockedLimb.insert("lock",.5);
-    Rig lockRig;
-    lockRig.load(QJsonObject{{"chains",QJsonArray{lockedLimb}}},bind);
-    lockRig.modes[2]=2;
-    pose.fill(Mat());
-    pose[2].translate(-1,0,0);
-    pose[10].rotate(90,0,0,1);
-    lockRig.evaluate(pose,Mat());
-    if (std::abs(pose[11].mapVector(V(1,0,0)).y()-.7071067f)>.01f) return 27;
-    Rig temporalRig;
-    temporalRig.load(QJsonObject{{"chains",QJsonArray{limb}}},bind);
-    QVector<Mat> poseA(12), poseB(12);
-    poseA[2].translate(-1,0,0);
-    poseB[2].translate(0,-1,0);
-    temporalRig.modes[2]=2;
-    auto sequenceA=poseA;
-    temporalRig.evaluate(sequenceA,Mat());
-    auto resultA=sequenceA;
-    temporalRig.modes[2]=1;
-    temporalRig.evaluate(poseB,Mat());
-    temporalRig.modes[2]=2;
-    temporalRig.evaluate(poseA,Mat());
-    for (int i=0;i<poseA.size();++i)
-        for (int j=0;j<16;++j)
-            if (std::abs(poseA[i].constData()[j]-resultA[i].constData()[j])>1e-6f) return 29;
     Rig facial;
     bind[6]=Mat();
     bind[7]=Mat();
@@ -155,14 +81,6 @@ int main()
     leg.evaluate(pose,Mat());
     for (int i : {8,9,10})
         if ((pose[i].mapVector(V(0,1,0))-V(0,0,1)).length()>.001f) return 14;
-    auto mirroredPole=limb;
-    mirroredPole.insert("pole_angle",3.14159265);
-    Rig mirrored;
-    mirrored.load(QJsonObject{{"chains",QJsonArray{mirroredPole}}},bind);
-    pose.fill(Mat());
-    pose[2].translate(-1,0,0);
-    mirrored.evaluate(pose,Mat());
-    if (pose[8].map(V(1,0,0)).y()>-.86f) return 21;
     Rig body;
     Mat chest;
     chest.translate(0,6,0);
@@ -182,9 +100,7 @@ int main()
     for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",
             "Left Eye Blink","Right Eye Blink","Mouth Control","Mouth","Mouth Upper",
             "Mouth Lower","Mouth Left","Mouth Right","Teeth Upper","Teeth Lower",
-            "Teeth Upper M","Teeth Lower M","Tongue Bendy","Tongue Bendy Tail",
-            "Round Mouth Left","Left Mouth Upper 1","Left Eye Upper",
-            "Eyelid Upper Control","Eyelid Lower Control"})
+            "Teeth Upper M","Teeth Lower M","Tongue Bendy","Tongue Bendy Tail"})
         controls.insert(key,next++);
     Rig panel;
     bind.resize(next);
@@ -201,30 +117,7 @@ int main()
     if (std::abs(y("Left Iris")+.776f)>.001f || std::abs(y("Right Iris"))>.001f) return 11;
     if (std::abs(y("Mouth Lower")+2.4f)>.001f || std::abs(y("Mouth Upper")-.32f)>.001f) return 12;
     if (!(y("Teeth Upper")>y("Tongue Bendy") && y("Tongue Bendy")>y("Teeth Lower"))) return 13;
-    QJsonObject mouthSegment{{"bone",controls.value("Left Mouth Upper 1")},
-        {"round",controls.value("Round Mouth Left")},
-        {"source_min",QJsonArray{-0.4,-0.3}}, {"source_max",QJsonArray{0,0}},
-        {"target_min",QJsonArray{-0.06,0.0255}}, {"target_max",QJsonArray{0,0}}};
-    QJsonObject eyelidMapping{{"bone",controls.value("Left Eye Upper")},
-        {"source",controls.value("Left Eye Blink")}, {"parent",controls.value("Face Panel")},
-        {"input_axis",1}, {"output_axis",1}, {"source_min",0}, {"source_max",0.2},
-        {"target_min",0}, {"target_max",0.15}, {"extrapolate",false}};
-    Rig segmentPanel;
-    segmentPanel.load(QJsonObject{{"chains",QJsonArray{limb}}, {"head",6},
-        {"drivers",controls}, {"mouth_segments",QJsonArray{mouthSegment}},
-        {"facial_mappings",QJsonArray{eyelidMapping}}},bind);
-    pose.fill(parent,next);
-    bone("Round Mouth Left").translate(0,-1.6f,0);
-    bone("Mouth Control").translate(-3.2f,-2.4f,0);
-    bone("Left Eye Blink").translate(0,1.6f,0);
-    segmentPanel.evaluate(pose,Mat());
-    int segmentIndex=controls.value("Left Mouth Upper 1").toInt();
-    V segmentPivot=segmentPanel.rest[segmentIndex].column(3).toVector3D();
-    float segmentY=(pose[controls.value("Mouth").toInt()]*segmentPanel.rest[controls.value("Mouth").toInt()])
-        .inverted().map(pose[segmentIndex].map(segmentPivot)).y();
-    if (std::abs(segmentY-.204f)>.001f) return 22;
-    int eyelidIndex=controls.value("Left Eye Upper").toInt();
-    if (std::abs(parent.inverted().map(pose[eyelidIndex].map(V())).y()-1.2f)>.001f) return 23;
-    std::puts("PASS limb IK/FK, pole angle, stretch, blink mapping and mouth segments under rotation");
+    std::puts("PASS limb IK/FK, face stretch, independent blink and mouth panel under rotation");
     return 0;
 }
+

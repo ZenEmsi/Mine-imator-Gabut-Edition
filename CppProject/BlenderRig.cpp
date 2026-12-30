@@ -11,7 +11,6 @@
 #include <QTemporaryDir>
 #include <memory>
 #include "BlenderControls.hpp"
-#include "BlenderRigMode.hpp"
 #include "Generated/Scripts.hpp"
 #include "BlenderPose.hpp"
 #include <QMatrix4x4>
@@ -339,30 +338,8 @@ void blender_pose(IntType id, IntType index, MatrixType matrix, IntType mode)
 {
     auto& skin=skins.at(id);
     if (index<0 || index>=skin.pose.size()) return;
-    BlenderRigMode rigMode=decodeBlenderRigMode(mode);
-    int selectedMode=rigMode.solver;
-    if (rigMode.blend>=0.f) {
-        if (skin.controls.modes.value(int(index),0)!=selectedMode ||
-            std::abs(skin.controls.blends.value(int(index),-1.f)-rigMode.blend)>0.0001f) {
-            skin.controls.modes[int(index)]=selectedMode;
-            skin.controls.blends[int(index)]=rigMode.blend;
-            skin.dirty=true;
-        }
-    }
-    if (rigMode.parent>=0 && skin.controls.parents.value(int(index),-1)!=rigMode.parent) {
-        skin.controls.parents[int(index)]=rigMode.parent;
-        skin.dirty=true;
-    }
-    if (rigMode.lock>=0.f && std::abs(skin.controls.locks.value(int(index),-1.f)-rigMode.lock)>0.0001f) {
-        skin.controls.locks[int(index)]=rigMode.lock;
-        skin.dirty=true;
-    }
-    if (rigMode.stretch>=0.f && std::abs(skin.controls.stretches.value(int(index),-1.f)-rigMode.stretch)>0.0001f) {
-        skin.controls.stretches[int(index)]=rigMode.stretch;
-        skin.dirty=true;
-    }
-    if (selectedMode>=0 && selectedMode<=2 && skin.controls.modes.value(int(index),0)!=selectedMode) {
-        skin.controls.modes[int(index)]=selectedMode;
+    if (mode>=0 && skin.controls.modes.value(int(index),0)!=mode) {
+        skin.controls.modes[int(index)]=int(mode);
         skin.dirty=true;
     }
     auto current=toQt(matrix);

@@ -20,15 +20,12 @@ function rig_mode_apply(track, targetid, useik)
 	if (track.rig_mode_target = targetid && track.rig_mode_role > 0)
 	{
 		track.rig_mode_hidden = false
-		if (useik != -1)
-		{
-			if (track.rig_mode_role = 1)
-				track.rig_mode_hidden = !useik
-			else if (track.rig_mode_role = 2)
-				track.rig_mode_hidden = useik
-		}
+		if (track.rig_mode_role = 1)
+			track.rig_mode_hidden = !useik
+		else if (track.rig_mode_role = 2)
+			track.rig_mode_hidden = useik
 		track.rig_mode_gizmo_hidden = track.rig_mode_hidden
-		if (track.rig_mode_role = 3 && useik != -1)
+		if (track.rig_mode_role = 3)
 			track.rig_mode_gizmo_hidden = !useik
 	}
 	for (var i = 0; i < ds_list_size(track.tree_list); i++)
@@ -48,79 +45,25 @@ function action_rig_details(unused)
 
 function action_rig_mode(mode)
 {
-	tl_value_set_start(action_rig_mode, true)
-	tl_value_set(e_value.RIG_MODE, mode, false)
-	tl_value_set_done()
-	tl_edit.rig_solver = round(tl_edit.value[e_value.RIG_MODE])
+	if (history_undo || history_redo)
+	{
+		with (history_data)
+			with (save_id_find(save_var_save_id[0]))
+				rig_solver = history_undo ? other.save_var_old_value[0] : other.save_var_new_value[0]
+	}
+	else
+	{
+		with (history_save_var_start(action_rig_mode, false))
+			history_save_var(tl_edit, tl_edit.rig_solver, mode)
+		tl_edit.rig_solver = mode
+	}
 	var ownertrack = rig_root_for(tl_edit)
 	if (ownertrack != null)
 	{
-		var useik = tl_edit.rig_solver = 2 || (tl_edit.rig_solver = 0 && tl_edit.rig_ik_default > 0)
-		var blendmode = tl_edit.rig_solver = 3 || (tl_edit.rig_solver = 0 && tl_edit.rig_ik_default > 0 && tl_edit.rig_ik_default < 1)
-		rig_mode_apply(ownertrack, tl_edit.save_id, blendmode ? -1 : useik)
-		tl_edit.rig_solver_display = tl_edit.rig_solver
+		var useik = tl_edit.rig_solver = 2 || (tl_edit.rig_solver = 0 && tl_edit.rig_ik_default)
+		rig_mode_apply(ownertrack, tl_edit.save_id, useik)
 		tl_update_list()
 	}
-	render_world_changed()
-}
-
-function action_rig_blend(value, add)
-{
-	var blend = clamp(add ? tl_edit.value[e_value.RIG_BLEND] + value / 100 : value / 100, 0, 1)
-	tl_value_set_start(action_rig_blend, true)
-	tl_value_set(e_value.RIG_MODE, 3, false)
-	tl_value_set(e_value.RIG_BLEND, blend, false)
-	tl_value_set_done()
-	tl_edit.rig_solver = 3
-	tl_edit.rig_blend = tl_edit.value[e_value.RIG_BLEND]
-	var ownertrack = rig_root_for(tl_edit)
-	if (ownertrack != null)
-	{
-		rig_mode_apply(ownertrack, tl_edit.save_id, -1)
-		tl_edit.rig_solver_display = 3
-		tl_update_list()
-	}
-	render_world_changed()
-}
-
-function action_rig_lock(value, add)
-{
-	var amount = clamp(add ? tl_edit.value[e_value.RIG_LOCK] + value / 100 : value / 100, 0, 1)
-	tl_value_set_start(action_rig_lock, true)
-	tl_value_set(e_value.RIG_LOCK, amount, false)
-	tl_value_set_done()
-	tl_edit.rig_lock = tl_edit.value[e_value.RIG_LOCK]
-	render_world_changed()
-}
-
-function action_rig_stretch(value, add)
-{
-	var amount = clamp(add ? tl_edit.value[e_value.RIG_STRETCH] + value / 100 : value / 100, 0, 1)
-	tl_value_set_start(action_rig_stretch, true)
-	tl_value_set(e_value.RIG_STRETCH, amount, false)
-	tl_value_set_done()
-	tl_edit.rig_stretch = tl_edit.value[e_value.RIG_STRETCH]
-	render_world_changed()
-}
-
-function rig_parent_label(track, space)
-{
-	switch (space)
-	{
-		case 0: return "Root"
-		case 1: return "Waist"
-		case 2: return "Body"
-		case 3: return string_pos("Arm", track.name) > 0 ? "Local" : "World"
-		default: return "World"
-	}
-}
-
-function action_rig_parent(space)
-{
-	tl_value_set_start(action_rig_parent, true)
-	tl_value_set(e_value.RIG_PARENT_SPACE, space, false)
-	tl_value_set_done()
-	tl_edit.rig_parent_space = round(tl_edit.value[e_value.RIG_PARENT_SPACE])
 	render_world_changed()
 }
 
@@ -169,41 +112,11 @@ function tab_frame_editor_transform()
                 }
             }
         }
-		if (tl_edit.value_type[e_value_type.RIG])
+        if (tl_edit.rig_solver >= 0)
 		{
-			var rigmode, rigblend, riglock, rigparent, rigstretch;
-			rigmode = clamp(round(tl_edit.value[e_value.RIG_MODE]), 0, 3)
-			rigblend = clamp(tl_edit.value[e_value.RIG_BLEND], 0, 1)
-			riglock = clamp(tl_edit.value[e_value.RIG_LOCK], 0, 1)
-			rigparent = clamp(round(tl_edit.value[e_value.RIG_PARENT_SPACE]), 0, max(0, tl_edit.rig_parent_count - 1))
-			rigstretch = clamp(tl_edit.value[e_value.RIG_STRETCH], 0, 1)
 			dy += 24
-			var modename = rigmode = 0 ? "Auto" : (rigmode = 1 ? "FK" : (rigmode = 2 ? "IK" : "Blend"));
-			draw_button_text("Limb mode: " + modename + "  (switch)", dx, dy, action_rig_mode, (rigmode + 1) mod 4)
-			if (tl_edit.rig_parent_count > 0)
-			{
-				dy += 24
-				draw_button_text("IK parent: " + rig_parent_label(tl_edit, rigparent), dx, dy, action_rig_parent,
-					(rigparent + 1) mod tl_edit.rig_parent_count)
-			}
-			if (rigmode = 3)
-			{
-				dy += 24
-				tab_control_meter()
-				draw_meter("frame_editor/ik/blend", dx, dy, dw, round(rigblend * 1000) / 10, 0, 100, 100, 0.1, null, action_rig_blend)
-				tab_next()
-			}
-			if (rigmode = 2 || rigmode = 3 || (rigmode = 0 && tl_edit.rig_ik_default > 0))
-			{
-				dy += 24
-				tab_control_meter()
-				draw_meter("frame_editor/ik/lock", dx, dy, dw, round(riglock * 1000) / 10, 0, 100, 100, 0.1, null, action_rig_lock)
-				tab_next()
-				dy += 24
-				tab_control_meter()
-				draw_meter("frame_editor/ik/stretch", dx, dy, dw, round(rigstretch * 1000) / 10, 0, 100, 100, 0.1, null, action_rig_stretch)
-				tab_next()
-			}
+			var modename = tl_edit.rig_solver = 0 ? "Auto" : (tl_edit.rig_solver = 1 ? "FK" : "IK");
+			draw_button_text("Limb mode: " + modename + "  (switch)", dx, dy, action_rig_mode, (tl_edit.rig_solver + 1) mod 3)
 		}
 		dy += 6
 	}

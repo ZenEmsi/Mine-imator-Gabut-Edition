@@ -5609,7 +5609,6 @@
 			"tip": "Allows the limb to rotate and bend towards another timeline or position.",
 			"target": "Target",
 			"blend": "Blend",
-			"lock": "End lock",
 			"angle_target": "Angle target",
 			"angle_offset": "Angle offset",
 			"stretch": "Stretch"

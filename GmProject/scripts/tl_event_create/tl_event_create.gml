@@ -44,12 +44,6 @@ function tl_event_create()
 	rig_mode_hidden = false
 	rig_mode_gizmo_hidden = false
 	rig_ik_default = false
-	rig_blend = 0
-	rig_lock = 0
-	rig_parent_space = 0
-	rig_parent_count = 0
-	rig_stretch = 0
-	rig_solver_display = -2
     rig_tool = 0
     rig_details = false
 	rig_index = -2

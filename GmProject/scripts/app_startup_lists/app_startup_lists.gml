@@ -410,12 +410,7 @@ function app_startup_lists()
 		"COPY_BEND_Z",
 		"COPY_BEND_OFFSET_X",
 		"COPY_BEND_OFFSET_Y",
-		"COPY_BEND_OFFSET_Z",
-		"RIG_MODE",
-		"RIG_BLEND",
-		"RIG_LOCK",
-		"RIG_PARENT_SPACE",
-		"RIG_STRETCH"
+		"COPY_BEND_OFFSET_Z"
 	)
 	
 	// Camera values
