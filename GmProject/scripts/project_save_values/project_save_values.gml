@@ -2,9 +2,11 @@
 /// @arg array
 /// @arg defaultarray
 
-function project_save_values(name, arr, defarr)
+function project_save_values(name, arr, defarr, baked = false)
 {
 	json_save_object_start(name)
+		if (baked)
+			json_save_var("ph_baked", 1)
 	
 		for (var v = 0; v < e_value.amount; v++)
 		{

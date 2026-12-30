@@ -178,6 +178,7 @@ function particle_spawner_update(spawner)
 						continue
 				}
 				
+				var sweepx = pt.pos[X], sweepy = pt.pos[Y], sweepz = pt.pos[Z];
 				// Angle
 				for (var a = X; a <= Z; a++)
 					pt.pos[a] += pt.angle[a] * pt.angle_speed
@@ -293,6 +294,32 @@ function particle_spawner_update(spawner)
 				if (pt.color_mix > -1)
 					pt.color = merge_color(pt.color_mix_start, pt.color_mix, clamp((s - pt.spawntime) / pt.color_mix_time, 0, 1))
 				
+				if (app.ph_running && app.ph_particles)
+				{
+					var hitfrac = gabut_jolt(9, sweepx, sweepy, sweepz, pt.pos[X], pt.pos[Y], pt.pos[Z], 0, 0);
+					if (hitfrac > 0)
+					{
+						var hitnormal = vec3(gabut_jolt(10, 0, 0, 0, 0, 0, 0, 0, 0), gabut_jolt(10, 1, 0, 0, 0, 0, 0, 0, 0), gabut_jolt(10, 2, 0, 0, 0, 0, 0, 0, 0));
+						pt.pos[X] = lerp(sweepx, pt.pos[X], hitfrac) + hitnormal[X] * 0.01
+						pt.pos[Y] = lerp(sweepy, pt.pos[Y], hitfrac) + hitnormal[Y] * 0.01
+						pt.pos[Z] = lerp(sweepz, pt.pos[Z], hitfrac) + hitnormal[Z] * 0.01
+						pt.spd = vec3_mul(vec3_reflect(pt.spd, hitnormal), pt.type.bounce_factor)
+						pt.angle = vec3_reflect(pt.angle, hitnormal)
+						pt.angle_speed *= pt.type.bounce_factor
+					}
+				}
+				if (app.ph_running && app.ph_particles && app.ph_floor_on && pt.pos[Z] < app.ph_ground)
+				{
+					pt.pos[Z] = app.ph_ground
+					if (pt.spd[Z] < 0)
+						pt.spd[Z] *= -pt.type.bounce_factor
+					if (pt.angle[Z] < 0)
+					{
+						pt.angle[Z] *= -1
+						pt.angle_speed *= pt.type.bounce_factor
+					}
+				}
+
 				// Bounding box
 				var hitboundingbox = false;
 				

@@ -1,5 +1,122 @@
 function tab_timeline_editor_hierarchy()
 {
+	tab_control_switch()
+	draw_button_collapse("physics/object", collapse_map[?"physics/object"], null, true, "physics/object")
+	tab_next()
+	if (collapse_map[?"physics/object"])
+	{
+		tab_collapse_start()
+		tab_control_togglebutton()
+		togglebutton_add("physics/mode0", null, 0, tl_edit.ph_mode = 0, action_ph_mode)
+		togglebutton_add("physics/mode1", null, 1, tl_edit.ph_mode = 1, action_ph_mode)
+		togglebutton_add("physics/mode2", null, 2, tl_edit.ph_mode = 2, action_ph_mode)
+		draw_togglebutton("physics/mode", dx, dy)
+		tab_next()
+		tab_control_togglebutton()
+		togglebutton_add("physics/mode3", null, 3, tl_edit.ph_mode = 3, action_ph_mode)
+		togglebutton_add("physics/mode4", null, 4, tl_edit.ph_mode = 4, action_ph_mode)
+		togglebutton_add("physics/mode5", null, 5, tl_edit.ph_mode = 5, action_ph_mode)
+		draw_togglebutton("physics/mode_more", dx, dy)
+		tab_next()
+		if (tl_edit.ph_mode = 1)
+		{
+			tab_control_togglebutton()
+			togglebutton_add("physics/motion0", null, 0, tl_edit.ph_motion = 0, action_ph_motion)
+			togglebutton_add("physics/motion1", null, 1, tl_edit.ph_motion = 1, action_ph_motion)
+			togglebutton_add("physics/motion2", null, 2, tl_edit.ph_motion = 2, action_ph_motion)
+			draw_togglebutton("physics/motion", dx, dy)
+			tab_next()
+		}
+		if (tl_edit.ph_mode <= 3 && tl_edit.ph_mode > 0)
+		{
+			tab_control_togglebutton()
+			togglebutton_add("physics/shape0", null, 0, tl_edit.ph_shape = 0, action_ph_shape)
+			togglebutton_add("physics/shape1", null, 1, tl_edit.ph_shape = 1, action_ph_shape)
+			togglebutton_add("physics/shape2", null, 2, tl_edit.ph_shape = 2, action_ph_shape)
+			draw_togglebutton("physics/shape", dx, dy)
+			tab_next()
+		}
+		if (tl_edit.ph_mode <= 3 && tl_edit.ph_mode > 0)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/sx", dx, dy, dragger_width, tl_edit.ph_sx, 0.1, 0.1, 1024, 8, 0.1, tab.hierarchy.tbx_ph_sx, action_ph_sx)
+			tab_next()
+		}
+		if (tl_edit.ph_mode <= 3 && tl_edit.ph_shape != 1 && tl_edit.ph_mode > 0)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/sy", dx, dy, dragger_width, tl_edit.ph_sy, 0.1, 0.1, 1024, 8, 0.1, tab.hierarchy.tbx_ph_sy, action_ph_sy)
+			tab_next()
+		}
+		if (tl_edit.ph_mode <= 3 && tl_edit.ph_shape = 0 && tl_edit.ph_mode > 0)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/sz", dx, dy, dragger_width, tl_edit.ph_sz, 0.1, 0.1, 1024, 8, 0.1, tab.hierarchy.tbx_ph_sz, action_ph_sz)
+			tab_next()
+		}
+		if (tl_edit.ph_mode > 0)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/mass", dx, dy, dragger_width, tl_edit.ph_mass, 0.01, 0.01, 10000, 1, 0.01, tab.hierarchy.tbx_ph_mass, action_ph_mass)
+			tab_next()
+		}
+		if (tl_edit.ph_mode > 0)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/friction", dx, dy, dragger_width, tl_edit.ph_friction, 0.01, 0, 1, 0.5, 0.01, tab.hierarchy.tbx_ph_friction, action_ph_friction)
+			tab_next()
+		}
+		if (tl_edit.ph_mode > 0)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/bounce", dx, dy, dragger_width, tl_edit.ph_bounce, 0.01, 0, 1, 0.15, 0.01, tab.hierarchy.tbx_ph_bounce, action_ph_bounce)
+			tab_next()
+		}
+		if (tl_edit.ph_mode > 0)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/damping", dx, dy, dragger_width, tl_edit.ph_damping, 0.01, 0, 1, 0.25, 0.01, tab.hierarchy.tbx_ph_damping, action_ph_damping)
+			tab_next()
+		}
+		if (tl_edit.ph_mode = 2)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/spring", dx, dy, dragger_width, tl_edit.ph_spring, 1, 1, 600, 80, 1, tab.hierarchy.tbx_ph_spring, action_ph_spring)
+			tab_next()
+		}
+		if (tl_edit.ph_mode = 2)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/drag", dx, dy, dragger_width, tl_edit.ph_drag, 0.1, 0, 40, 9, 0.1, tab.hierarchy.tbx_ph_drag, action_ph_drag)
+			tab_next()
+		}
+		if (tl_edit.ph_mode = 4)
+		{
+			tab_control_switch()
+			draw_switch("physics/both", dx, dy, tl_edit.ph_both, action_ph_both)
+			tab_next()
+		}
+		if (tl_edit.ph_mode = 5)
+		{
+			tab_control_switch()
+			draw_switch("physics/corners", dx, dy, tl_edit.ph_corners, action_ph_corners)
+			tab_next()
+		}
+		if (tl_edit.ph_mode = 5)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/grid", dx, dy, dragger_width, tl_edit.ph_grid, 1, 2, 16, 6, 1, tab.hierarchy.tbx_ph_grid, action_ph_grid)
+			tab_next()
+		}
+		if ((tl_edit.ph_mode = 4 && tl_edit.type != e_tl_type.PATH) || (tl_edit.ph_mode = 5 && tl_edit.type != e_tl_type.SURFACE))
+		{
+			tab_control(20)
+			draw_label(text_get(tl_edit.ph_mode = 4 ? "physics/rope" : "physics/cloth"), dx, dy + 8, fa_left, fa_middle, c_text_tertiary, a_text_tertiary, font_subheading)
+			tab_next()
+		}
+		tab_collapse_end()
+	}
+
 	var par = tl_edit.parent;
 	
 	if (par = timeline_move_obj)

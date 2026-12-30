@@ -30,6 +30,9 @@ function history_restore_tl(save, tl = null, buildblock = true)
 			with (new_obj(obj_keyframe))
 			{
 				position = save.kf_pos[k]
+				ph_baked = save.kf_physics[k]
+				if (ph_baked)
+					other.ph_has_bake = true
 				timeline = tl
 				selected = false
 				sound_play_index = null

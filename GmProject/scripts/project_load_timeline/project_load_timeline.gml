@@ -6,6 +6,22 @@ function project_load_timeline(map)
 	with (new_obj(obj_timeline))
 	{
 		loaded = true
+		ph_mode = round(clamp(value_get_real(map[?"ph_mode"], ph_mode), 0, 5))
+		ph_motion = round(clamp(value_get_real(map[?"ph_motion"], ph_motion), 0, 2))
+		ph_shape = round(clamp(value_get_real(map[?"ph_shape"], ph_shape), 0, 2))
+		ph_sx = clamp(value_get_real(map[?"ph_sx"], ph_sx), 0.1, 1024)
+		ph_sy = clamp(value_get_real(map[?"ph_sy"], ph_sy), 0.1, 1024)
+		ph_sz = clamp(value_get_real(map[?"ph_sz"], ph_sz), 0.1, 1024)
+		ph_mass = clamp(value_get_real(map[?"ph_mass"], ph_mass), 0.01, 10000)
+		ph_friction = clamp(value_get_real(map[?"ph_friction"], ph_friction), 0, 1)
+		ph_bounce = clamp(value_get_real(map[?"ph_bounce"], ph_bounce), 0, 1)
+		ph_damping = clamp(value_get_real(map[?"ph_damping"], ph_damping), 0, 1)
+		ph_spring = round(clamp(value_get_real(map[?"ph_spring"], ph_spring), 1, 600))
+		ph_drag = clamp(value_get_real(map[?"ph_drag"], ph_drag), 0, 40)
+		ph_both = round(clamp(value_get_real(map[?"ph_both"], ph_both), 0, 1))
+		ph_corners = round(clamp(value_get_real(map[?"ph_corners"], ph_corners), 0, 1))
+		ph_grid = round(clamp(value_get_real(map[?"ph_grid"], ph_grid), 2, 16))
+
 		load_id = value_get_string(map[?"id"], save_id)
 		save_id_map[?load_id] = load_id
 		
@@ -349,6 +365,9 @@ function project_load_timeline(map)
 				with (new_obj(obj_keyframe))
 				{
 					position = string_get_real(key)
+					ph_baked = value_get_real(framemap[?"ph_baked"], 0)
+					if (ph_baked)
+						other.ph_has_bake = true
 					loaded = true
 					timeline = other.id
 					selected = false
