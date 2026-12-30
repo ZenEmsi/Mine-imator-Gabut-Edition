@@ -58,6 +58,8 @@ function tl_value_interpolate(valueid, p, valuestart, valueend)
 		case e_value.CAM_FX_BLADE_AMOUNT:
 		case e_value.ITEM_SLOT: return floor(valuestart + p * (valueend - valuestart)) // No decimals
 		case e_value.SPAWN:
+		case e_value.RIG_MODE:
+		case e_value.RIG_PARENT_SPACE:
 		case e_value.FOG_VOLUME_ENABLED:
 		case e_value.FOG_WIND_ENABLED:
 		case e_value.FOG_SCALE_MODE:

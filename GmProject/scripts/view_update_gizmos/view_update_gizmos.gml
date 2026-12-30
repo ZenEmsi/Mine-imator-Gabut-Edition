@@ -4,7 +4,9 @@
 // Draw and hit-test exactly the same projected Blender control segments
 function rig_wire_lines(track, picking, mx, my)
 {
-	var bestdist = 6;
+	// Rig wire lines are thin display strokes, so give them a wider invisible
+	// picking radius. Keep this shared by click selection and direct dragging.
+	var bestdist = 12;
 	var wire = track.rig_wire;
 	var basis = track.matrix;
 	var roottrack = rig_root_for(track);
@@ -208,7 +210,7 @@ function view_update_gizmos(view, cam)
                 !keyboard_check(vk_shift) && !keyboard_check(vk_control) &&
                 !setting_tool_scale && !setting_tool_select && !setting_separate_tool_modes)
             {
-                var nearest = null, distancewire = 6;
+                var nearest = null, distancewire = 12;
                 var pxwire = mouse_x - content_x, pywire = mouse_y - content_y;
                 with (obj_timeline)
                 {

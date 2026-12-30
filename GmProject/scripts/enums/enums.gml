@@ -153,6 +153,7 @@ function enums()
 		AUDIO,
 		ITEM,
 		PATH,
+		RIG,
 		amount
 	}
 	
@@ -550,6 +551,11 @@ function enums()
 		COPY_BEND_OFFSET_X,
 		COPY_BEND_OFFSET_Y,
 		COPY_BEND_OFFSET_Z,
+		RIG_MODE,
+		RIG_BLEND,
+		RIG_LOCK,
+		RIG_PARENT_SPACE,
+		RIG_STRETCH,
 		amount
 	} // Update app_startup_lists() when adding values
 

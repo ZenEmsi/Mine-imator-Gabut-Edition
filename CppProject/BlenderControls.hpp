@@ -15,21 +15,34 @@ struct BlenderControls
     using Mat = QMatrix4x4;
     using V = QVector3D;
     struct Limb {
-        int upper, lower, target, pole, end, twist, base, root, roll, tip;
-        bool ik, stretch;
+        int upper, lower, target, pole, end, twist, base, root, roll, tip, lockTarget;
+        float poleAngle, ik, stretch, lock;
         QVector<int> spline;
+        QVector<int> parentBones;
+        QVector<Mat> parentOffsets;
+        int parentDefault=0;
     };
     struct MouthSegment {
         int bone, round;
         V sourceMin, sourceMax, targetMin, targetMax;
     };
+    struct FacialMapping {
+        int bone, source, parent, inputAxis, outputAxis;
+        float sourceMin, sourceMax, targetMin, targetMax;
+        bool extrapolate;
+    };
     QVector<Limb> limbs;
     QVector<MouthSegment> mouthSegments;
+    QVector<FacialMapping> facialMappings;
     QVector<int> face;
     QHash<QString,int> drivers;
     QVector<Mat> rest;
     QHash<int,Mat> display;
     QHash<int,int> modes;
+    QHash<int,float> blends;
+    QHash<int,int> parents;
+    QHash<int,float> locks;
+    QHash<int,float> stretches;
     int head=-1, squish=-1, chest=-1, torso=-1;
 
     void load(const QJsonObject& profile, const QVector<Mat>& bind)
@@ -42,11 +55,25 @@ struct BlenderControls
             auto c=value.toObject();
             Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),
                       index(c["end"]),index(c["twist"]),index(c["base"]),index(c["root"]),
-                      index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{}};
+                      index(c["roll"]),index(c["tip"]),index(c["lock_target"]),float(c["pole_angle"].toDouble()),
+                      float(c["ik"].toDouble()),float(c["stretch"].toDouble()),float(c["lock"].toDouble()),{}};
             if (limb.upper<0 || limb.lower<0 || limb.target<0 || limb.pole<0 ||
                 limb.end<0 || limb.twist<0 || limb.base<0 || limb.root<0) continue;
             for (auto item : c["spline"].toArray())
                 if (index(item)>=0) limb.spline.append(index(item));
+            for (auto item : c["parent_spaces"].toArray()) {
+                auto space=item.toObject();
+                int parent=space["bone"].toInt(-1);
+                limb.parentBones.append(parent>=0 && parent<bind.size() ? parent : -1);
+                Mat offset;
+                auto values=space["inverse"].toArray();
+                if (values.size()==16)
+                    for (int i=0;i<16;++i) offset.data()[i]=float(values[i].toDouble(i%5==0 ? 1.0 : 0.0));
+                limb.parentOffsets.append(offset);
+            }
+            limb.parentDefault=c["parent_default"].toInt(0);
+            if (!limb.parentBones.isEmpty())
+                limb.parentDefault=qBound(0,limb.parentDefault,limb.parentBones.size()-1);
             limbs.append(limb);
         }
         if (limbs.isEmpty()) return;
@@ -67,6 +94,18 @@ struct BlenderControls
             if (bone>=0 && round>=0)
                 mouthSegments.append({bone,round,vector(item["source_min"]),vector(item["source_max"]),
                                       vector(item["target_min"]),vector(item["target_max"])});
+        }
+        for (auto value : profile["facial_mappings"].toArray()) {
+            auto item=value.toObject();
+            int bone=index(item["bone"]), source=index(item["source"]), parent=index(item["parent"]);
+            int inputAxis=item["input_axis"].toInt(-1), outputAxis=item["output_axis"].toInt(-1);
+            float sourceMin=float(item["source_min"].toDouble()), sourceMax=float(item["source_max"].toDouble());
+            if (bone>=0 && source>=0 && (parent>=0 || item["parent"].toInt(-1)<0) &&
+                inputAxis>=0 && inputAxis<3 && outputAxis>=0 && outputAxis<3 &&
+                std::abs(sourceMax-sourceMin)>0.00001f)
+                facialMappings.append({bone,source,parent,inputAxis,outputAxis,sourceMin*16.f,sourceMax*16.f,
+                    float(item["target_min"].toDouble())*16.f,float(item["target_max"].toDouble())*16.f,
+                    item["extrapolate"].toBool()});
         }
         for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",
                 "Left Eye Blink","Right Eye Blink","Mouth Control","Mouth","Mouth Upper",
@@ -92,6 +131,39 @@ struct BlenderControls
         m.rotate(QQuaternion::rotationTo(direction.normalized(),target.normalized()));
         m.translate(-origin);
         return m;
+    }
+
+    static Mat blendTransform(const Mat& from,const Mat& to,float amount)
+    {
+        amount=qBound(0.f,amount,1.f);
+        if (amount<=0.f) return from;
+        if (amount>=1.f) return to;
+        auto decompose=[](const Mat& matrix,V& translation,V& scale,QQuaternion& rotation) {
+            translation=matrix.column(3).toVector3D();
+            V axes[3]={matrix.column(0).toVector3D(),matrix.column(1).toVector3D(),matrix.column(2).toVector3D()};
+            scale=V(axes[0].length(),axes[1].length(),axes[2].length());
+            if (std::abs(scale.x())<1e-8f || std::abs(scale.y())<1e-8f || std::abs(scale.z())<1e-8f) {
+                rotation=QQuaternion();
+                return;
+            }
+            if (matrix.determinant()<0) scale.setX(-scale.x());
+            QMatrix3x3 basis;
+            for (int row=0;row<3;++row)
+                for (int col=0;col<3;++col)
+                    basis(row,col)=axes[col][row]/scale[col];
+            rotation=QQuaternion::fromRotationMatrix(basis).normalized();
+        };
+        V p0,s0,p1,s1;
+        QQuaternion r0,r1;
+        decompose(from,p0,s0,r0);
+        decompose(to,p1,s1,r1);
+        V position=p0*(1.f-amount)+p1*amount;
+        V scale=s0*(1.f-amount)+s1*amount;
+        Mat result;
+        result.translate(position);
+        result.rotate(QQuaternion::slerp(r0,r1,amount).normalized());
+        result.scale(scale);
+        return result;
     }
 
     // Evaluate the Ice Cube spine as 32 B-Bone segments. Build the
@@ -172,20 +244,40 @@ struct BlenderControls
             float a=(mid-start).length(), b=(tip-mid).length();
             if (a<0.001f || b<0.001f || axis.lengthSquared()<0.001f) continue;
             Mat base=raw[c.base], upper=raw[c.upper], lower=raw[c.lower];
-            Mat goal=raw[c.root]*raw[c.target];
-            Mat pole=raw[c.root]*raw[c.pole];
+            int space=parents.value(c.target,c.parentDefault);
+            int parentIndex=c.parentBones.isEmpty() ? c.root :
+                            (space>=0 && space<c.parentBones.size() ? c.parentBones[space] : -1);
+            Mat parentDelta=parentIndex>=0 ? raw[parentIndex] : Mat();
+            if (space>=0 && space<c.parentOffsets.size()) parentDelta=parentDelta*c.parentOffsets[space];
+            Mat goal=parentDelta*raw[c.target];
+            Mat pole=parentDelta*raw[c.pole];
             Mat foot;
             if (c.roll>=0) foot=raw[c.target].inverted()*raw[c.roll];
             bool fkEdited=changed(base.inverted()*upper) || changed(upper.inverted()*lower);
             bool ikEdited=changed(raw[c.target]) || changed(raw[c.pole]) || changed(foot);
             int mode=modes.value(c.target,0);
-            bool useIK=mode==2 || (mode==0 && (ikEdited || (c.ik && !fkEdited)));
-            Mat wrist=base.inverted()*raw[c.end];
+            float automatic=c.ik;
+            if (ikEdited) automatic=1.f;
+            else if (fkEdited) automatic=0.f;
+            float ikWeight=mode==3 ? blends.value(c.target,c.ik) :
+                           (mode==2 ? 1.f : (mode==1 ? 0.f : automatic));
+            ikWeight=qBound(0.f,ikWeight,1.f);
+            float stretchAmount=qBound(0.f,stretches.value(c.target,c.stretch),1.f);
+            bool useIK=ikWeight>0.f;
+            float lockWeight=qBound(0.f,locks.value(c.target,c.lock),1.f)*ikWeight;
+            Mat endControl=raw[c.end];
+            if (c.lockTarget>=0 && lockWeight>0.f) {
+                endControl=blendTransform(endControl,raw[c.lockTarget],lockWeight);
+                for (int row=0;row<3;++row) endControl(row,3)=raw[c.end](row,3);
+            }
+            Mat wrist=base.inverted()*endControl;
             Mat turn=raw[c.end].inverted()*raw[c.twist];
             show(c.target,goal);
             show(c.pole,pole);
             if (c.roll>=0) show(c.roll,goal*foot);
+            Mat solvedLowerPose=lower;
             if (useIK) {
+                Mat fkUpper=upper, fkLower=lower;
                 // Solve the triangle in the shoulder/hip space, preserving parent scale
                 Mat local=base.inverted()*goal*foot;
                 V delta=local.map(tip)-start;
@@ -197,6 +289,8 @@ struct BlenderControls
                     side=V::crossProduct(dir,V(0,0,1));
                     if (side.lengthSquared()<1e-8f) side=V::crossProduct(dir,V(1,0,0));
                 }
+                if (std::abs(c.poleAngle)>0.00001f)
+                    side=QQuaternion::fromAxisAndAngle(dir.normalized(),c.poleAngle*57.2957795f).rotatedVector(side);
                 float along=(a*a-b*b+reach*reach)/(2*reach);
                 float height=std::sqrt(qMax(0.f,a*a-along*along));
                 if (reach>=a+b-0.00001f) height=0;
@@ -204,7 +298,9 @@ struct BlenderControls
                 // Blender's IK stretch extends both bones uniformly once the
                 // goal passes their combined rest length. Keep each joint
                 // transform anchored at its own rest pivot.
-                float stretch=c.stretch && delta.length()>a+b ? delta.length()/(a+b) : 1.f;
+                float stretch=1.f;
+                if (delta.length()>a+b && stretchAmount>0.f)
+                    stretch=1.f+stretchAmount*(delta.length()/(a+b)-1.f);
                 if (stretch>1.f) joint=start+dir*(a*stretch);
                 V solvedEnd=start+dir*(stretch>1.f ? delta.length() : reach);
                 // The leg IK pole is a child of the foot control. Matching
@@ -244,10 +340,13 @@ struct BlenderControls
                     }
                     return result;
                 };
-                upper=base*segment(start,mid-start,joint-start);
+                Mat solvedUpper=base*segment(start,mid-start,joint-start);
                 Mat shift;
                 shift.translate(joint-mid);
-                lower=base*shift*segment(mid,tip-mid,solvedEnd-joint);
+                Mat solvedLower=base*shift*segment(mid,tip-mid,solvedEnd-joint);
+                solvedLowerPose=solvedLower;
+                upper=blendTransform(fkUpper,solvedUpper,ikWeight);
+                lower=blendTransform(fkLower,solvedLower,ikWeight);
                 show(c.upper,upper);
                 show(c.lower,lower);
             }
@@ -255,8 +354,9 @@ struct BlenderControls
             if (useIK) {
                 Mat orient=goal*foot;
                 Mat offset;
-                offset.translate(lower.map(tip)-orient.map(tip));
-                extremity=offset*orient*wrist;
+                offset.translate(solvedLowerPose.map(tip)-orient.map(tip));
+                Mat ikExtremity=offset*orient*wrist;
+                extremity=blendTransform(raw[c.lower]*wrist,ikExtremity,ikWeight);
             }
             // End cage samples are parented to the wrist/ankle, not the spline
             if (c.tip>=0)
@@ -287,20 +387,28 @@ struct BlenderControls
                 return (raw[parent]*rest[i]).inverted().map(raw[i].map(pivot(i)));
             };
             const int panel=drivers["Face Panel"];
-            for (QString side : {QString("Left "),QString("Right ")}) {
-                int eye=drivers[side+"Eye"], iris=drivers[side+"Iris"];
-                float y=offset(drivers[side+"Eye Blink"],panel).y();
-                float amount=qBound(-1.f,y/3.2f,1.f);
-                Mat lid;
-                lid.translate(0,-.8f,0);
-                lid.scale(1.f,1.f+(amount<0 ? .97f : 1.5f)*amount,1.f);
-                lid.translate(0,.8f,0);
-                Mat basis=raw[eye]*rest[eye];
-                Mat blink=basis*lid*basis.inverted();
-                palette[eye]=blink*raw[eye];
-                palette[iris]=blink*raw[iris];
-                show(eye,palette[eye]);
-                show(iris,palette[iris]);
+            bool hasBlinkMapping=false;
+            for (const FacialMapping& mapping : facialMappings)
+                if (mapping.source==drivers["Left Eye Blink"] || mapping.source==drivers["Right Eye Blink"]) {
+                    hasBlinkMapping=true;
+                    break;
+                }
+            if (!hasBlinkMapping) {
+                for (QString side : {QString("Left "),QString("Right ")}) {
+                    int eye=drivers[side+"Eye"], iris=drivers[side+"Iris"];
+                    float y=offset(drivers[side+"Eye Blink"],panel).y();
+                    float amount=qBound(-1.f,y/3.2f,1.f);
+                    Mat lid;
+                    lid.translate(0,-.8f,0);
+                    lid.scale(1.f,1.f+(amount<0 ? .97f : 1.5f)*amount,1.f);
+                    lid.translate(0,.8f,0);
+                    Mat basis=raw[eye]*rest[eye];
+                    Mat blink=basis*lid*basis.inverted();
+                    palette[eye]=blink*raw[eye];
+                    palette[iris]=blink*raw[iris];
+                    show(eye,palette[eye]);
+                    show(iris,palette[iris]);
+                }
             }
             const int mouth=drivers["Mouth"];
             V drag=offset(drivers["Mouth Control"],panel);
@@ -350,6 +458,22 @@ struct BlenderControls
             band(drivers["Teeth Upper"],top,-upper);
             band(drivers["Teeth Lower"],bottom,lower);
             band(drivers["Tongue Bendy"],bottom,lower+tongue);
+            QHash<int,V> movements;
+            for (const FacialMapping& mapping : facialMappings) {
+                int parent=mapping.parent>=0 ? mapping.parent : panel;
+                float input=offset(mapping.source,parent)[mapping.inputAxis];
+                float t=(input-mapping.sourceMin)/(mapping.sourceMax-mapping.sourceMin);
+                if (!mapping.extrapolate) t=qBound(0.f,t,1.f);
+                V& move=movements[mapping.bone];
+                move[mapping.outputAxis]+=mapping.targetMin+(mapping.targetMax-mapping.targetMin)*t;
+            }
+            for (auto it=movements.begin(); it!=movements.end(); ++it) {
+                int i=it.key();
+                Mat basis=raw[i]*rest[i], move;
+                move.translate(it.value());
+                palette[i]=basis*move*basis.inverted()*raw[i];
+                show(i,palette[i]);
+            }
         }
 
         if (head>=0 && squish>=0) {
@@ -374,4 +498,3 @@ struct BlenderControls
     }
 };
 }
-

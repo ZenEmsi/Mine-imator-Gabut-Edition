@@ -24,6 +24,10 @@ function tl_update_values_batch(transitions = false)
 			if (value_type[e_value_type.TRANSFORM_BEND])
 				for (var vid = e_value.BEND_ANGLE_X; vid <= e_value.BEND_ANGLE_Z; vid++)
 					tl_update_values_ease(vid)
+
+			if (value_type[e_value_type.RIG])
+				for (var vid = e_value.RIG_MODE; vid <= e_value.RIG_STRETCH; vid++)
+					tl_update_values_ease(vid)
 		}
 		
 		return 0
@@ -63,6 +67,11 @@ function tl_update_values_batch(transitions = false)
 	// Bend
 	if (value_type[e_value_type.TRANSFORM_BEND])
 		for (var vid = e_value.BEND_ANGLE_X; vid <= e_value.BEND_ANGLE_Z; vid++)
+			tl_update_values_ease(vid, true)
+
+	// Ice Cube rig properties
+	if (value_type[e_value_type.RIG])
+		for (var vid = e_value.RIG_MODE; vid <= e_value.RIG_STRETCH; vid++)
 			tl_update_values_ease(vid, true)
 
 	// Path point

@@ -23,6 +23,18 @@ jobs:
             C:\Dev\Qt\5.15.19\qt5\qtbase\src\3rdparty\freetype\include
           key: qt-5.15.19-x64-${{ hashFiles('Setup.ps1') }}
 
+      - name: Ambil Jom resmi untuk build Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        shell: powershell
+        run: |
+          $archive = Join-Path $env:GITHUB_WORKSPACE 'CppProject\External\Sources\jom_1_1_7.zip'
+          Invoke-WebRequest `
+            -Uri 'https://download.qt.io/official_releases/jom/jom_1_1_7.zip' `
+            -OutFile $archive
+          $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = '4c8af345586a9a08fbfd2f613fcac748226d91a75627aa3581b297dd513046fe'
+          if ($actual -ne $expected) { throw "Jom SHA-256 mismatch: $actual" }
+
       - name: Build Qt (lama, hanya jika belum ada di cache)
         if: steps.qt.outputs.cache-hit != 'true'
         shell: powershell
