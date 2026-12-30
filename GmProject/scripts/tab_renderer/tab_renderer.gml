@@ -155,7 +155,7 @@ function tab_renderer()
 		if (rendererset.ave_x)
 		{
 			tab_control_meter()
-			draw_meter("render/ave_ao_taps", dx, dy, dw, rendererset.ave_ao_taps, 2, 64, 24, 1, tab.tbx_ave_ao_taps, action_project_render_ave_ao_taps)
+			draw_meter("render/ave_ao_taps", dx, dy, dw, rendererset.ave_ao_taps, 8, 256, 24, 1, tab.tbx_ave_ao_taps, action_project_render_ave_ao_taps)
 			tab_next()
 			tab_control_dragger()
 			draw_dragger("render/ave_contact", dx, dy, dragger_width, rendererset.ave_contact, 0.01, 0, 1, 0.35, 0.01, tab.tbx_ave_contact, action_project_render_ave_contact)

@@ -282,7 +282,7 @@ function action_project_render_ave_ao_taps(value, add)
 {
 	action_project_render_preset_edit_locked()
 	var settings = render_preset_edit.renderer[e_renderer.REALISTIC];
-	var nextval = clamp(settings.ave_ao_taps * add + value, 0, 64);
+	var nextval = clamp(settings.ave_ao_taps * add + value, 8, 256);
 	if (!history_undo && !history_redo)
 		history_set_var(action_project_render_ave_ao_taps, settings.ave_ao_taps, nextval, true)
 	settings.ave_ao_taps = nextval
