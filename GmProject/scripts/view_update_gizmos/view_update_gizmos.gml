@@ -67,7 +67,13 @@ function view_update_gizmos(view, cam)
 						else
 							draw_set_color((tl.selected || tl.parent_is_selected) ? c_white : c_controls)
 					
-						if ((tl.type = e_tl_type.AUDIO_TRACK && tl.audio_spatial) ||
+						if (tl.rig_index >= 0)
+						{
+							if (tl.selected)
+								draw_set_color(c_yellow)
+							view_shape_bone(point3D(0), tl.rig_length, tl.matrix, true)
+						}
+						else if ((tl.type = e_tl_type.AUDIO_TRACK && tl.audio_spatial) ||
 							(tl.type = e_tl_type.SURFACE && tl.video_texture != null && tl.video_spatial))
 						{
 							view_shape_circle(tl.world_pos, 2)

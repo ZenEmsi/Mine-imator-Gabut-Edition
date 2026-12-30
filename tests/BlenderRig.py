@@ -1,7 +1,7 @@
 """Run with blender -b --factory-startup --python-exit-code 1 -P tests/BlenderRig.py."""
 import bpy
 import json
-import math
+import sys
 import runpy
 import struct
 import tempfile
@@ -105,10 +105,16 @@ def check(folder):
 with tempfile.TemporaryDirectory() as folder:
     create(2)
     create(32)
-    path = str(Path(folder)/"fixture.blend")
+    path = sys.argv[sys.argv.index("--")+1] if "--" in sys.argv else str(Path(folder)/"fixture.blend")
     bpy.ops.wm.save_as_mainfile(filepath=path)
     bpy.ops.wm.open_mainfile(filepath=path,load_ui=False,use_scripts=False)
     scene = bpy.context.scene
     processor["export"](Path(folder))
     check(Path(folder))
-    print("PASS rest, hierarchy and all 34 single-bone rotations")
+    processor["export"](Path(folder), False, False, False, False, False)
+    flat = json.loads((Path(folder)/"rig.json").read_text("utf8"))
+    roots = [t for t in flat["timelines"] if t["rig_index"] == -1]
+    assert all(matrix(json.loads(r["rig_rest"])) == Matrix.Identity(4) for r in roots)
+    assert all(not json.loads(r["rig_metadata"])["meshes"] for r in roots)
+    assert all(t["parent"] in [r["id"] for r in roots] for t in flat["timelines"] if t["rig_index"] >= 0)
+    print("PASS options, rest, hierarchy and all 34 single-bone rotations")

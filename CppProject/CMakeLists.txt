@@ -402,6 +402,10 @@ if(APPLE)
 	target_compile_options(${PROJECT_NAME} PRIVATE
 		"SHELL:-idirafter \"${FFMPEG_SOURCE_DIR}\""
 	)
+elseif(MSVC)
+	# FFmpeg's VERSION shadows the standard <version> header on Windows
+	set_property(SOURCE Asset/Sound.cpp Asset/Video.cpp Library/MovieLib.cpp
+		APPEND PROPERTY INCLUDE_DIRECTORIES "${FFMPEG_SOURCE_DIR}")
 else()
 	target_include_directories(${PROJECT_NAME} PRIVATE
 		"${FFMPEG_SOURCE_DIR}"
