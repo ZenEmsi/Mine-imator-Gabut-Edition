@@ -92,7 +92,7 @@ function view_click(view, cam, ctrl = false)
 						tl = structure
 				}
 			}
-			else if (!tl_edit)
+			else if (!tl_edit && tl.rig_index < 0)
 			{
 				while (tl.parent != app && !tl.parent.lock && tl_update_list_filter(tl.parent))
 					tl = tl.parent

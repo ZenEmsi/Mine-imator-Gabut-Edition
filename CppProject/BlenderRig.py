@@ -83,6 +83,13 @@ def associated_meshes(scene, arm, warnings):
             continue
         direct = obj.find_armature()
         rigid = obj.parent == arm and obj.parent_type == "BONE"
+        # Ice Cube stores the extrusion source meshes above the rendered head
+        if ("left_arm_ik" in arm and "right_leg_ik" in arm and
+                obj.name in {"Head Extrude", "Hat Layer Extrude"} and
+                any(scene.objects.get(name) and scene.objects[name].visible_get()
+                    for name in ("Head Faceless", "Head"))):
+            warnings.add("Ice Cube head extrusion helpers were excluded.")
+            continue
         if direct != arm and not rigid and (direct or not any(cages(obj,arm))):
             continue
         # A disabled mask can collapse an entire accessory. Geometry nodes
