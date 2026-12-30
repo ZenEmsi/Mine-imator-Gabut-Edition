@@ -466,6 +466,12 @@ namespace CppProject
 		{
 			QString source = finalSource;
 			source.remove(QRegularExpression("(?m)^\\s*#version[^\\r\\n]*"));
+			QString extensionDirectives;
+			const QRegularExpression extensionExpression("(?m)^\\s*#extension[^\\r\\n]*");
+			auto extensionIt = extensionExpression.globalMatch(source);
+			while (extensionIt.hasNext())
+				extensionDirectives += extensionIt.next().captured(0) + "\n";
+			source.remove(extensionExpression);
 			source.replace(QRegularExpression("\\bvarying\\b"), "in");
 			source.replace(QRegularExpression("\\btexture2D\\b"), "texture");
 			source.replace(QRegularExpression("\\btexture2DLod\\b"), "textureLod");
@@ -499,7 +505,7 @@ namespace CppProject
 				const qsizetype split = declaration.lastIndexOf(' ');
 				addUniformIfMissing(declaration, declaration.mid(split + 1).chopped(1));
 			}
-			fragmentSource = versionDirective + "#define FRAGMENT_SHADER\n#define OVERWORLD\n#define FINAL\n#define texture2D texture\n" + defines + declarations + source;
+			fragmentSource = versionDirective + extensionDirectives + "#define FRAGMENT_SHADER\n#define OVERWORLD\n#define FINAL\n#define texture2D texture\n" + defines + declarations + source;
 		}
 
 		const QString vertexSource = versionDirective + QStringLiteral(
