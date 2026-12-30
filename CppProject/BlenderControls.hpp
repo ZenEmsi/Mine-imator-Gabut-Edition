@@ -21,6 +21,7 @@ struct BlenderControls
     };
     QVector<Limb> limbs;
     QVector<int> face;
+    QHash<QString,int> drivers;
     QVector<Mat> rest;
     QHash<int,Mat> display;
     QHash<int,int> modes;
@@ -48,6 +49,14 @@ struct BlenderControls
         head=index(profile["head"]);
         for (auto item : profile["face"].toArray())
             if (index(item)>=0 && index(item)!=head) face.append(index(item));
+        auto map=profile["drivers"].toObject();
+        for (auto it=map.begin(); it!=map.end(); ++it)
+            if (index(it.value())>=0) drivers.insert(it.key(),index(it.value()));
+        for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",
+                "Left Eye Blink","Right Eye Blink","Mouth Control","Mouth","Mouth Upper",
+                "Mouth Lower","Mouth Left","Mouth Right","Teeth Upper","Teeth Lower",
+                "Teeth Upper M","Teeth Lower M","Tongue Bendy","Tongue Bendy Tail"})
+            if (!drivers.contains(key)) { drivers.clear(); break; }
         squish=index(profile["squish"]);
         chest=index(profile["chest"]);
         torso=index(profile["torso"]);
@@ -139,6 +148,61 @@ struct BlenderControls
                 palette[i]=driver*invBase*raw[i];
             }
         }
+        if (!drivers.isEmpty() && head>=0) {
+            // Remove the parent's motion before measuring a panel drag.
+            auto offset=[&](int i,int parent) {
+                return (raw[parent]*rest[i]).inverted().map(raw[i].map(pivot(i)));
+            };
+            const int panel=drivers["Face Panel"];
+            for (QString side : {QString("Left "),QString("Right ")}) {
+                int eye=drivers[side+"Eye"], iris=drivers[side+"Iris"];
+                float y=offset(drivers[side+"Eye Blink"],panel).y();
+                float amount=qBound(-1.f,y/3.2f,1.f);
+                Mat lid;
+                lid.translate(0,-.8f,0);
+                lid.scale(1.f,1.f+(amount<0 ? .97f : 1.5f)*amount,1.f);
+                lid.translate(0,.8f,0);
+                Mat basis=raw[eye]*rest[eye];
+                Mat blink=basis*lid*basis.inverted();
+                palette[eye]=blink*raw[eye];
+                palette[iris]=blink*raw[iris];
+                show(eye,palette[eye]);
+                show(iris,palette[iris]);
+            }
+            const int mouth=drivers["Mouth"];
+            V drag=offset(drivers["Mouth Control"],panel);
+            float open=qBound(0.f,-drag.y()/4.8f,1.f);
+            float lift=qBound(0.f,drag.y()/3.2f,1.f);
+            float width=.475f*qBound(-6.4f,drag.x(),5.12f)+.4f*lift;
+            Mat base=raw[mouth]*rest[mouth];
+            Mat inv=base.inverted();
+            auto shift=[&](int i,float x,float y) {
+                Mat move;
+                move.translate(x,y,0);
+                palette[i]=base*move*inv*raw[i];
+                show(i,palette[i]);
+            };
+            int top=drivers["Mouth Upper"], bottom=drivers["Mouth Lower"];
+            shift(top,0,.32f*open+.8f*lift);
+            shift(bottom,0,-2.4f*open+.8f*lift);
+            shift(drivers["Mouth Left"],width,-.88f*open+.48f*lift);
+            shift(drivers["Mouth Right"],-width,-.88f*open+.48f*lift);
+            auto localY=[&](int i){return inv.map(palette[i].map(pivot(i))).y();};
+            float high=localY(top), low=localY(bottom);
+            float gap=qMax(0.f,high-low);
+            float upper=qBound(0.f,.56f*open-offset(drivers["Teeth Upper M"],head).y(),gap*.45f);
+            float lower=qBound(0.f,.24f*open+offset(drivers["Teeth Lower M"],head).y(),gap*.45f);
+            float tongue=qBound(0.f,.64f*open+offset(drivers["Tongue Bendy Tail"],mouth).y(),gap-upper-lower);
+            auto band=[&](int i,int lip,float delta) {
+                Mat move;
+                move.translate(0,delta,0);
+                palette[i]=base*move*inv*palette[lip];
+            };
+            band(drivers["Teeth Upper"],top,-upper);
+            band(drivers["Teeth Lower"],bottom,lower);
+            band(drivers["Tongue Bendy"],bottom,lower+tongue);
+        }
+
         if (head>=0 && squish>=0) {
             Mat relative=raw[head].inverted()*raw[squish];
             V axis=pivot(squish)-pivot(head);
@@ -149,7 +213,7 @@ struct BlenderControls
                 palette[head]=raw[head]*rest[head]*stretch*rest[head].inverted();
                 Mat correction=palette[head]*raw[head].inverted();
                 for (int i : face) {
-                    palette[i]=correction*raw[i];
+                    palette[i]=correction*palette[i];
                     show(i,palette[i]);
                 }
             }

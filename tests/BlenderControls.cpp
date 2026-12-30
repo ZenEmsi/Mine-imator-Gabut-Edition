@@ -62,6 +62,28 @@ int main()
     pose[5].translate(0,.5f,0);
     facial.evaluate(pose,Mat());
     if (std::abs(pose[5].map(V(0,1,0)).y()-.75f)>.0001f) return 10;
-    std::puts("PASS rest, IK reach, end position, pole reversal, FK and face stretch");
+    QJsonObject controls;
+    int next=12;
+    for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",
+            "Left Eye Blink","Right Eye Blink","Mouth Control","Mouth","Mouth Upper",
+            "Mouth Lower","Mouth Left","Mouth Right","Teeth Upper","Teeth Lower",
+            "Teeth Upper M","Teeth Lower M","Tongue Bendy","Tongue Bendy Tail"})
+        controls.insert(key,next++);
+    Rig panel;
+    bind.resize(next);
+    panel.load(QJsonObject{{"chains",QJsonArray{limb}},{"head",6},{"drivers",controls}},bind);
+    auto bone=[&](const char* name)->Mat& {return pose[controls.value(name).toInt()];};
+    Mat parent;
+    parent.translate(5,3,4);
+    parent.rotate(37,0,0,1);
+    pose.fill(parent,next);
+    bone("Left Eye Blink").translate(0,-3.2f,0);
+    bone("Mouth Control").translate(0,-4.8f,0);
+    panel.evaluate(pose,Mat());
+    auto y=[&](const char* name){return parent.inverted().map(bone(name).map(V())).y();};
+    if (std::abs(y("Left Iris")+.776f)>.001f || std::abs(y("Right Iris"))>.001f) return 11;
+    if (std::abs(y("Mouth Lower")+2.4f)>.001f || std::abs(y("Mouth Upper")-.32f)>.001f) return 12;
+    if (!(y("Teeth Upper")>y("Tongue Bendy") && y("Tongue Bendy")>y("Teeth Lower"))) return 13;
+    std::puts("PASS limb IK/FK, face stretch, independent blink and mouth panel under rotation");
     return 0;
 }

@@ -117,6 +117,11 @@ def save_skin(image, path):
 
 
 
+PANEL = ("Face Panel", "Left Eye Blink", "Right Eye Blink", "Mouth Control",
+         "Teeth Upper M", "Teeth Lower M", "Tongue Bendy Tail")
+BANDS = ("Teeth Upper", "Teeth Lower", "Tongue Bendy")
+
+
 def face_sources(arm, objects):
     """Recognize Ice Cube with hidden driver-controlled facial surfaces."""
     if not arm.get("face_rig") or not any(o.name == "Head Faceless" for o in objects):
@@ -136,9 +141,10 @@ def face_atlas(image):
     # Blender pixel rows start at the bottom. Keep the original skin at the top.
     width, height = image.size
     colors = [(0.96, 0.96, 1, 1), (0.04, 0.022, 0.012, 1),
-              (0.025, 0.009, 0.004, 1), (0.065, 0.008, 0.012, 1)]
+              (0.025, 0.009, 0.004, 1), (0.065, 0.008, 0.012, 1),
+              (.87, .84, .78, 1), (.55, .065, .095, 1)]
     atlas = bpy.data.images.new("Facial materials", width, height + 8, alpha=True, float_buffer=True)
-    row = [c for x in range(width) for c in colors[x*4//width]]
+    row = [c for x in range(width) for c in colors[x*len(colors)//width]]
     atlas.pixels[:] = row * 8 + list(image.pixels[:])
     return atlas
 
@@ -148,10 +154,13 @@ def face_meshes(arm, sources, stream, used, height):
     ids = {b.name: i for i,b in enumerate(bones)}
 
     def vertex(point, control, color):
-        i = ids[control]
-        used.add(i)
-        stream.write(struct.pack("<8fIIf", *(point*16), 0, -1, 0,
-                                 (color+.5)/4, 1-4/height, 1, i, 1.0))
+        weights = [(control, 1)] if isinstance(control, str) else control
+        weights = [(ids[n], w) for n,w in weights if w > 0]
+        stream.write(struct.pack("<8fI", *(point*16), 0, -1, 0,
+                                 (color+.5)/6, 1-4/height, len(weights)))
+        for i,w in weights:
+            used.add(i)
+            stream.write(struct.pack("<If", i, w))
 
     def info(name, count):
         return dict(name=name, transform=flat(Matrix.Identity(4)), materials=[dict(name=name, images=[])],
@@ -176,17 +185,25 @@ def face_meshes(arm, sources, stream, used, height):
                 vertex(pos, control, color)
         yield info(name, len(mesh.loop_triangles))
 
-    # A thin opening with movable corners and independent upper/lower edges.
-    for corner, order in (("Mouth Right", (0,1,2)), ("Mouth Left", (0,2,1))):
-        for j in order:
-            control = (corner, "Mouth Lower", "Mouth Upper")[j]
-            p = bones[control].head_local.copy()
-            p.z += (0, -.012, .012)[j]
-            p.y -= .005
-            vertex(p, control, 3)
-    yield info("Mouth opening", 2)
-
-
+    # Blend the lip curves toward each corner. All rows meet at the ends,
+    # so the teeth and tongue stay inside the opening when it changes width.
+    panel = all(n in ids for n in PANEL + BANDS)
+    rows = ["Mouth Lower", "Teeth Lower", "Tongue Bendy", "Teeth Upper", "Mouth Upper"]
+    if not panel:
+        rows = [rows[0], rows[-1]]
+    for k, color in enumerate([4,5,3,4] if panel else [3]):
+        for segment in range(-8,8):
+            for dx, dz in ((0,0),(1,0),(1,1),(0,0),(1,1),(0,1)):
+                t = (segment+dx)/8
+                corner = "Mouth Left" if t>0 else "Mouth Right"
+                center = bones["Mouth"].head_local
+                point = center.lerp(bones[corner].head_local, abs(t))
+                point.y -= .005
+                edge = t*t
+                row = rows[k+dz]
+                point.z += (.009 if row in ("Mouth Upper","Teeth Upper") else -.009)*(1-edge)
+                vertex(point, [(corner,edge),(row,1-edge)], color)
+        yield info(("Lower teeth","Tongue","Mouth opening","Upper teeth")[k] if panel else "Mouth opening",32)
 
 
 def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, vscale=1):
@@ -254,6 +271,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
     chains = []
     visible = set()
     facial = []
+    panel = has_face and all(n in index for n in PANEL + BANDS)
     # Recognize the Ice Cube constraint layout, independent of object names.
     # Other armatures retain their original vertex groups and rest transforms.
     for p in arm.pose.bones:
@@ -288,6 +306,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
         if chains:
             face = has_face and (b.name in {"Mouth", "Mouth Upper", "Mouth Lower", "Mouth Left", "Mouth Right"}
                     or b.name in {side+part for side in ("Left ", "Right ") for part in ("Eye", "Iris", "Eyebrow")})
+            face = face or (panel and b.name in PANEL)
             if face:
                 facial.append(i)
             show = face or i in visible or b.name in {"Head","Root","Body","Body Top Bend","Waist",
@@ -302,7 +321,13 @@ def control_profile(arm, bones, tracks, used, has_face=False):
             tracks[i]["rig_control"] = not ("rig_wire" in tracks[i] or (not chains and i in used))
         if chains and tracks[i]["rig_control"] and b.name != "root_scale":
             tracks[i]["rig_helper"] = True
-    return dict(chains=chains, face=facial, head=index.get("Head",-1), squish=index.get("Head Squish",-1),
+    drivers = {}
+    if panel and chains:
+        drivers = {bones[i].name:i for i in facial}
+        for name in BANDS:
+            drivers[name] = index[name]
+            facial.append(index[name])
+    return dict(chains=chains, face=facial, drivers=drivers, head=index.get("Head",-1), squish=index.get("Head Squish",-1),
                 chest=index.get("Body Top Bend",-1), torso=index.get("Body Bendy",-1))
 
 
