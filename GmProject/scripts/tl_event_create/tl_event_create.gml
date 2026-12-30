@@ -3,6 +3,7 @@
 /// CppGen vec bend_pose_inherit
 /// CppGen vec ph_local
 /// CppGen vec ph_angles
+/// CppGen vec ph_bend_delta
 /// CppGen matrix transform_part_cache_matrix
 /// CppGen vec transform_local_pos
 /// CppGen vec transform_local_rot
@@ -37,6 +38,7 @@ function tl_event_create()
 	ph_damping = 0.25
 	ph_spring = 80
 	ph_drag = 9
+	ph_bend_mix = 55
 	ph_both = 0
 	ph_corners = 0
 	ph_grid = 6
@@ -49,6 +51,7 @@ function tl_event_create()
 	ph_apply = false
 	ph_local = point3D(0)
 	ph_angles = vec3(0)
+	ph_bend_delta = vec3(0)
 	ph_owner = null
 	ph_pin = false
 

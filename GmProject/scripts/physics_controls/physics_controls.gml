@@ -482,3 +482,28 @@ function action_ph_grid(nval, add)
 	ph_dirty = true
 	timeline_marker_previous = -1
 }
+
+function action_ph_bend_mix(nval, add)
+{
+	if (history_undo || history_redo)
+	{
+		with (history_data)
+			for (var t = 0; t < save_var_amount; t++)
+				with (save_id_find(save_var_save_id[t]))
+					ph_bend_mix = (history_undo ? other.save_var_old_value[t] : other.save_var_new_value[t])
+	}
+	else
+	{
+		var hobj = history_save_var_start(action_ph_bend_mix, true);
+		with (obj_timeline)
+			if (selected)
+			{
+				var changeval = clamp(ph_bend_mix * add + nval, 0, 100);
+				with (hobj)
+					history_save_var(other.id, other.ph_bend_mix, changeval)
+				ph_bend_mix = changeval
+			}
+	}
+	ph_dirty = true
+	timeline_marker_previous = -1
+}

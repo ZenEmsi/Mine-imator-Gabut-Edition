@@ -737,6 +737,7 @@ function app_startup_interface_tabs()
 			tbx_ph_damping = new_textbox_decimals()
 			tbx_ph_spring = new_textbox_decimals()
 			tbx_ph_drag = new_textbox_decimals()
+			tbx_ph_bend_mix = new_textbox_decimals()
 			tbx_ph_grid = new_textbox_decimals()
 		}
 		

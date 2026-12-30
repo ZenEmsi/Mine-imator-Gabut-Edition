@@ -7,7 +7,7 @@ function app_update_animate(temppose = false, restoreenv = null)
 	if (timeline_move_obj != null)
 		return 0
 
-	if (!ph_replay && (ph_live || ph_running || ph_request != 0))
+	if (!ph_replay && (ph_running || ph_request != 0 || (ph_live && timeline_playing && window_state != "export_movie" && window_state != "export_image")))
 		physics_prepare()
 
 	var mainupdate, maingizmos, secondupdate, secondgizmos;

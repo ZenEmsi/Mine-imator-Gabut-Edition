@@ -475,6 +475,25 @@ function tl_update_transform(usepaths, updatepose, hasik)
 						simrot[axis * 4 + row] = gabut_jolt(12, axis * 3 + row, 0, 0, 0, 0, 0, 0, 0)
 					else
 						simrot[axis * 4 + row] = gabut_jolt(5, ph_handle, 3 + axis * 3 + row, 0, 0, 0, 0, 0, 0)
+			ph_bend_delta = vec3(0)
+			if (anchored && model_part != null && model_part.bend_part != null && ph_bend_mix > 0)
+			{
+				// Split only the secondary motion. Keep authored rotation and bend intact.
+				var swingangles = matrix_rotation_global(matrix_multiply(simrot, matrix_inverse_ext(matrix_rotation)));
+				for (var axis = X; axis <= Z; axis++)
+				{
+					if (!model_part.bend_axis[axis])
+						continue
+					var invertaxis = (model_part.bend_invert[axis] ? -1 : 1);
+					var bendbase = value[e_value.BEND_ANGLE_X + axis];
+					var bendgoal = bendbase + invertaxis * swingangles[axis] * ph_bend_mix / 100;
+					bendgoal = tl_value_clamp_constraint(e_value.BEND_ANGLE_X + axis, bendgoal)
+					ph_bend_delta[axis] = clamp(bendgoal, model_part.bend_direction_min[axis], model_part.bend_direction_max[axis]) - bendbase
+					posebend[axis] += ph_bend_delta[axis]
+					swingangles[axis] -= invertaxis * ph_bend_delta[axis]
+				}
+				simrot = matrix_multiply(matrix_create(vec3(0), swingangles, vec3(1)), matrix_rotation)
+			}
 			var simlocalrot = matrix_copy(simrot);
 			if (inherit_rotation)
 				simlocalrot = matrix_multiply(simrot, matrix_inverse_ext(matrix_parent_rotation))

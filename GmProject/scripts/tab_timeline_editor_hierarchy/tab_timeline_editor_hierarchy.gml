@@ -90,6 +90,12 @@ function tab_timeline_editor_hierarchy()
 			draw_dragger("physics/drag", dx, dy, dragger_width, tl_edit.ph_drag, 0.1, 0, 40, 9, 0.1, tab.hierarchy.tbx_ph_drag, action_ph_drag)
 			tab_next()
 		}
+		if (tl_edit.ph_mode = 2 && tl_edit.type = e_tl_type.MODEL_PART && tl_edit.model_part != null && tl_edit.model_part.bend_part != null)
+		{
+			tab_control_dragger()
+			draw_dragger("physics/mix", dx, dy, dragger_width, tl_edit.ph_bend_mix, 1, 0, 100, 55, 1, tab.hierarchy.tbx_ph_bend_mix, action_ph_bend_mix)
+			tab_next()
+		}
 		if (tl_edit.ph_mode = 4)
 		{
 			tab_control_switch()

@@ -20,20 +20,23 @@ function physics_prepare()
 		ph_dirty = true
 	}
 	var baking = (request = 1 || request = 2);
-	if (ph_dirty || baking || !ph_live || destframe < ph_frame || history_resource_update)
+	var playingphysics = (ph_live && timeline_playing && window_state != "export_movie" && window_state != "export_image");
+	if (ph_dirty || baking || !playingphysics || destframe < ph_frame || history_resource_update)
 	{
 		physics_release()
 		ph_dirty = false
 		timeline_marker_previous = -1
 	}
-	ph_running = (ph_live || baking)
+	ph_running = (playingphysics || baking)
 	if (!ph_running)
 		return 0
 
 	var prevmarker = timeline_marker_previous;
 	var targetframe = (baking ? max(ph_first, ph_last) : destframe);
 	ph_replay = true
-	for (var tick = floor(ph_frame) + 1; tick < targetframe || (baking && tick = targetframe); tick++)
+	// Starting playback from a late marker must not replay the entire project.
+	var firsttick = (!baking && ph_frame < 0 ? ceil(targetframe) : floor(ph_frame) + 1);
+	for (var tick = firsttick; tick < targetframe || (baking && tick = targetframe); tick++)
 	{
 		physics_unpose()
 		timeline_marker = tick
@@ -54,8 +57,6 @@ function physics_prepare()
 		physics_release()
 		physics_refresh_keys()
 		timeline_marker_previous = -1
-		if (ph_live)
-			physics_prepare()
 		return 0
 	}
 	if (ph_frame != destframe || timeline_marker_previous != destframe)
@@ -226,6 +227,8 @@ function physics_sample(tick)
 	{
 		samplevalues[e_value.POS_X + axis] = ph_local[axis]
 		samplevalues[e_value.ROT_X + axis] = ph_angles[axis]
+		if (ph_mode = 2 && type = e_tl_type.MODEL_PART)
+			samplevalues[e_value.BEND_ANGLE_X + axis] = value[e_value.BEND_ANGLE_X + axis] + ph_bend_delta[axis]
 	}
 	array_push(ph_samples, [tick, samplevalues])
 }

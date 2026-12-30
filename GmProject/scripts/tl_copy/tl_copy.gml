@@ -16,6 +16,7 @@ function tl_copy(to)
 	to.ph_damping = ph_damping
 	to.ph_spring = ph_spring
 	to.ph_drag = ph_drag
+	to.ph_bend_mix = ph_bend_mix
 	to.ph_both = ph_both
 	to.ph_corners = ph_corners
 	to.ph_grid = ph_grid

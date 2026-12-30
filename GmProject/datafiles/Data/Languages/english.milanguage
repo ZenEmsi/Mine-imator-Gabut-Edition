@@ -1,5 +1,6 @@
 {
 	"physics/": {
+		"mix": "Bend mix (%)",
 		"reach": "Spring length",
 		"scene": "Scene Physics",
 		"object": "Physics",
@@ -10,7 +11,7 @@
 		"more": "",
 		"rope": "Rope requires a path",
 		"cloth": "Cloth requires a surface",
-		"live": "Live simulation",
+		"live": "Physics during playback",
 		"gravity": "Gravity (m/s²)",
 		"steps": "Substeps",
 		"floor_on": "Ground",
