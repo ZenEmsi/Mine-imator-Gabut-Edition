@@ -4057,7 +4057,7 @@
 		"engine/": {
 			"vanilla": "Vanilla+",
 			"realistic": "Realistic",
-			"ave_x": "AVE-X"
+			"ave_x": "BLUDS"
 		},
 		"special_effects": "SPECIAL EFFECTS",
 		"renderer": "Edit renderer...",
@@ -4077,7 +4077,7 @@
 			"custom": "Custom"
 		},
 		"samples": "Samples",
-		"ave_denoise": "AVE-X indirect denoiser",
+		"ave_denoise": "BLUDS indirect denoiser",
 		"ave_ghost": "Reject out-of-focus bleed",
 		"ave_probe": "Skysphere reflections",
 		"ave_smaa": "Morphological antialiasing",
@@ -4105,9 +4105,9 @@
 		"ave_occlusion": "Cull lights beyond distance",
 		"ave_blur_taps": "Indirect blur samples",
 		"ave_ao_taps": "Occlusion samples",
-		"ave_smooth": "AVE-X smoothing power",
+		"ave_smooth": "BLUDS smoothing power",
 		"hbao_occlusion": "HBAO Occlusion",
-		"hbao_occlusion_tip": "AVE-X horizon based occlusion settings.",
+		"hbao_occlusion_tip": "BLUDS horizon based occlusion settings.",
 		"effects_last": "Camera effects after last sample",
 		"effects_last_tip": "Faster: camera effects are only drawn once sampling is finished.",
 		"godray/": {
@@ -5223,7 +5223,7 @@
 				"blur_size": "Blur size",
 				"blur_ratio": "Anamorphic ratio",
 				"bokeh": "Bokeh",
-				"ave_bokeh": "AVE-X bokeh strength",
+				"ave_bokeh": "BLUDS bokeh strength",
 				"bias": "Edge highlight",
 				"gain": "Highlights strength",
 				"threshold": "Highlights threshold",

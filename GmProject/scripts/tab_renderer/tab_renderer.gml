@@ -40,7 +40,7 @@ function tab_renderer()
 		tab_next()
 	}
 	
-	// Vanilla+ / AVE-X is a mode of the Realistic renderer, shown beside the renderer selector.
+	// Vanilla+ / BLUDS is a mode of the Realistic renderer, shown beside the renderer selector.
 	if (renderer_edit = e_renderer.REALISTIC)
 	{
 		tab_control_togglebutton()
@@ -85,7 +85,7 @@ function tab_renderer()
 	
 	if (renderer_edit = e_renderer.REALISTIC)
 	{
-		// Keep AVE-X performance controls in the normal renderer settings flow.
+		// Keep BLUDS performance controls in the normal renderer settings flow.
 		if (rendererset.ave_x)
 		{
 			tab_control_switch()
@@ -154,7 +154,7 @@ function tab_renderer()
 		draw_dragger("render/ssao/power", dx, dy, dragger_width, round(project_render_ssao_power * 100), .5, 0, no_limit * 100, 100, 1, tab.tbx_ssao_power, action_project_render_ssao_power)
 		tab_next()
 
-		// AVE-X contact radius
+		// BLUDS contact radius
 		tab_control_meter()
 		draw_meter("render/ssao/ratio", dx, dy, dw, round(project_render_ssao_ratio * 100), 0, 100, 22, 1, tab.tbx_ssao_ratio, action_project_render_ssao_ratio)
 		tab_next()
@@ -241,7 +241,7 @@ function tab_renderer()
 			if (!rendererset.shadows_jittered)
 			{
 				tab_control_meter()
-				draw_meter("render/shadows/blur_quality", dx, dy, dw, rendererset.shadows_blur_quality, 0, rendererset.ave_x ? 128 : 64, 20, 1, tab.tbx_shadows_blur_quality, action_project_render_shadows_blur_quality)
+				draw_meter("render/shadows/blur_quality", dx, dy, dw, rendererset.shadows_blur_quality, 0, 64, 20, 1, tab.tbx_shadows_blur_quality, action_project_render_shadows_blur_quality)
 				tab_next()
 			}
 		}

@@ -23,7 +23,7 @@ function shader_high_light_spot_set()
 	if (render_light_spot_sharpness < 0)
 		shadowradius = 0
 	render_set_uniform(e_uniform.SHADOW_RADIUS, shadowradius)
-	render_set_uniform_int(e_uniform.SHADOW_BLUR_QUALITY, render_high_shadows_jitter_active() ? 0 : app.project_render_shadows_blur_quality)
+	render_set_uniform_int(e_uniform.SHADOW_BLUR_QUALITY, (render_high_shadows_jitter_active() && !render_ave_x) ? 0 : clamp(app.project_render_shadows_blur_quality, 0, 64))
 	render_set_uniform(e_uniform.PCSS_KERNEL, render_pcss_kernel_rotated)
 	render_set_uniform(e_uniform.GAMMA, render_gamma)
 	render_set_uniform_int(e_uniform.GOBO_ENABLED, render_light_gobo_enabled)

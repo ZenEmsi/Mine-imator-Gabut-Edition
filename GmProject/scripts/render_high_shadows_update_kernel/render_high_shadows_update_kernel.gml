@@ -3,7 +3,8 @@
 function render_high_shadows_update_kernel()
 {
 	var shadowquality, qualitychanged;
-	shadowquality = render_high_shadows_jitter_active() ? 0 : clamp(floor(app.project_render_shadows_blur_quality), 0, 64)
+	// BLUDS retains spatial PCSS filtering while temporal light jitter reduces residual aliasing.
+	shadowquality = (render_high_shadows_jitter_active() && !render_ave_x) ? 0 : clamp(floor(app.project_render_shadows_blur_quality), 0, 64)
 	qualitychanged = (shadowquality != render_pcss_quality_prev || render_ave_x != render_pcss_ave_prev)
 	
 	if (qualitychanged)

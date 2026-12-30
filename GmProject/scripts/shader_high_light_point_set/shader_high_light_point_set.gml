@@ -18,7 +18,7 @@ function shader_high_light_point_set()
 	render_set_uniform(e_uniform.LIGHT_SPECULAR, render_light_specular_strength)
 	render_set_uniform(e_uniform.LIGHT_SIZE, render_light_size)
 	render_set_uniform(e_uniform.SHADOW_RADIUS, render_light_size * .5 * app.project_render_shadows_blur_size)
-	render_set_uniform_int(e_uniform.SHADOW_BLUR_QUALITY, render_high_shadows_jitter_active() ? 0 : app.project_render_shadows_blur_quality)
+	render_set_uniform_int(e_uniform.SHADOW_BLUR_QUALITY, (render_high_shadows_jitter_active() && !render_ave_x) ? 0 : clamp(app.project_render_shadows_blur_quality, 0, 64))
 	render_set_uniform(e_uniform.PCSS_KERNEL, render_pcss_kernel_rotated)
 	render_set_uniform(e_uniform.GAMMA, render_gamma)
 	
