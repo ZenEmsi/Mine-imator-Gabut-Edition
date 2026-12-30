@@ -117,7 +117,22 @@ int main()
     if (std::abs(y("Left Iris")+.776f)>.001f || std::abs(y("Right Iris"))>.001f) return 11;
     if (std::abs(y("Mouth Lower")+2.4f)>.001f || std::abs(y("Mouth Upper")-.32f)>.001f) return 12;
     if (!(y("Teeth Upper")>y("Tongue Bendy") && y("Tongue Bendy")>y("Teeth Lower"))) return 13;
-    std::puts("PASS limb IK/FK, face stretch, independent blink and mouth panel under rotation");
+    Rig mappedPanel;
+    QJsonObject mapping{{"bone",controls.value("Left Eye").toInt()},
+                        {"source",controls.value("Left Eye Blink").toInt()},
+                        {"parent",controls.value("Face Panel").toInt()},
+                        {"input_axis",1},{"output_axis",1},{"source_min",0.0},
+                        {"source_max",-16.0},{"target_min",0.0},{"target_max",-1.0},
+                        {"extrapolate",false}};
+    mappedPanel.load(QJsonObject{{"chains",QJsonArray{limb}}, {"head",6}, {"drivers",controls},
+                                 {"facial_mappings",QJsonArray{mapping}}},bind);
+    pose.fill(Mat());
+    bone("Left Eye Blink").translate(0,-8,0);
+    bone("Right Eye Blink").translate(0,-3.2f,0);
+    mappedPanel.evaluate(pose,Mat());
+    if (std::abs(y("Left Eye")+8.f)>.001f || std::abs(y("Left Iris"))>.001f ||
+        std::abs(y("Right Iris")+.776f)>.001f) return 21;
+    std::puts("PASS limb IK/FK, face mappings, independent blink and mouth panel under rotation");
     return 0;
 }
 

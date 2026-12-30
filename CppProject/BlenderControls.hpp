@@ -23,8 +23,14 @@ struct BlenderControls
         int bone, round;
         V sourceMin, sourceMax, targetMin, targetMax;
     };
+    struct FacialMapping {
+        int bone, source, parent, inputAxis, outputAxis;
+        float sourceMin, sourceMax, targetMin, targetMax;
+        bool extrapolate;
+    };
     QVector<Limb> limbs;
     QVector<MouthSegment> mouthSegments;
+    QVector<FacialMapping> facialMappings;
     QVector<int> face;
     QHash<QString,int> drivers;
     QVector<Mat> rest;
@@ -67,6 +73,18 @@ struct BlenderControls
             if (bone>=0 && round>=0)
                 mouthSegments.append({bone,round,vector(item["source_min"]),vector(item["source_max"]),
                                       vector(item["target_min"]),vector(item["target_max"])});
+        }
+        for (auto value : profile["facial_mappings"].toArray()) {
+            auto item=value.toObject();
+            int bone=index(item["bone"]), source=index(item["source"]), parent=index(item["parent"]);
+            int inputAxis=item["input_axis"].toInt(-1), outputAxis=item["output_axis"].toInt(-1);
+            float sourceMin=float(item["source_min"].toDouble()), sourceMax=float(item["source_max"].toDouble());
+            if (bone>=0 && source>=0 && (parent>=0 || item["parent"].toInt(-1)<0) &&
+                inputAxis>=0 && inputAxis<3 && outputAxis>=0 && outputAxis<3 &&
+                std::abs(sourceMax-sourceMin)>0.00001f)
+                facialMappings.append({bone,source,parent,inputAxis,outputAxis,sourceMin*16.f,sourceMax*16.f,
+                    float(item["target_min"].toDouble())*16.f,float(item["target_max"].toDouble())*16.f,
+                    item["extrapolate"].toBool()});
         }
         for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",
                 "Left Eye Blink","Right Eye Blink","Mouth Control","Mouth","Mouth Upper",
@@ -287,9 +305,15 @@ struct BlenderControls
                 return (raw[parent]*rest[i]).inverted().map(raw[i].map(pivot(i)));
             };
             const int panel=drivers["Face Panel"];
+            QHash<int,bool> mappedBlink;
+            for (const FacialMapping& mapping : facialMappings)
+                if (mapping.source==drivers["Left Eye Blink"] || mapping.source==drivers["Right Eye Blink"])
+                    mappedBlink[mapping.source]=true;
             for (QString side : {QString("Left "),QString("Right ")}) {
+                int blinkSource=drivers[side+"Eye Blink"];
+                if (mappedBlink.value(blinkSource)) continue;
                 int eye=drivers[side+"Eye"], iris=drivers[side+"Iris"];
-                float y=offset(drivers[side+"Eye Blink"],panel).y();
+                float y=offset(blinkSource,panel).y();
                 float amount=qBound(-1.f,y/3.2f,1.f);
                 Mat lid;
                 lid.translate(0,-.8f,0);
@@ -350,6 +374,22 @@ struct BlenderControls
             band(drivers["Teeth Upper"],top,-upper);
             band(drivers["Teeth Lower"],bottom,lower);
             band(drivers["Tongue Bendy"],bottom,lower+tongue);
+            QHash<int,V> movements;
+            for (const FacialMapping& mapping : facialMappings) {
+                int parent=mapping.parent>=0 ? mapping.parent : panel;
+                float input=offset(mapping.source,parent)[mapping.inputAxis];
+                float t=(input-mapping.sourceMin)/(mapping.sourceMax-mapping.sourceMin);
+                if (!mapping.extrapolate) t=qBound(0.f,t,1.f);
+                V& move=movements[mapping.bone];
+                move[mapping.outputAxis]+=mapping.targetMin+(mapping.targetMax-mapping.targetMin)*t;
+            }
+            for (auto it=movements.begin(); it!=movements.end(); ++it) {
+                int i=it.key();
+                Mat basis=raw[i]*rest[i], move;
+                move.translate(it.value());
+                palette[i]=basis*move*basis.inverted()*raw[i];
+                show(i,palette[i]);
+            }
         }
 
         if (head>=0 && squish>=0) {

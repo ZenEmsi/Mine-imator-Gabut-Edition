@@ -123,9 +123,9 @@ PANEL = ("Face Panel", "Left Eye Blink", "Right Eye Blink", "Mouth Control",
 BANDS = ("Teeth Upper", "Teeth Lower", "Tongue Bendy")
 
 
-def face_sources(arm, objects):
+def face_sources(arm):
     """Recognize Ice Cube with hidden driver-controlled facial surfaces."""
-    if not arm.get("face_rig") or not any(o.name == "Head Faceless" for o in objects):
+    if not arm.get("face_rig") or bpy.context.scene.objects.get("Head Faceless") is None:
         return {}
     bone_names = ["Mouth", "Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower"]
     bone_names += [side + part for side in ("Left ", "Right ")
@@ -133,7 +133,7 @@ def face_sources(arm, objects):
     object_names = ("Head", "Eyewhites", "Eyes", "Eyebrows", "Mouth Inside", "Teeth", "Tongue")
     sources = {name: bpy.context.scene.objects.get(name) for name in object_names}
     if all(n in arm.data.bones for n in bone_names) and all(
-            o and o.type == "MESH" and o.find_armature() == arm and o not in objects
+            o and o.type == "MESH" and o.find_armature() == arm
             for o in sources.values()):
         return sources
     return {}
@@ -322,7 +322,8 @@ def control_profile(arm, bones, tracks, used, has_face=False):
         pose = arm.pose.bones[b.name]
         show = not b.hide and (not b.collections or any(c.is_visible_effectively for c in b.collections))
         if chains:
-            face = has_face and (b.name in {"Mouth", "Mouth Upper", "Mouth Lower", "Mouth Left", "Mouth Right"}
+            face = has_face and (b.name in {"Mouth", "Mouth Upper", "Mouth Lower", "Mouth Left", "Mouth Right",
+                    "Eye Position", "Eyebrow Pos", "Eyebrows", "Eyelid Upper Control", "Eyelid Lower Control"}
                     or b.name in {side+part for side in ("Left ", "Right ") for part in ("Eye", "Iris", "Eyebrow")})
             face = face or (has_face and any(b.name == side + " Mouth " + part + " " + str(n)
                                       for side in ("Left", "Right") for part in ("Upper", "Lower") for n in range(1,4)))
@@ -350,6 +351,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
             tracks[i]["rig_helper"] = True
     drivers = {}
     mouth_segments = []
+    facial_mappings = []
     if panel and chains:
         drivers = {bones[i].name:i for i in facial}
         for name in BANDS:
@@ -368,13 +370,60 @@ def control_profile(arm, bones, tracks, used, has_face=False):
                                 constraint.subtarget != "Mouth Control" or constraint.map_from != "LOCATION" or
                                 constraint.map_to != "LOCATION"):
                             continue
-                        mouth_segments.append(dict(bone=index[name], round=round_index,
-                            source_min=[constraint.from_min_x, constraint.from_min_y],
-                            source_max=[constraint.from_max_x, constraint.from_max_y],
-                            target_min=[constraint.to_min_x, constraint.to_min_y],
-                            target_max=[constraint.to_max_x, constraint.to_max_y]))
+                        segment = dict(bone=index[name], round=round_index,
+                            source_min=[0.0, 0.0], source_max=[0.0, 0.0],
+                            target_min=[0.0, 0.0], target_max=[0.0, 0.0])
+                        mapped = False
+                        for axis, channel in enumerate("xy"):
+                            lo = getattr(constraint, "from_min_" + channel)
+                            hi = getattr(constraint, "from_max_" + channel)
+                            if abs(hi - lo) < 1e-6 or getattr(constraint, "map_to_" + channel + "_from") != channel.upper():
+                                continue
+                            segment["source_min"][axis] = lo
+                            segment["source_max"][axis] = hi
+                            segment["target_min"][axis] = getattr(constraint, "to_min_" + channel)
+                            segment["target_max"][axis] = getattr(constraint, "to_max_" + channel)
+                            mapped = True
+                        if mapped:
+                            mouth_segments.append(segment)
                         break
-    return dict(chains=chains, face=facial, drivers=drivers, mouth_segments=mouth_segments,
+        facial_sources = {"Left Eye Blink", "Right Eye Blink", "Eyelid Upper Control",
+                          "Eyelid Lower Control", "Mouth Left", "Mouth Right", "Eyebrows"}
+        for pose in arm.pose.bones:
+            target_index = index[pose.name]
+            for constraint in pose.constraints:
+                if (constraint.type != "TRANSFORM" or constraint.target != arm or
+                        constraint.subtarget not in facial_sources or constraint.subtarget not in drivers or
+                        constraint.map_from != "LOCATION" or constraint.map_to != "LOCATION"):
+                    continue
+                source_index = drivers[constraint.subtarget]
+                source_parent = index.get(bones[source_index].parent.name, -1) if bones[source_index].parent else -1
+                for output_axis, channel in enumerate("xyz"):
+                    source_channel = getattr(constraint, "map_to_" + channel + "_from").lower()
+                    if source_channel not in "xyz":
+                        continue
+                    input_axis = "xyz".index(source_channel)
+                    lo = getattr(constraint, "from_min_" + source_channel)
+                    hi = getattr(constraint, "from_max_" + source_channel)
+                    out_lo = getattr(constraint, "to_min_" + channel)
+                    out_hi = getattr(constraint, "to_max_" + channel)
+                    if abs(hi - lo) < 1e-6 or abs(out_hi - out_lo) < 1e-6:
+                        continue
+                    facial_mappings.append(dict(bone=target_index, source=source_index, parent=source_parent,
+                        input_axis=input_axis, output_axis=output_axis, source_min=lo, source_max=hi,
+                        target_min=out_lo, target_max=out_hi,
+                        extrapolate=constraint.use_motion_extrapolate))
+    face_bones = []
+    head_index = index.get("Head", -1)
+    if has_face and head_index >= 0:
+        for i, bone in enumerate(bones):
+            parent = bone.parent
+            while parent and parent.name != "Head":
+                parent = parent.parent
+            if parent and i != head_index and bone.use_deform:
+                face_bones.append(i)
+    return dict(chains=chains, face=face_bones, drivers=drivers, mouth_segments=mouth_segments,
+                facial_mappings=facial_mappings,
                 head=index.get("Head",-1), squish=index.get("Head Squish",-1),
                 chest=index.get("Body Top Bend",-1), torso=index.get("Body Bendy",-1))
 
@@ -438,9 +487,9 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
             sources = {}
             if meshes:
                 objects = list(associated_meshes(scene, arm, warnings))
-                sources = face_sources(arm, objects) if hierarchy and materials and textures else {}
+                sources = face_sources(arm) if hierarchy and materials and textures else {}
                 if sources:
-                    objects = [o for o in objects if o.name != "Head Faceless"] + list(sources.values())
+                    objects = [o for o in objects if o.name != "Head Faceless" and o not in sources.values()] + list(sources.values())
                     skin, mappings, image_count = face_atlas(sources)
                     mappings.update(height=skin.size[1], image_count=image_count)
                 else:
