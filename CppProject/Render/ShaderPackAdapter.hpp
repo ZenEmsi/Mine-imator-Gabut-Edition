@@ -1,6 +1,8 @@
 #pragma once
 #include "Common.hpp"
 #include <QOpenGLShaderProgram>
+#include <QElapsedTimer>
+#include <QVector2D>
 #if OS_WINDOWS
 #include <d3d11.h>
 #endif
@@ -49,6 +51,8 @@ namespace CppProject
 		ID3D11SamplerState* d3dSampler = nullptr;
 	#endif
 		int chromaAberration = 0, imageSharpening = 0;
+		QElapsedTimer runtimeTimer;
+		int renderFrameCounter = 0;
 		bool vignette = false, packLoaded = false, finalCompileAttempted = false, applyLogged = false;
 
 	};

@@ -147,6 +147,8 @@ namespace CppProject
 		if (d3dSampler) { d3dSampler->Release(); d3dSampler = nullptr; }
 	#endif
 		this->archivePath = QFileInfo(archivePath).absoluteFilePath();
+		runtimeTimer.start();
+		renderFrameCounter = 0;
 		shaderRoot.clear();
 		worldRoot.clear();
 		passes.clear();
@@ -370,37 +372,61 @@ namespace CppProject
 		}
 #if OS_WINDOWS
 		if (IS_D3D11)
-			return CompileFinalD3D11();
+		{
+			error = "Shaderpack GLSL cannot run on the Direct3D 11 backend: a semantics-preserving GLSL-to-HLSL compiler is not available";
+			return false;
+		}
 #endif
 		if (!IS_OPENGL)
 		{
-			error = "Shaderpack adapter requires OpenGL or Direct3D 11";
+			error = "Shaderpack GLSL execution currently requires the OpenGL backend";
 			return false;
 		}
 		const QString finalSource = Source("final", "fsh");
+		int glslVersion = 330;
+		const QRegularExpression versionExpression("(?m)^\\s*#version\\s+(\\d+)(?:\\s+(core|compatibility))?");
+		const auto versionMatch = versionExpression.match(finalSource);
+		if (versionMatch.hasMatch())
+		{
+			const int requestedVersion = versionMatch.captured(1).toInt();
+			if (requestedVersion > 430)
+			{
+				error = "Shaderpack requests GLSL " + versionMatch.captured(1) + ", but Mine-imator's OpenGL backend provides GLSL 4.30";
+				return false;
+			}
+			if (requestedVersion >= 330)
+				glslVersion = requestedVersion;
+		}
+		const QString versionDirective = "#version " + QString::number(glslVersion) + " core\n";
 		const qsizetype functionsStart = finalSource.lastIndexOf("//Common Functions//");
 		const qsizetype includesStart = finalSource.lastIndexOf("//Includes//");
 		const qsizetype programStart = finalSource.lastIndexOf("//Program//");
 		const qsizetype mainStart = finalSource.indexOf("void main()", programStart);
 		const qsizetype bodyStart = finalSource.indexOf('{', mainStart);
-		if (finalSource.isEmpty() || functionsStart < 0 || includesStart <= functionsStart || programStart < 0 || mainStart < 0 || bodyStart < 0)
+		if (finalSource.isEmpty())
 		{
-			error = "Could not find the shaderpack final pass body";
+			error = "Shaderpack final.fsh is empty or could not be read";
 			return false;
 		}
 
-		int braces = 1;
-		qsizetype bodyEnd = bodyStart + 1;
-		for (; bodyEnd < finalSource.size() && braces; bodyEnd++)
+		const bool complementarySections = functionsStart >= 0 && includesStart > functionsStart &&
+			programStart >= 0 && mainStart >= 0 && bodyStart >= 0;
+		qsizetype bodyEnd = 0;
+		if (complementarySections)
 		{
-			const QChar token = finalSource[(int)bodyEnd];
-			if (token == '{') braces++;
-			else if (token == '}') braces--;
-		}
-		if (braces != 0)
-		{
-			error = "Could not parse the shaderpack final pass body";
-			return false;
+			int braces = 1;
+			bodyEnd = bodyStart + 1;
+			for (; bodyEnd < finalSource.size() && braces; bodyEnd++)
+			{
+				const QChar token = finalSource[(int)bodyEnd];
+				if (token == '{') braces++;
+				else if (token == '}') braces--;
+			}
+			if (braces != 0)
+			{
+				error = "Could not parse the shaderpack final pass body";
+				return false;
+			}
 		}
 
 		QString defines;
@@ -418,28 +444,70 @@ namespace CppProject
 			defines += "#define UNDERWATER_DISTORTION\n";
 		defines += "#define WORLD_SPACE_REFLECTIONS_INTERNAL -1\n#define WORLD_SPACE_PLAYER_REF -1\n";
 
-		QString fragmentSource = QStringLiteral(
-			"#version 330 core\n"
-			"#define texture2D texture\n"
-			"#define texture2DLod textureLod\n"
-			"#define FRAGMENT_SHADER\n#define OVERWORLD\n#define FINAL\n") + defines +
-			"noperspective in vec2 texCoord;\n"
-			"layout(location=0) out vec4 packColor;\n"
-			"uniform sampler2D colortex3;\n"
-			"uniform sampler2D noisetex;\n"
-			"uniform float viewWidth;\nuniform float viewHeight;\nuniform float frameTimeCounter;\n"
-			"uniform int isEyeInWater;\n"
-			"vec2 view = vec2(viewWidth, viewHeight);\n"
-			"float GetLuminance(vec3 color) { return dot(color, vec3(0.299, 0.587, 0.114)); }\n" +
-			finalSource.mid(functionsStart + QString("//Common Functions//").size(), includesStart - (functionsStart + QString("//Common Functions//").size())) +
-			"\nvoid main() {\n" + finalSource.mid(bodyStart + 1, bodyEnd - bodyStart - 2).replace("gl_FragData[0]", "packColor") + "\n}\n";
+		QString fragmentSource;
+		if (complementarySections)
+		{
+			fragmentSource = versionDirective + QStringLiteral(
+				"#define texture2D texture\n"
+				"#define texture2DLod textureLod\n"
+				"#define FRAGMENT_SHADER\n#define OVERWORLD\n#define FINAL\n") + defines +
+				"noperspective in vec2 texCoord;\n"
+				"layout(location=0) out vec4 packColor;\n"
+				"uniform sampler2D colortex3;\n"
+				"uniform sampler2D noisetex;\n"
+				"uniform float viewWidth;\n uniform float viewHeight;\n uniform float frameTimeCounter;\n"
+				"uniform int isEyeInWater;\n"
+				"vec2 view = vec2(viewWidth, viewHeight);\n"
+				"float GetLuminance(vec3 color) { return dot(color, vec3(0.299, 0.587, 0.114)); }\n" +
+				finalSource.mid(functionsStart + QString("//Common Functions//").size(), includesStart - (functionsStart + QString("//Common Functions//").size())) +
+				"\nvoid main() {\n" + finalSource.mid(bodyStart + 1, bodyEnd - bodyStart - 2).replace("gl_FragData[0]", "packColor") + "\n}\n";
+		}
+		else
+		{
+			QString source = finalSource;
+			source.remove(QRegularExpression("(?m)^\\s*#version[^\\r\\n]*"));
+			source.replace(QRegularExpression("\\bvarying\\b"), "in");
+			source.replace(QRegularExpression("\\btexture2D\\b"), "texture");
+			source.replace(QRegularExpression("\\btexture2DLod\\b"), "textureLod");
+			source.replace(QRegularExpression("\\bgl_FragColor\\b"), "packColor");
+			source.replace(QRegularExpression("\\bgl_FragData\\s*\\[\\s*0\\s*\\]"), "packColor");
+			QString declarations = "layout(location=0) out vec4 packColor;\n";
+			auto addUniformIfMissing = [&](const QString& declaration, const QString& name)
+			{
+				const QRegularExpression uniformExpression("\\buniform\\s+[^;]+\\b" + QRegularExpression::escape(name) + "\\b");
+				if (!uniformExpression.match(source).hasMatch())
+					declarations += declaration + "\n";
+			};
+			for (int i = 0; i < 16; i++)
+				addUniformIfMissing("uniform sampler2D colortex" + QString::number(i) + ";", "colortex" + QString::number(i));
+			for (int i = 0; i < 3; i++)
+				addUniformIfMissing("uniform sampler2D depthtex" + QString::number(i) + ";", "depthtex" + QString::number(i));
+			for (const QString& declaration : {
+				QString("uniform sampler2D noisetex;"), QString("uniform sampler2D shadowtex0;"),
+				QString("uniform sampler2D shadowtex1;"), QString("uniform sampler2D shadowcolor0;"),
+				QString("uniform float viewWidth;"), QString("uniform float viewHeight;"),
+				QString("uniform vec2 view;"), QString("uniform float aspectRatio;"),
+				QString("uniform float frameTimeCounter;"), QString("uniform int frameCounter;"),
+				QString("uniform int worldTime;"), QString("uniform float rainStrength;"),
+				QString("uniform float wetness;"), QString("uniform int isEyeInWater;"),
+				QString("uniform vec3 cameraPosition;"), QString("uniform vec3 sunPosition;"),
+				QString("uniform vec3 shadowLightPosition;"), QString("uniform mat4 gbufferProjection;"),
+				QString("uniform mat4 gbufferProjectionInverse;"), QString("uniform mat4 gbufferModelView;"),
+				QString("uniform mat4 gbufferModelViewInverse;"), QString("uniform mat4 shadowProjection;"),
+				QString("uniform mat4 shadowModelView;") })
+			{
+				const qsizetype split = declaration.lastIndexOf(' ');
+				addUniformIfMissing(declaration, declaration.mid(split + 1).chopped(1));
+			}
+			fragmentSource = versionDirective + "#define FRAGMENT_SHADER\n#define OVERWORLD\n#define FINAL\n#define texture2D texture\n" + defines + declarations + source;
+		}
 
-		const QString vertexSource = QStringLiteral(
-			"#version 330 core\n"
+		const QString vertexSource = versionDirective + QStringLiteral(
 			"noperspective out vec2 texCoord;\n"
+			"out vec2 texcoord;\n"
 			"void main() {\n"
 			"  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
-			"  texCoord = p;\n"
+			"  texCoord = p; texcoord = p;\n"
 			"  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
 			"}\n");
 
@@ -696,7 +764,10 @@ namespace CppProject
 		finalProgram->setUniformValue("noisetex", 1);
 		finalProgram->setUniformValue("viewWidth", (float)source->size.width());
 		finalProgram->setUniformValue("viewHeight", (float)source->size.height());
-		finalProgram->setUniformValue("frameTimeCounter", 0.0f);
+		finalProgram->setUniformValue("view", QVector2D((float)source->size.width(), (float)source->size.height()));
+		finalProgram->setUniformValue("aspectRatio", (float)source->size.width() / std::max(1, source->size.height()));
+		finalProgram->setUniformValue("frameTimeCounter", runtimeTimer.isValid() ? runtimeTimer.elapsed() / 1000.0f : 0.0f);
+		finalProgram->setUniformValue("frameCounter", renderFrameCounter++);
 		finalProgram->setUniformValue("isEyeInWater", 0);
 		GFX->glActiveTexture(GL_TEXTURE0);
 		GFX->glBindTexture(GL_TEXTURE_2D, source->frameBuffer->glColorTexId);
