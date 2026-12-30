@@ -15,6 +15,8 @@ function render_fx_refresh(scenefx = true, postfx = true, hdr = false)
 		render_camera_ca && postfx && !hdr,
 		render_camera_distort && postfx && !hdr,
 		render_camera_heat_distortion && postfx && !hdr,
+		render_camera_vertex_snap && postfx && !hdr,
+		render_camera_black_lines && postfx && !hdr,
 		render_camera_cc && postfx && !hdr,
 		render_camera_grain && postfx && !hdr,
 		render_camera_vignette && postfx && !hdr,

@@ -55,6 +55,14 @@ function render_fx(finalsurf, scenefx = true, postfx = true, hdr = false)
 	if (render_camera_heat_distortion && postfx && !hdr)
 		finalsurf = render_fx_heat_distortion(finalsurf)
 	render_fx_update()
+
+	if (render_camera_vertex_snap && postfx && !hdr)
+		finalsurf = render_fx_vertex_snap(finalsurf)
+	render_fx_update()
+
+	if (render_camera_black_lines && postfx && !hdr)
+		finalsurf = render_fx_black_lines(finalsurf)
+	render_fx_update()
 	
 	// Color correction
 	if (render_camera_cc && postfx && !hdr)

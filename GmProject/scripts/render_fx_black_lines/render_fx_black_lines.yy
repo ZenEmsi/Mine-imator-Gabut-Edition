@@ -1,0 +1,9 @@
+{
+  "$GMScript":"v1",
+  "%Name":"render_fx_black_lines",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"render_fx_black_lines",
+  "parent":{"name":"Effects","path":"folders/Scripts/Render/Effects.yy",},
+  "resourceType":"GMScript","resourceVersion":"2.0",
+}

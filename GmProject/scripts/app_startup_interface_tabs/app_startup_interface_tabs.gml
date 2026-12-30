@@ -921,6 +921,13 @@ function app_startup_interface_tabs()
 			tbx_heat_distortion_speed.suffix = "%"
 			tbx_heat_distortion_scale = new_textbox_decimals()
 			tbx_heat_distortion_scale.suffix = "%"
+			tbx_vertex_snap_amount = new_textbox_integer()
+			tbx_black_lines_size = new_textbox_integer()
+			tbx_black_lines_size.suffix = "%"
+			tbx_black_lines_rotation = new_textbox_decimals()
+			tbx_black_lines_rotation.suffix = "°"
+			tbx_black_lines_offset_y = new_textbox_ninteger()
+			tbx_black_lines_offset_y.suffix = "%"
 			
 			tbx_blade_amount = new_textbox_integer()
 			tbx_blade_angle = new_textbox_ndecimals()

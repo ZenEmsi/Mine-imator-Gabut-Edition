@@ -5299,6 +5299,19 @@
 				"speed": "Speed",
 				"scale": "Scale"
 			},
+			"vertex_snap": "Vertex snap",
+			"vertex_snap/": {
+				"tip": "Pixelates the final image into a coarse grid for a retro 3D look.",
+				"amount": "Snap amount"
+			},
+			"black_lines": "Black lines",
+			"black_lines/": {
+				"tip": "Adds adjustable cinematic bars across the top and bottom of the image.",
+				"size": "Size",
+				"rotation": "Rotation",
+				"offset": "Vertical offset",
+				"color": "Color"
+			},
 			"aperture": "Aperture settings",
 			"aperture/": {
 				"tip": "Control aperture settings of the camera to adjust effect behavior.",

@@ -413,7 +413,12 @@ function app_startup_lists()
 		"COPY_BEND_OFFSET_Z",
 		"CAM_FX_HEAT_DISTORTION_STRENGTH",
 		"CAM_FX_HEAT_DISTORTION_SPEED",
-		"CAM_FX_HEAT_DISTORTION_SCALE"
+		"CAM_FX_HEAT_DISTORTION_SCALE",
+		"CAM_FX_VERTEX_SNAP_AMOUNT",
+		"CAM_FX_BLACK_LINES_SIZE",
+		"CAM_FX_BLACK_LINES_ROTATION",
+		"CAM_FX_BLACK_LINES_OFFSET_Y",
+		"CAM_FX_BLACK_LINES_COLOR"
 	)
 	
 	// Camera values
@@ -458,7 +463,9 @@ function app_startup_lists()
 		"vhs",
 		"pixelate",
 		"outline",
-		"heat_distortion"
+		"heat_distortion",
+		"vertex_snap",
+		"black_lines"
 	)
 	
 	camera_effect_value_range_list = ds_list_create()
@@ -478,7 +485,9 @@ function app_startup_lists()
 		[ e_value.CAM_FX_VHS_DISTORTION, e_value.CAM_FX_VHS_CHROMA_SHIFT ],
 		[ e_value.CAM_FX_PIXELATE_AMOUNT, e_value.CAM_FX_PIXELATE_AMOUNT ],
 		[ e_value.CAM_FX_OUTLINE_OUTER, e_value.CAM_FX_OUTLINE_COLOR ],
-		[ e_value.CAM_FX_HEAT_DISTORTION_STRENGTH, e_value.CAM_FX_HEAT_DISTORTION_SCALE ]
+		[ e_value.CAM_FX_HEAT_DISTORTION_STRENGTH, e_value.CAM_FX_HEAT_DISTORTION_SCALE ],
+		[ e_value.CAM_FX_VERTEX_SNAP_AMOUNT, e_value.CAM_FX_VERTEX_SNAP_AMOUNT ],
+		[ e_value.CAM_FX_BLACK_LINES_SIZE, e_value.CAM_FX_BLACK_LINES_COLOR ]
 	)
 	
 	camera_effect_legacy_name_list = ds_list_create()
@@ -497,6 +506,8 @@ function app_startup_lists()
 		"",
 		"CAM_VHS",
 		"CAM_VERTEX_SNAP",
+		"",
+		"",
 		"",
 		""
 	)

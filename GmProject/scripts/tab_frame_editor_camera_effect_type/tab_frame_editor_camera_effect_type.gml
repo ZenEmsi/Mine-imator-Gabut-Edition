@@ -487,6 +487,41 @@ function tab_frame_editor_camera_effect_type(fxtype)
 			}
 			break
 		}
+
+		case e_cam_fx.VERTEX_SNAP:
+		{
+			if (frame_editor_child_section("frame_editor/vertex_snap", nameprefix + "vertex_snap", nameprefix + "vertex_snap/tip"))
+			{
+				tab_collapse_start()
+				tab_control_meter()
+				draw_meter(nameprefix + "vertex_snap/amount", dx, dy, dw, tl_edit.value[e_value.CAM_FX_VERTEX_SNAP_AMOUNT], 1, 64, 16, 1, tab.camera_effects.tbx_vertex_snap_amount, action_tl_frame_cam_fx_vertex_snap_amount)
+				tab_next()
+				tab_collapse_end()
+			}
+			break
+		}
+
+		case e_cam_fx.BLACK_LINES:
+		{
+			if (frame_editor_child_section("frame_editor/black_lines", nameprefix + "black_lines", nameprefix + "black_lines/tip"))
+			{
+				tab_collapse_start()
+				tab_control_meter()
+				draw_meter(nameprefix + "black_lines/size", dx, dy, dw, round(tl_edit.value[e_value.CAM_FX_BLACK_LINES_SIZE] * 100), 0, 100, 10, 1, tab.camera_effects.tbx_black_lines_size, action_tl_frame_cam_fx_black_lines_size)
+				tab_next()
+				tab_control_dragger()
+				draw_dragger(nameprefix + "black_lines/rotation", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_BLACK_LINES_ROTATION], 0.1, -no_limit, no_limit, 0, 1, tab.camera_effects.tbx_black_lines_rotation, action_tl_frame_cam_fx_black_lines_rotation)
+				tab_next()
+				tab_control_dragger()
+				draw_dragger(nameprefix + "black_lines/offset", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_BLACK_LINES_OFFSET_Y] * 100, 0.1, -70, 70, 0, 1, tab.camera_effects.tbx_black_lines_offset_y, action_tl_frame_cam_fx_black_lines_offset)
+				tab_next()
+				tab_control_color()
+				draw_button_color(nameprefix + "black_lines/color", dx, dy, dw, tl_edit.value[e_value.CAM_FX_BLACK_LINES_COLOR], c_black, false, action_tl_frame_cam_fx_black_lines_color)
+				tab_next()
+				tab_collapse_end()
+			}
+			break
+		}
 		
 		case e_cam_fx.LIGHT_MANAGEMENT:
 		{
