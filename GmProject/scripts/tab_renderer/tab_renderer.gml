@@ -238,7 +238,7 @@ function tab_renderer()
 			draw_switch("render/shadows/jittered", dx, dy, rendererset.shadows_jittered, action_project_render_shadows_jittered)
 			tab_next()
 
-			if (!rendererset.shadows_jittered)
+			if (!rendererset.shadows_jittered || rendererset.ave_x)
 			{
 				tab_control_meter()
 				draw_meter("render/shadows/blur_quality", dx, dy, dw, rendererset.shadows_blur_quality, 0, 64, 20, 1, tab.tbx_shadows_blur_quality, action_project_render_shadows_blur_quality)
