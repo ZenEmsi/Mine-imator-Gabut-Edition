@@ -117,7 +117,79 @@ def save_skin(image, path):
 
 
 
-def mesh_data(obj, arm, indices, stream, keep_materials, textures, used):
+def face_sources(arm, objects):
+    """Recognize Ice Cube with hidden driver-controlled facial surfaces."""
+    if not arm.get("face_rig") or not any(o.name == "Head Faceless" for o in objects):
+        return {}
+    names = ["Mouth", "Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower"]
+    names += [side + part for side in ("Left ", "Right ")
+              for part in ("Eye", "Eye Upper", "Eye Lower", "Iris", "Eyebrow")]
+    sources = {name: bpy.context.scene.objects.get(name) for name in ("Eyewhites", "Eyes", "Eyebrows")}
+    if all(n in arm.data.bones for n in names) and all(
+            o and o.type == "MESH" and o.find_armature() == arm and o not in objects
+            for o in sources.values()):
+        return sources
+    return {}
+
+
+def face_atlas(image):
+    # Blender pixel rows start at the bottom. Keep the original skin at the top.
+    width, height = image.size
+    colors = [(0.96, 0.96, 1, 1), (0.04, 0.022, 0.012, 1),
+              (0.025, 0.009, 0.004, 1), (0.065, 0.008, 0.012, 1)]
+    atlas = bpy.data.images.new("Facial materials", width, height + 8, alpha=True, float_buffer=True)
+    row = [c for x in range(width) for c in colors[x*4//width]]
+    atlas.pixels[:] = row * 8 + list(image.pixels[:])
+    return atlas
+
+
+def face_meshes(arm, sources, stream, used, height):
+    bones = arm.data.bones
+    ids = {b.name: i for i,b in enumerate(bones)}
+
+    def vertex(point, control, color):
+        i = ids[control]
+        used.add(i)
+        stream.write(struct.pack("<8fIIf", *(point*16), 0, -1, 0,
+                                 (color+.5)/4, 1-4/height, 1, i, 1.0))
+
+    def info(name, count):
+        return dict(name=name, transform=flat(Matrix.Identity(4)), materials=[dict(name=name, images=[])],
+                    triangles=count, material_indices=[0]*count)
+
+    # Hidden objects can have stale world matrices with auto-execution disabled.
+    # Use the local mesh offsets and the corresponding rest controls instead.
+    for color, (name, obj) in enumerate(sources.items()):
+        mesh = obj.data
+        mesh.calc_loop_triangles()
+        origin = bones["Head"].head_local.copy()
+        origin.z = bones["Left Eye"].head_local.z + (.1 if name == "Eyebrows" else .05 if name == "Eyewhites" else 0)
+        for tri in mesh.loop_triangles:
+            for j in tri.vertices:
+                v = mesh.vertices[j]
+                side = "Left " if v.co.x > 0 else "Right "
+                control = side + ("Eye" if color == 0 else "Iris" if color == 1 else "Eyebrow")
+                pos = origin + v.co
+                pos.y = bones[side+"Eye"].head_local.y - .003*(color+1)
+                if color == 2:
+                    pos.y += v.co.y
+                vertex(pos, control, color)
+        yield info(name, len(mesh.loop_triangles))
+
+    # A thin opening with movable corners and independent upper/lower edges.
+    for corner, order in (("Mouth Right", (0,1,2)), ("Mouth Left", (0,2,1))):
+        for j in order:
+            control = (corner, "Mouth Lower", "Mouth Upper")[j]
+            p = bones[control].head_local.copy()
+            p.z += (0, -.012, .012)[j]
+            p.y -= .005
+            vertex(p, control, 3)
+    yield info("Mouth opening", 2)
+
+
+
+
+def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, vscale=1):
     mesh = obj.data
     mesh.calc_loop_triangles()
     if hasattr(mesh, "calc_normals_split"):
@@ -154,7 +226,7 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used):
             u, v = uv.data[i].uv if uv else (0, 0)
             weights = cache[vertex.index]
             total = sum(w for _, w in weights)
-            stream.write(struct.pack("<8fI", *pos, *normal, u, 1-v, len(weights)))
+            stream.write(struct.pack("<8fI", *pos, *normal, u, (1-v)*vscale, len(weights)))
             for bone, weight in weights:
                 used.add(bone)
                 stream.write(struct.pack("<If", bone, weight/total))
@@ -177,10 +249,11 @@ def wire_control(pose):
     return [v for edge in shape.data.edges for i in edge.vertices for v in points[i]]
 
 
-def control_profile(arm, bones, tracks, used):
+def control_profile(arm, bones, tracks, used, has_face=False):
     index = {b.name:i for i,b in enumerate(bones)}
     chains = []
     visible = set()
+    facial = []
     # Recognize the Ice Cube constraint layout, independent of object names.
     # Other armatures retain their original vertex groups and rest transforms.
     for p in arm.pose.bones:
@@ -213,7 +286,11 @@ def control_profile(arm, bones, tracks, used):
         pose = arm.pose.bones[b.name]
         show = not b.hide and (not b.collections or any(c.is_visible_effectively for c in b.collections))
         if chains:
-            show = i in visible or b.name in {"Head","Root","Body","Body Top Bend","Waist",
+            face = has_face and (b.name in {"Mouth", "Mouth Upper", "Mouth Lower", "Mouth Left", "Mouth Right"}
+                    or b.name in {side+part for side in ("Left ", "Right ") for part in ("Eye", "Iris", "Eyebrow")})
+            if face:
+                facial.append(i)
+            show = face or i in visible or b.name in {"Head","Root","Body","Body Top Bend","Waist",
                                               "Hip","Left Shoulder","Right Shoulder","Head Squish"}
         if show:
             points = wire_control(pose)
@@ -223,7 +300,9 @@ def control_profile(arm, bones, tracks, used):
                                           0x5050ff if b.name.startswith("Right ") else 0x55dc86)
         if chains or used:
             tracks[i]["rig_control"] = not ("rig_wire" in tracks[i] or (not chains and i in used))
-    return dict(chains=chains, head=index.get("Head",-1), squish=index.get("Head Squish",-1),
+        if chains and tracks[i]["rig_control"] and b.name != "root_scale":
+            tracks[i]["rig_helper"] = True
+    return dict(chains=chains, face=facial, head=index.get("Head",-1), squish=index.get("Head Squish",-1),
                 chest=index.get("Body Top Bend",-1), torso=index.get("Body Bendy",-1))
 
 
@@ -266,8 +345,16 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                                      connected=b.use_connect, hidden=b.hide, deform=b.use_deform))
                 stream.write(struct.pack("<16f", *flat(convert(rest).inverted())))
             associated = []
+            sources = {}
             if meshes:
-                for obj in associated_meshes(scene, arm, warnings):
+                objects = list(associated_meshes(scene, arm, warnings))
+                sources = face_sources(arm, objects) if hierarchy and materials and textures else {}
+                vscale = 1
+                if sources:
+                    skin = next((im for o in objects if (im := diffuse_image(o))), None)
+                    if skin:
+                        vscale = skin.size[1]/(skin.size[1]+8)
+                for obj in objects:
                     if any(cages(obj,arm)):
                         warnings.add("Lattice weights are projected to bones. Spline constraints and corrective cages are approximated.")
                     image = diffuse_image(obj) if materials and textures else None
@@ -281,12 +368,16 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         warnings.add("Modifiers, masks, envelopes and preserve volume are not evaluated.")
                     if obj.data.shape_keys:
                         warnings.add("Only base geometry is imported for shape keys.")
-                    associated.append(mesh_data(obj, arm, indices, stream, materials, textures, used))
+                    associated.append(mesh_data(obj, arm, indices, stream, materials, textures, used, vscale))
                     if obj.material_slots and not image:
                         warnings.add("Procedural materials use native shape shading.")
+                if sources and skin:
+                    skin = face_atlas(skin)
+                    associated.extend(face_meshes(arm, sources, stream, used, skin.size[1]))
+                    warnings.add("Ice Cube uses native eye and brow meshes with simplified colors and mouth controls.")
             if arm.animation_data or any(p.constraints for p in arm.pose.bones):
                 warnings.add("Actions and constraints are omitted. Bones start at rest.")
-            profile = control_profile(arm, bones, tracks[-len(bones):], used) if hierarchy else {}
+            profile = control_profile(arm, bones, tracks[-len(bones):], used, bool(sources and skin)) if hierarchy else {}
             root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, meshes=associated, controls=profile),
                                               ensure_ascii=False, allow_nan=False)
         tex = "null"

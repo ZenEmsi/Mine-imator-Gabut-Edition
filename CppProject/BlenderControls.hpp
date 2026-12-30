@@ -20,6 +20,7 @@ struct BlenderControls
         QVector<int> spline;
     };
     QVector<Limb> limbs;
+    QVector<int> face;
     QVector<Mat> rest;
     QHash<int,Mat> display;
     QHash<int,int> modes;
@@ -45,6 +46,8 @@ struct BlenderControls
         if (limbs.isEmpty()) return;
         for (const auto& m : bind) rest.append(m.inverted());
         head=index(profile["head"]);
+        for (auto item : profile["face"].toArray())
+            if (index(item)>=0 && index(item)!=head) face.append(index(item));
         squish=index(profile["squish"]);
         chest=index(profile["chest"]);
         torso=index(profile["torso"]);
@@ -144,6 +147,11 @@ struct BlenderControls
                 Mat stretch;
                 stretch.scale(1.f/std::sqrt(scale),scale,1.f/std::sqrt(scale));
                 palette[head]=raw[head]*rest[head]*stretch*rest[head].inverted();
+                Mat correction=palette[head]*raw[head].inverted();
+                for (int i : face) {
+                    palette[i]=correction*raw[i];
+                    show(i,palette[i]);
+                }
             }
         }
         if (torso>=0 && chest>=0 && head>=0) {

@@ -29,6 +29,7 @@ function project_load_timeline(map)
 					array_push(rig_wire, value_get_real(wirelist[|w], 0))
 			}
 			rig_control = value_get_real(map[?"rig_control"], false)
+			rig_helper = value_get_real(map[?"rig_helper"], false)
 			rig_rest = value_get_string(map[?"rig_rest"])
 			rig_bind = blender_rest(rig_rest)
 			rig_index = value_get_real(map[?"rig_index"], -2)

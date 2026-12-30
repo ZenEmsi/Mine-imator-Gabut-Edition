@@ -7,6 +7,10 @@ function tl_update_list_filter(tl)
 	if (tl.placed || tl.parent_is_placed)
 		return false
 
+	// Keep solver bones in the hierarchy and expose them in name searches.
+	if (tl.rig_helper && app.timeline_search = "")
+		return false
+
 	// Ghost timeline filter
 	if (app.setting_timeline_hide_ghosts && tl.ghost)
 		return false

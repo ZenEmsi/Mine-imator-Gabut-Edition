@@ -51,6 +51,17 @@ int main()
     pose[2].translate(-1,0,0);
     rig.evaluate(pose,Mat());
     if (Rig::changed(pose[11])) return 9;
-    std::puts("PASS rest, IK reach, end position, pole reversal and FK");
+    Rig facial;
+    bind[6]=Mat();
+    bind[7]=Mat();
+    bind[7].translate(0,-2,0);
+    facial.load(QJsonObject{{"chains",QJsonArray{limb}},{"head",6},{"squish",7},
+                            {"face",QJsonArray{5}}},bind);
+    pose.fill(Mat());
+    pose[7].translate(0,-1,0);
+    pose[5].translate(0,.5f,0);
+    facial.evaluate(pose,Mat());
+    if (std::abs(pose[5].map(V(0,1,0)).y()-.75f)>.0001f) return 10;
+    std::puts("PASS rest, IK reach, end position, pole reversal, FK and face stretch");
     return 0;
 }
