@@ -30,6 +30,11 @@ function project_load_timeline(map)
 			}
 			rig_control = value_get_real(map[?"rig_control"], false)
 			rig_helper = value_get_real(map[?"rig_helper"], false)
+			rig_mode_target = value_get_string(map[?"rig_mode_target"], "")
+			rig_mode_role = value_get_real(map[?"rig_mode_role"], 0)
+			rig_mode_hidden = value_get_real(map[?"rig_mode_hidden"], false)
+			rig_mode_gizmo_hidden = value_get_real(map[?"rig_mode_gizmo_hidden"], false)
+			rig_ik_default = value_get_real(map[?"rig_ik_default"], false)
             rig_tool = value_get_real(map[?"rig_tool"], 0)
 			rig_rest = value_get_string(map[?"rig_rest"])
 			rig_bind = blender_rest(rig_rest)
@@ -549,3 +554,4 @@ function project_load_timeline(map)
 		}
 	}
 }
+

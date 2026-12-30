@@ -36,6 +36,14 @@ int main()
     pose[2].translate(8,0,0);
     rig.evaluate(pose,Mat());
     if ((pose[9].map(V(2,0,0))-V(2,0,0)).length()>.0001f) return 6;
+    auto stretching=limb;
+    stretching.insert("stretch",true);
+    Rig stretchRig;
+    stretchRig.load(QJsonObject{{"chains",QJsonArray{stretching}}},bind);
+    pose.fill(Mat());
+    pose[2].translate(8,0,0);
+    stretchRig.evaluate(pose,Mat());
+    if ((pose[11].map(V(2,0,0))-V(10,0,0)).length()>.001f) return 20;
     pose.fill(Mat());
     pose[0].rotate(90,0,0,1);
     pose[1]=pose[0];
@@ -112,3 +120,4 @@ int main()
     std::puts("PASS limb IK/FK, face stretch, independent blink and mouth panel under rotation");
     return 0;
 }
+

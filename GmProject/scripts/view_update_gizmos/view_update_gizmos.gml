@@ -84,7 +84,7 @@ function view_update_gizmos(view, cam)
 					with (app)
 					{
 						var tl = other.id;
-						if (tl.hide || !tl.value_inherit[e_value.VISIBLE])
+						if (tl.hide || tl.rig_mode_hidden || tl.rig_mode_gizmo_hidden || !tl.value_inherit[e_value.VISIBLE])
 							continue
 					
 						if ((tl.selected || tl.parent_is_selected) && place_selection)
@@ -319,3 +319,4 @@ function view_update_gizmos(view, cam)
 	view.surface_mouseon = prevmouseon
 	content_mouseon = prevmouseon
 }
+

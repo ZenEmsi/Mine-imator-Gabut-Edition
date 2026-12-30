@@ -15,6 +15,23 @@ function rig_detail_hidden(track)
     return ownertrack != null && !ownertrack.rig_details
 }
 
+function rig_mode_apply(track, targetid, useik)
+{
+	if (track.rig_mode_target = targetid && track.rig_mode_role > 0)
+	{
+		track.rig_mode_hidden = false
+		if (track.rig_mode_role = 1)
+			track.rig_mode_hidden = !useik
+		else if (track.rig_mode_role = 2)
+			track.rig_mode_hidden = useik
+		track.rig_mode_gizmo_hidden = track.rig_mode_hidden
+		if (track.rig_mode_role = 3)
+			track.rig_mode_gizmo_hidden = !useik
+	}
+	for (var i = 0; i < ds_list_size(track.tree_list); i++)
+		rig_mode_apply(track.tree_list[|i], targetid, useik)
+}
+
 function action_rig_details(unused)
 {
     var ownertrack = rig_root_for(tl_edit);
@@ -39,6 +56,13 @@ function action_rig_mode(mode)
 		with (history_save_var_start(action_rig_mode, false))
 			history_save_var(tl_edit, tl_edit.rig_solver, mode)
 		tl_edit.rig_solver = mode
+	}
+	var ownertrack = rig_root_for(tl_edit)
+	if (ownertrack != null)
+	{
+		var useik = tl_edit.rig_solver = 2 || (tl_edit.rig_solver = 0 && tl_edit.rig_ik_default)
+		rig_mode_apply(ownertrack, tl_edit.save_id, useik)
+		tl_update_list()
 	}
 	render_world_changed()
 }
@@ -128,3 +152,4 @@ function tab_frame_editor_transform()
 	// Path point settings
 	tab_frame_editor_path_point()
 }
+

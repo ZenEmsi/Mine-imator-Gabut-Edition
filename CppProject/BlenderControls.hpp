@@ -16,10 +16,15 @@ struct BlenderControls
     using V = QVector3D;
     struct Limb {
         int upper, lower, target, pole, end, twist, base, root, roll, tip;
-        bool ik;
+        bool ik, stretch;
         QVector<int> spline;
     };
+    struct MouthSegment {
+        int bone, round;
+        V sourceMin, sourceMax, targetMin, targetMax;
+    };
     QVector<Limb> limbs;
+    QVector<MouthSegment> mouthSegments;
     QVector<int> face;
     QHash<QString,int> drivers;
     QVector<Mat> rest;
@@ -37,7 +42,7 @@ struct BlenderControls
             auto c=value.toObject();
             Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),
                       index(c["end"]),index(c["twist"]),index(c["base"]),index(c["root"]),
-                      index(c["roll"]),index(c["tip"]),c["ik"].toBool(),{}};
+                      index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{}};
             if (limb.upper<0 || limb.lower<0 || limb.target<0 || limb.pole<0 ||
                 limb.end<0 || limb.twist<0 || limb.base<0 || limb.root<0) continue;
             for (auto item : c["spline"].toArray())
@@ -52,6 +57,17 @@ struct BlenderControls
         auto map=profile["drivers"].toObject();
         for (auto it=map.begin(); it!=map.end(); ++it)
             if (index(it.value())>=0) drivers.insert(it.key(),index(it.value()));
+        for (auto value : profile["mouth_segments"].toArray()) {
+            auto item=value.toObject();
+            auto vector=[](QJsonValue value) {
+                auto a=value.toArray();
+                return a.size()==2 ? V(a[0].toDouble()*16.f,a[1].toDouble()*16.f,0) : V();
+            };
+            int bone=index(item["bone"]), round=index(item["round"]);
+            if (bone>=0 && round>=0)
+                mouthSegments.append({bone,round,vector(item["source_min"]),vector(item["source_max"]),
+                                      vector(item["target_min"]),vector(item["target_max"])});
+        }
         for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",
                 "Left Eye Blink","Right Eye Blink","Mouth Control","Mouth","Mouth Upper",
                 "Mouth Lower","Mouth Left","Mouth Right","Teeth Upper","Teeth Lower",
@@ -185,6 +201,12 @@ struct BlenderControls
                 float height=std::sqrt(qMax(0.f,a*a-along*along));
                 if (reach>=a+b-0.00001f) height=0;
                 V joint=start+dir*along+side.normalized()*height;
+                // Blender's IK stretch extends both bones uniformly once the
+                // goal passes their combined rest length. Keep each joint
+                // transform anchored at its own rest pivot.
+                float stretch=c.stretch && delta.length()>a+b ? delta.length()/(a+b) : 1.f;
+                if (stretch>1.f) joint=start+dir*(a*stretch);
+                V solvedEnd=start+dir*(stretch>1.f ? delta.length() : reach);
                 // The leg IK pole is a child of the foot control. Matching
                 // segment directions alone loses axial rotation when turning
                 // a straight leg. Match the bend plane normal as well.
@@ -205,10 +227,27 @@ struct BlenderControls
                     twist.translate(-origin);
                     return twist*swing;
                 };
-                upper=base*orientSegment(start,mid-start,joint-start);
+                auto segment=[&](V origin,V from,V to) {
+                    Mat result=orientSegment(origin,from,to);
+                    if (stretch>1.f) {
+                        V axis=from.normalized();
+                        Mat scale;
+                        for (int row=0;row<3;++row)
+                            for (int col=0;col<3;++col)
+                                scale(row,col)=(row==col ? 1.f : 0.f)+(stretch-1.f)*axis[row]*axis[col];
+                        Mat around;
+                        around.translate(origin);
+                        around=around*scale;
+                        Mat inverse;
+                        inverse.translate(-origin);
+                        result=result*around*inverse;
+                    }
+                    return result;
+                };
+                upper=base*segment(start,mid-start,joint-start);
                 Mat shift;
                 shift.translate(joint-mid);
-                lower=base*shift*orientSegment(mid,tip-mid,start+dir*reach-joint);
+                lower=base*shift*segment(mid,tip-mid,solvedEnd-joint);
                 show(c.upper,upper);
                 show(c.lower,lower);
             }
@@ -281,6 +320,22 @@ struct BlenderControls
             shift(bottom,0,-2.4f*open+.8f*lift);
             shift(drivers["Mouth Left"],width,-.88f*open+.48f*lift);
             shift(drivers["Mouth Right"],-width,-.88f*open+.48f*lift);
+            for (const MouthSegment& segment : mouthSegments) {
+                V input=drag;
+                V delta;
+                for (int axis=0;axis<2;++axis) {
+                    float lo=segment.sourceMin[axis], hi=segment.sourceMax[axis];
+                    if (std::abs(hi-lo)<.00001f) continue;
+                    float t=qBound(0.f,(input[axis]-lo)/(hi-lo),1.f);
+                    delta[axis]=segment.targetMin[axis]+(segment.targetMax[axis]-segment.targetMin[axis])*t;
+                }
+                float amount=qBound(0.f,-offset(segment.round,panel).y()/1.6f,1.f);
+                Mat basis=raw[segment.bone]*rest[segment.bone];
+                Mat move;
+                move.translate(delta.x()*amount,delta.y()*amount,0);
+                palette[segment.bone]=basis*move*basis.inverted()*raw[segment.bone];
+                show(segment.bone,palette[segment.bone]);
+            }
             auto localY=[&](int i){return inv.map(palette[i].map(pivot(i))).y();};
             float high=localY(top), low=localY(bottom);
             float gap=qMax(0.f,high-low);
@@ -319,3 +374,4 @@ struct BlenderControls
     }
 };
 }
+
