@@ -22,7 +22,9 @@ function shader_high_ssao_set(wid, hei)
 	
 	if (render_ave_x)
 	{
-		var taps = clamp(round(render_ave_settings.ave_ao_taps / 2) * 2, 2, 64);
+		// Keep the effective shader sample count in sync with the AVE-X control
+		// and shader array. The previous 64-tap cap made higher UI/preset values inert.
+		var taps = clamp(round(render_ave_settings.ave_ao_taps / 2) * 2, 8, 256);
 		render_set_uniform_int(e_uniform.SAMPLE_AMOUNT, taps)
 		if (array_length(render_ave_kernel) != taps * 3)
 			render_ave_kernel = render_generate_sample_kernel(taps)

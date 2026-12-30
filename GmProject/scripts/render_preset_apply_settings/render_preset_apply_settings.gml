@@ -52,7 +52,7 @@ function render_preset_apply_settings(settings, renderer)
 			case "ave_stride": realisticset.ave_stride = clamp(val, 0, 32); break
 			case "ave_contact": realisticset.ave_contact = clamp(val, 0, 1); break
 			case "ave_smooth": realisticset.ave_smooth = clamp(val, 0, 2); break
-			case "ave_ao_taps": realisticset.ave_ao_taps = clamp(val, 0, 64); break
+			case "ave_ao_taps": realisticset.ave_ao_taps = clamp(round(val / 2) * 2, 8, 256); break
 			case "ave_blur_taps": realisticset.ave_blur_taps = clamp(val, 0, 27); break
 			case "ave_occlusion": realisticset.ave_occlusion = clamp(val, 0, 100000); break
 			case "ave_mix_high": realisticset.ave_mix_high = clamp(val, 0, 1); break
