@@ -1,6 +1,7 @@
 function json_load_string()
 {
-	var str = "";
+	var str = buffer_ascii_run(buffer_current);
+	json_column += string_length(str)
 	
 	while (true)
 	{

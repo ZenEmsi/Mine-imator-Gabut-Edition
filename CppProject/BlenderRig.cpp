@@ -1,5 +1,16 @@
+#include <QCheckBox>
+#include <QDialogButtonBox>
+#include <QVBoxLayout>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QDataStream>
+#include <QProcess>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <memory>
 #include "Generated/Scripts.hpp"
-#include <QtCore>
 #include <QMatrix4x4>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -29,9 +40,9 @@ struct Skin {
         QDataStream in(bytes);
         in.setByteOrder(QDataStream::LittleEndian);
         in.setFloatingPointPrecision(QDataStream::SinglePrecision);
-        quint32 magic, count;
+        quint32 magic=0, count=0;
         in >> magic >> count;
-        if (!count || count > unsigned((bytes.size()-8)/64) || bytes.size()<8) return false;
+        if (bytes.size()<8 || !count || count > unsigned((bytes.size()-8)/64)) return false;
         bind.resize(count);
         pose.resize(count);
         palette.resize(count);
@@ -129,7 +140,12 @@ bool assemble(QDir dir, QJsonObject& doc)
 }
 }
 
-StringType blender_import(StringType filename, BoolType redo)
+StringType blender_snapshot()
+{
+    return QString::fromLatin1(readFile(staging->filePath("import.miobject")));
+}
+
+StringType blender_import(StringType filename, StringType snapshot)
 {
     staging.reset(new QTemporaryDir);
     auto fail=[](QString reason)->StringType {
@@ -139,6 +155,13 @@ StringType blender_import(StringType filename, BoolType redo)
     };
     if (!staging->isValid()) return fail("Cannot create temporary directory.");
     QDir dir(staging->path());
+    if (!snapshot.IsEmpty()) {
+        QFile saved(dir.filePath("import.miobject"));
+        auto bytes=snapshot.QStr().toLatin1();
+        if (!saved.open(QIODevice::WriteOnly) || saved.write(bytes)!=bytes.size() || !saved.flush())
+            return fail("Cannot restore Blender import.");
+        return saved.fileName();
+    }
     QSettings settings("Mine-imator","BlenderRig");
     QString exe=qEnvironmentVariable("BLENDER_EXECUTABLE",settings.value("path").toString());
     if (exe.isEmpty()) exe=QStandardPaths::findExecutable("blender");
@@ -147,12 +170,32 @@ StringType blender_import(StringType filename, BoolType redo)
         if (exe.isEmpty()) { staging.reset(); return ""; }
         settings.setValue("path",exe);
     }
-    if (!redo) {
-        auto choice=QMessageBox::question(nullptr,"Import Blender Rig","Include associated meshes? Choose No for bones only.",
-            QMessageBox::Yes|QMessageBox::No|QMessageBox::Cancel);
-        if (choice==QMessageBox::Cancel) { staging.reset(); return ""; }
-        settings.setValue("mesh",choice==QMessageBox::Yes);
+    QDialog options;
+    options.setWindowTitle("Import Blender Rig (.blend)");
+    QVBoxLayout layout(&options);
+    QCheckBox meshes("Import associated meshes");
+    QCheckBox materials("Keep material references");
+    QCheckBox textures("Keep texture paths");
+    QCheckBox hierarchy("Preserve bone hierarchy");
+    QCheckBox transforms("Preserve armature world transforms");
+    for (auto box : {&meshes,&materials,&textures,&hierarchy,&transforms}) {
+        box->setChecked(true);
+        layout.addWidget(box);
     }
+    auto enable = [&]() {
+        materials.setEnabled(meshes.isChecked());
+        textures.setEnabled(meshes.isChecked() && materials.isChecked());
+    };
+    QObject::connect(&meshes,&QCheckBox::toggled,&options,enable);
+    QObject::connect(&materials,&QCheckBox::toggled,&options,enable);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+    layout.addWidget(&buttons);
+    QObject::connect(&buttons,&QDialogButtonBox::accepted,&options,&QDialog::accept);
+    QObject::connect(&buttons,&QDialogButtonBox::rejected,&options,&QDialog::reject);
+    if (!options.exec()) { staging.reset(); return ""; }
+    QStringList flags;
+    for (auto box : {&meshes,&materials,&textures,&hierarchy,&transforms})
+        flags << (box->isChecked() && box->isEnabled() ? "1" : "0");
     QString script=dir.filePath("extract.py");
     if (!QFile::copy(":/BlenderRig.py",script)) return fail("Cannot unpack Blender processor.");
     QProcess process;
@@ -164,7 +207,7 @@ StringType blender_import(StringType filename, BoolType redo)
     QObject::connect(&process,&QProcess::errorOccurred,&progress,&QDialog::reject);
     process.start(exe,QStringList{"--background","--factory-startup","--disable-autoexec",
         QFileInfo(filename.QStr()).absoluteFilePath(),"--python-exit-code","1","--python",script,
-        "--",dir.path(),settings.value("mesh").toBool() ? "mesh":"bones"});
+        "--",dir.path(),flags.join(",")});
     if (!progress.exec()) {
         bool cancelled=progress.wasCanceled();
         process.kill();
@@ -182,7 +225,14 @@ StringType blender_import(StringType filename, BoolType redo)
     for (auto warning : doc["warnings"].toArray()) warnings<<warning.toString();
     if (!warnings.isEmpty()) QMessageBox::information(nullptr,"Blender Rig",warnings.join("\n"));
     QFile file(dir.filePath("import.miobject"));
-    auto bytes=QJsonDocument(doc).toJson(QJsonDocument::Compact);
+    // The native project parser reads bytes and expects escaped Unicode
+    auto json=QString::fromUtf8(QJsonDocument(doc).toJson(QJsonDocument::Compact));
+    QByteArray bytes;
+    bytes.reserve(json.size());
+    for (QChar c : json) {
+        if (c.unicode()<128) bytes.append(c.toLatin1());
+        else bytes.append(QString("\\u%1").arg(c.unicode(),4,16,QChar('0')).toLatin1());
+    }
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.flush())
         return fail("Cannot write rig package.");
     return file.fileName();

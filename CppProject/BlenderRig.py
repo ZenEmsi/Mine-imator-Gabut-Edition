@@ -26,12 +26,12 @@ def uid():
 def timeline(name, parent, index, template, rest):
     return dict(id=uid(), name=name, parent=parent, parent_tree_index=index,
                 type="cube", temp=template, has_temp=True, animated=True,
-                tree_extend=True, default_values={}, keyframes={"0": {}},
+                tree_extend=True, scale_resize=False, default_values={}, keyframes={"0": {}},
                 inherit=dict(position=True, rotation=True, scale=True, rot_point=False),
                 rig_rest=json.dumps(flat(convert(rest)), allow_nan=False))
 
 
-def mesh_data(obj, arm, indices, stream):
+def mesh_data(obj, arm, indices, stream, keep_materials, textures):
     mesh = obj.data
     mesh.calc_loop_triangles()
     if hasattr(mesh, "calc_normals_split"):
@@ -41,10 +41,10 @@ def mesh_data(obj, arm, indices, stream):
     groups = {g.index: indices[g.name] for g in obj.vertex_groups if g.name in indices}
     uv = mesh.uv_layers.active
     materials = []
-    for slot in obj.material_slots:
+    for slot in (obj.material_slots if keep_materials else []):
         mat = slot.material
         images = [bpy.path.abspath(n.image.filepath) for n in mat.node_tree.nodes
-                  if n.type == "TEX_IMAGE" and n.image] if mat and mat.use_nodes else []
+                  if n.type == "TEX_IMAGE" and n.image] if textures and mat and mat.use_nodes else []
         materials.append(dict(name=slot.name, images=images))
     faces = []
     for tri in mesh.loop_triangles:
@@ -65,7 +65,7 @@ def mesh_data(obj, arm, indices, stream):
                 triangles=len(faces), material_indices=faces)
 
 
-def export(folder, meshes=True):
+def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, transforms=True):
     scene = bpy.context.scene
     arms = [o for o in scene.objects if o.type == "ARMATURE" and o.data.bones]
     if not arms:
@@ -77,7 +77,7 @@ def export(folder, meshes=True):
     tracks = []
     warnings = set()
     for number, arm in enumerate(arms):
-        root = timeline(arm.name, "root", number, template, arm.matrix_world)
+        root = timeline(arm.name, "root", number, template, arm.matrix_world if transforms else Matrix.Identity(4))
         root["rig_index"] = -1
         tracks.append(root)
         bones = list(arm.data.bones)
@@ -88,9 +88,9 @@ def export(folder, meshes=True):
             stream.write(struct.pack("<4sI", b"MIR1", len(bones)))
             for i, b in enumerate(bones):
                 rest = b.matrix_local
-                local = b.parent.matrix_local.inverted() @ rest if b.parent else rest
-                parent = ids[b.parent.name] if b.parent else root["id"]
-                track = timeline(b.name, parent, i, template, local)
+                local = b.parent.matrix_local.inverted() @ rest if hierarchy and b.parent else rest
+                parent = ids[b.parent.name] if hierarchy and b.parent else root["id"]
+                track = timeline(b.name, parent, -1, template, local)
                 track.update(id=ids[b.name], rig_index=i, rig_length=b.length*16)
                 tracks.append(track)
                 if b.use_deform:
@@ -109,9 +109,9 @@ def export(folder, meshes=True):
                         warnings.add("Modifiers, masks, envelopes and preserve volume are not evaluated.")
                     if obj.data.shape_keys:
                         warnings.add("Only base geometry is imported for shape keys.")
-                    associated.append(mesh_data(obj, arm, indices, stream))
+                    associated.append(mesh_data(obj, arm, indices, stream, materials, textures))
                     if obj.material_slots:
-                        warnings.add("Material and texture references are retained. Shading uses the native shape material.")
+                        warnings.add("Shading uses the native shape material.")
             if arm.animation_data or any(p.constraints for p in arm.pose.bones):
                 warnings.add("Actions and constraints are omitted. Bones start at rest.")
             root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, meshes=associated),
@@ -126,7 +126,7 @@ def export(folder, meshes=True):
 if __name__ == "__main__":
     folder, mode = sys.argv[sys.argv.index("--")+1:]
     try:
-        export(Path(folder), mode == "mesh")
+        export(Path(folder), *(flag == "1" for flag in mode.split(",")))
     except Exception as exc:
         Path(folder, "error.txt").write_text(str(exc), "utf8")
         raise

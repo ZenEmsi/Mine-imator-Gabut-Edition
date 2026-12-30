@@ -23,7 +23,7 @@ function asset_load(fn = "")
 			fn = file_dialog_open_asset()
 	}
 	
-	if (fn = "" || !file_exists_lib(fn))
+	if (fn = "" || (!(history_redo && string_lower(filename_ext(fn)) = ".blend") && !file_exists_lib(fn)))
 		return false
 	
 	var ext = string_lower(filename_ext(fn));
@@ -31,7 +31,7 @@ function asset_load(fn = "")
 	var isblend = (ext = ".blend");
 	if (isblend)
 	{
-		fn = blender_import(fn, history_redo)
+		fn = blender_import(fn, history_redo ? history_data.rig_snapshot : "")
 		if (fn = "")
 			return false
 		ext = ".miobject"
@@ -128,7 +128,7 @@ function asset_load(fn = "")
 	}
 	
 	var hobj = null;
-	if (!history_redo)
+	if (!history_redo && !isblend)
 		hobj = history_set(asset_load)
 	
 	// Post 1.1.0 (JSON)
@@ -138,7 +138,19 @@ function asset_load(fn = "")
 		log("Opening asset", fn)
 		rootmap = project_load_start(fn)
 		if (isblend)
+		{
+			if (rootmap != null)
+			{
+				if (history_redo)
+					hobj = history_data
+				else
+				{
+					hobj = history_set(asset_load)
+					hobj.rig_snapshot = blender_snapshot()
+				}
+			}
 			blender_cleanup()
+		}
 		if (rootmap = null)
 			return false
 	}
