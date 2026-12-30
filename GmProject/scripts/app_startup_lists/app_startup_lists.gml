@@ -410,7 +410,10 @@ function app_startup_lists()
 		"COPY_BEND_Z",
 		"COPY_BEND_OFFSET_X",
 		"COPY_BEND_OFFSET_Y",
-		"COPY_BEND_OFFSET_Z"
+		"COPY_BEND_OFFSET_Z",
+		"CAM_FX_HEAT_DISTORTION_STRENGTH",
+		"CAM_FX_HEAT_DISTORTION_SPEED",
+		"CAM_FX_HEAT_DISTORTION_SCALE"
 	)
 	
 	// Camera values
@@ -454,7 +457,8 @@ function app_startup_lists()
 		"motion_blur",
 		"vhs",
 		"pixelate",
-		"outline"
+		"outline",
+		"heat_distortion"
 	)
 	
 	camera_effect_value_range_list = ds_list_create()
@@ -473,7 +477,8 @@ function app_startup_lists()
 		[ e_value.CAM_FX_MOTION_BLUR_STRENGTH, e_value.CAM_FX_MOTION_BLUR_STRENGTH ],
 		[ e_value.CAM_FX_VHS_DISTORTION, e_value.CAM_FX_VHS_CHROMA_SHIFT ],
 		[ e_value.CAM_FX_PIXELATE_AMOUNT, e_value.CAM_FX_PIXELATE_AMOUNT ],
-		[ e_value.CAM_FX_OUTLINE_OUTER, e_value.CAM_FX_OUTLINE_COLOR ]
+		[ e_value.CAM_FX_OUTLINE_OUTER, e_value.CAM_FX_OUTLINE_COLOR ],
+		[ e_value.CAM_FX_HEAT_DISTORTION_STRENGTH, e_value.CAM_FX_HEAT_DISTORTION_SCALE ]
 	)
 	
 	camera_effect_legacy_name_list = ds_list_create()
@@ -492,6 +497,7 @@ function app_startup_lists()
 		"",
 		"CAM_VHS",
 		"CAM_VERTEX_SNAP",
+		"",
 		""
 	)
 	

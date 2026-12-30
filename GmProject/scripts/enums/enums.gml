@@ -550,6 +550,9 @@ function enums()
 		COPY_BEND_OFFSET_X,
 		COPY_BEND_OFFSET_Y,
 		COPY_BEND_OFFSET_Z,
+		CAM_FX_HEAT_DISTORTION_STRENGTH,
+		CAM_FX_HEAT_DISTORTION_SPEED,
+		CAM_FX_HEAT_DISTORTION_SCALE,
 		amount
 	} // Update app_startup_lists() when adding values
 
@@ -760,6 +763,7 @@ function enums()
 		 VHS,
 		 PIXELATE,
 		 OUTLINE,
+		HEAT_DISTORTION,
 		 amount
 	}
 

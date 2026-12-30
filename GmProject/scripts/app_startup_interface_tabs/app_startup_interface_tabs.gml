@@ -915,6 +915,12 @@ function app_startup_interface_tabs()
 			tbx_distort_zoom_amount.suffix = "%"
 			tbx_distort_amount = new_textbox_ninteger()
 			tbx_distort_amount.suffix = "%"
+			tbx_heat_distortion_strength = new_textbox_integer()
+			tbx_heat_distortion_strength.suffix = "%"
+			tbx_heat_distortion_speed = new_textbox_decimals()
+			tbx_heat_distortion_speed.suffix = "%"
+			tbx_heat_distortion_scale = new_textbox_decimals()
+			tbx_heat_distortion_scale.suffix = "%"
 			
 			tbx_blade_amount = new_textbox_integer()
 			tbx_blade_angle = new_textbox_ndecimals()

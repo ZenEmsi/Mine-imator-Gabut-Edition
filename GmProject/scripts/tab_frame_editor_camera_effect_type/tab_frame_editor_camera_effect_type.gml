@@ -464,6 +464,29 @@ function tab_frame_editor_camera_effect_type(fxtype)
 			
 			break
 		}
+
+		case e_cam_fx.HEAT_DISTORTION:
+		{
+			if (frame_editor_child_section("frame_editor/heat_distortion", nameprefix + "heat_distortion", nameprefix + "heat_distortion/tip"))
+			{
+				tab_collapse_start()
+
+				tab_control_meter()
+				draw_meter(nameprefix + "heat_distortion/strength", dx, dy, dw, tl_edit.value[e_value.CAM_FX_HEAT_DISTORTION_STRENGTH] * 100, 0, 500, 100, 1, tab.camera_effects.tbx_heat_distortion_strength, action_tl_frame_cam_fx_heat_distortion_strength)
+				tab_next()
+
+				tab_control_dragger()
+				draw_dragger(nameprefix + "heat_distortion/speed", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_HEAT_DISTORTION_SPEED] * 100, 1, 0, no_limit, 100, 1, tab.camera_effects.tbx_heat_distortion_speed, action_tl_frame_cam_fx_heat_distortion_speed)
+				tab_next()
+
+				tab_control_dragger()
+				draw_dragger(nameprefix + "heat_distortion/scale", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_HEAT_DISTORTION_SCALE] * 100, 1, 1, no_limit, 100, 1, tab.camera_effects.tbx_heat_distortion_scale, action_tl_frame_cam_fx_heat_distortion_scale)
+				tab_next()
+
+				tab_collapse_end()
+			}
+			break
+		}
 		
 		case e_cam_fx.LIGHT_MANAGEMENT:
 		{

@@ -5292,6 +5292,13 @@
 				"zoom": "Zoom amount",
 				"amount": "Distort amount"
 			},
+			"heat_distortion": "Heat distortion",
+			"heat_distortion/": {
+				"tip": "Adds animated heat haze to the final image.",
+				"strength": "Strength",
+				"speed": "Speed",
+				"scale": "Scale"
+			},
 			"aperture": "Aperture settings",
 			"aperture/": {
 				"tip": "Control aperture settings of the camera to adjust effect behavior.",

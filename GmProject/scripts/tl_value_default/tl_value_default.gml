@@ -224,6 +224,9 @@ function tl_value_default(valueid)
 		case e_value.CAM_FX_CA_BLUE_OFFSET: return .04
 		case e_value.CAM_FX_DISTORT_ZOOM_AMOUNT: return 1
 		case e_value.CAM_FX_DISTORT_AMOUNT: return .05
+		case e_value.CAM_FX_HEAT_DISTORTION_STRENGTH: return 1
+		case e_value.CAM_FX_HEAT_DISTORTION_SPEED: return 1
+		case e_value.CAM_FX_HEAT_DISTORTION_SCALE: return 1
 		case e_value.CAM_WIDTH: return 1280
 		case e_value.CAM_HEIGHT: return 720
 		case e_value.CAM_SIZE_USE_PROJECT:

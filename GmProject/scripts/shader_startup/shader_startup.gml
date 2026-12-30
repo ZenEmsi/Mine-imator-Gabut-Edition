@@ -79,6 +79,7 @@ function shader_startup()
 		new_shader("shader_noise")
 		new_shader("shader_ca")
 		new_shader("shader_distort")
+		new_shader("shader_high_heat_distortion")
 		new_shader("shader_vhs")
 		new_shader("shader_high_aa")
 		new_shader("shader_high_aa_ave_x")
@@ -423,6 +424,14 @@ function shader_startup()
 		new_shader_uniform(e_uniform.SAMPLE_AMOUNT)
 		new_shader_uniform(e_uniform.STRENGTH)
 		new_shader_uniform(e_uniform.VIEW_MATRIX)
+	}
+
+	with (shader_map[?shader_high_heat_distortion])
+	{
+		new_shader_uniform(e_uniform.TIME)
+		new_shader_uniform(e_uniform.STRENGTH)
+		new_shader_uniform(e_uniform.SIZE)
+		new_shader_uniform(e_uniform.SCREEN_SIZE)
 	}
 	
 	with (shader_map[?shader_high_light_point])
