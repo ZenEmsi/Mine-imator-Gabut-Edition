@@ -122,7 +122,7 @@ int main()
                         {"source",controls.value("Left Eye Blink").toInt()},
                         {"parent",controls.value("Face Panel").toInt()},
                         {"input_axis",1},{"output_axis",1},{"source_min",0.0},
-                        {"source_max",-16.0},{"target_min",0.0},{"target_max",-1.0},
+                        {"source_max",-1.0},{"target_min",0.0},{"target_max",-1.0},
                         {"extrapolate",false}};
     mappedPanel.load(QJsonObject{{"chains",QJsonArray{limb}}, {"head",6}, {"drivers",controls},
                                  {"facial_mappings",QJsonArray{mapping}}},bind);
