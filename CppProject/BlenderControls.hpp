@@ -15,13 +15,14 @@ struct BlenderControls
     using Mat = QMatrix4x4;
     using V = QVector3D;
     struct Limb {
-        int upper, lower, target, pole, end, twist, base, root, roll;
+        int upper, lower, target, pole, end, twist, base, root, roll, tip;
         bool ik;
         QVector<int> spline;
     };
     QVector<Limb> limbs;
     QVector<Mat> rest;
     QHash<int,Mat> display;
+    QHash<int,int> modes;
     int head=-1, squish=-1, chest=-1, torso=-1;
 
     void load(const QJsonObject& profile, const QVector<Mat>& bind)
@@ -34,7 +35,7 @@ struct BlenderControls
             auto c=value.toObject();
             Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),
                       index(c["end"]),index(c["twist"]),index(c["base"]),index(c["root"]),
-                      index(c["roll"]),c["ik"].toBool(),{}};
+                      index(c["roll"]),index(c["tip"]),c["ik"].toBool(),{}};
             if (limb.upper<0 || limb.lower<0 || limb.target<0 || limb.pole<0 ||
                 limb.end<0 || limb.twist<0 || limb.base<0 || limb.root<0) continue;
             for (auto item : c["spline"].toArray())
@@ -84,7 +85,8 @@ struct BlenderControls
             if (c.roll>=0) foot=raw[c.target].inverted()*raw[c.roll];
             bool fkEdited=changed(base.inverted()*upper) || changed(upper.inverted()*lower);
             bool ikEdited=changed(raw[c.target]) || changed(raw[c.pole]) || changed(foot);
-            bool useIK=ikEdited || (c.ik && !fkEdited);
+            int mode=modes.value(c.target,0);
+            bool useIK=mode==2 || (mode==0 && (ikEdited || (c.ik && !fkEdited)));
             Mat wrist=base.inverted()*raw[c.end];
             Mat turn=raw[c.end].inverted()*raw[c.twist];
             show(c.target,goal);
@@ -120,6 +122,9 @@ struct BlenderControls
                 offset.translate(lower.map(tip)-orient.map(tip));
                 extremity=offset*orient*wrist;
             }
+            // End cage samples are parented to the wrist/ankle, not the spline
+            if (c.tip>=0)
+                palette[c.tip]=extremity*turn*raw[c.end].inverted()*raw[c.tip];
             show(c.end,extremity);
             show(c.twist,extremity*turn);
             V forward=axis.normalized();

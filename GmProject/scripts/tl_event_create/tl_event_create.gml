@@ -33,6 +33,7 @@ function tl_event_create()
 	type_name = ""
 	name = ""
 	display_name = ""
+	rig_solver = -1
 	rig_wire = []
 	rig_color = c_white
 	rig_control = false

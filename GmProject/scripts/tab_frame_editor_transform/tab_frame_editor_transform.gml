@@ -7,6 +7,23 @@ function rig_root_for(track)
 	return null
 }
 
+function action_rig_mode(mode)
+{
+	if (history_undo || history_redo)
+	{
+		with (history_data)
+			with (save_id_find(save_var_save_id[0]))
+				rig_solver = history_undo ? other.save_var_old_value[0] : other.save_var_new_value[0]
+	}
+	else
+	{
+		with (history_save_var_start(action_rig_mode, false))
+			history_save_var(tl_edit, tl_edit.rig_solver, mode)
+		tl_edit.rig_solver = mode
+	}
+	render_world_changed()
+}
+
 function action_rig_reset(whole)
 {
 	var roottrack = rig_root_for(tl_edit);
@@ -33,6 +50,12 @@ function tab_frame_editor_transform()
 		if (tl_edit.rig_index >= 0)
 			draw_button_text("Reset bones", dx, dy, action_rig_reset, false)
 		draw_button_text("Reset rig", dx + dw / 2, dy, action_rig_reset, true)
+		if (tl_edit.rig_solver >= 0)
+		{
+			dy += 24
+			var modename = tl_edit.rig_solver = 0 ? "Auto" : (tl_edit.rig_solver = 1 ? "FK" : "IK");
+			draw_button_text("Limb mode: " + modename + "  (switch)", dx, dy, action_rig_mode, (tl_edit.rig_solver + 1) mod 3)
+		}
 		dy += 6
 	}
 

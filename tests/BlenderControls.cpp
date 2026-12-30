@@ -14,7 +14,7 @@ int main()
     bind[9].translate(-1,0,0);
     bind[10].translate(-2,0,0);
     QJsonObject limb{{"upper",0},{"lower",1},{"target",2},{"pole",3},
-                     {"end",4},{"twist",5},{"base",6},{"root",7},{"ik",true},
+                     {"end",4},{"tip",11},{"twist",5},{"base",6},{"root",7},{"ik",true},
                      {"spline",QJsonArray{8,9,10}}};
     Rig rig;
     rig.load(QJsonObject{{"chains",QJsonArray{limb}}},bind);
@@ -41,6 +41,16 @@ int main()
     pose[1]=pose[0];
     rig.evaluate(pose,Mat());
     if ((pose[9].map(V(2,0,0))-V(0,2,0)).length()>.0001f) return 7;
+    rig.modes[2]=2;
+    pose.fill(Mat());
+    pose[2].translate(-1,0,0);
+    rig.evaluate(pose,Mat());
+    if ((pose[11].map(V(2,0,0))-V(1,0,0)).length()>.0001f) return 8;
+    rig.modes[2]=1;
+    pose.fill(Mat());
+    pose[2].translate(-1,0,0);
+    rig.evaluate(pose,Mat());
+    if (Rig::changed(pose[11])) return 9;
     std::puts("PASS rest, IK reach, end position, pole reversal and FK");
     return 0;
 }

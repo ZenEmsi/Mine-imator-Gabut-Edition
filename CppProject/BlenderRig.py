@@ -204,7 +204,8 @@ def control_profile(arm, bones, tracks, used):
             continue
         base = index[bones[upper].parent.name]
         roll = index.get(prefix+" Footroll", -1)
-        chains.append(dict(upper=upper, lower=lower, target=target, pole=pole, end=end,
+        tracks[target]["rig_solver"] = 0
+        chains.append(dict(tip=index.get(prefix+" Tweak 6",-1), upper=upper, lower=lower, target=target, pole=pole, end=end,
                            twist=twist, base=base, root=index["Root"], roll=roll,
                            ik=bool(arm[key]), spline=spline))
         visible.update([upper,lower,target,pole,end,twist,roll])
