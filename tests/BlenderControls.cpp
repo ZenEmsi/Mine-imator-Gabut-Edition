@@ -73,6 +73,20 @@ int main()
     leg.evaluate(pose,Mat());
     for (int i : {8,9,10})
         if ((pose[i].mapVector(V(0,1,0))-V(0,0,1)).length()>.001f) return 14;
+    Rig body;
+    Mat chest;
+    chest.translate(0,6,0);
+    chest.rotate(55,0,0,1);
+    chest.translate(0,-6,0);
+    V end(0,10,0);
+    body.bendSpine(Mat(),chest,V(),end);
+    if (body.spine.size()!=33 || Rig::changed(body.spine.front())) return 15;
+    if ((body.spine.back().map(end)-chest.map(end)).length()>.001f) return 16;
+    if (std::abs(body.spine[16].map(end*.5f).x())<.1f) return 17;
+    body.bendSpine(Mat(),Mat(),V(),end);
+    for (auto m : body.spine) if (Rig::changed(m)) return 18;
+    Mat hinge=Rig::bendJoint(Mat(),chest,V(0,6,0),V(0,1,0),0,2);
+    if (std::abs(hinge.mapVector(V(1,0,0)).length()-1.f)>.001f) return 19;
     QJsonObject controls;
     int next=12;
     for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",

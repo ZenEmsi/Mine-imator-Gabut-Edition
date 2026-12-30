@@ -345,6 +345,19 @@ IntType blender_buffer(IntType id, MatrixType root)
         if (!c.count) { p=c.position; n=c.normal; }
         for (int j=c.first; j<c.first+c.count; ++j) {
             auto w=skin.weights.at(j);
+            if (w.first==skin.controls.torso && !skin.controls.spine.isEmpty()) {
+                float row=skin.controls.spineRow(c.position);
+                int lower=int(row);
+                for (int k=lower;k<=qMin(lower+1,32);++k) {
+                    float weight=w.second*(1.f-std::abs(row-k));
+                    p+=skin.controls.spine.at(k).map(c.position)*weight;
+                    const auto& normal=skin.controls.spineNormals.at(k);
+                    for (int axis=0;axis<3;++axis)
+                        for (int component=0;component<3;++component)
+                            n[component]+=normal(component,axis)*c.normal[axis]*weight;
+                }
+                continue;
+            }
             p+=skin.palette.at(w.first).map(c.position)*w.second;
             auto& normal=skin.normals.at(w.first);
             for (int k=0; k<3; ++k)

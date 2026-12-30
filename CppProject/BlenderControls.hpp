@@ -78,6 +78,71 @@ struct BlenderControls
         return m;
     }
 
+    // Evaluate the Ice Cube spine as 32 B-Bone segments. Build the
+    // cross-section frames once per pose, shared by both skin layers.
+    QVector<Mat> spine;
+    QVector<QMatrix3x3> spineNormals;
+    V spineStart, spineAxis;
+    float spineLength=0;
+
+    void bendSpine(const Mat& bottom,const Mat& top,V origin,V end)
+    {
+        spine.clear();
+        spineNormals.clear();
+        spineStart=origin;
+        spineLength=(end-origin).length();
+        if (spineLength<.0001f) return;
+        spineAxis=(end-origin)/spineLength;
+        Mat relative=bottom.inverted()*top;
+        V finish=relative.map(end);
+        float distance=(finish-origin).length();
+        if (distance<.0001f) return;
+        V startTangent=spineAxis*distance;
+        V endTangent=relative.mapVector(spineAxis).normalized()*distance;
+        QQuaternion rotation=QQuaternion::fromRotationMatrix(relative.normalMatrix()).normalized();
+        for (int k=0;k<=32;++k) {
+            float t=k/32.f, u=1.f-t;
+            V center=origin*(u*u*(1+2*t))+finish*(t*t*(1+2*u))+
+                     startTangent*(t*u*u)-endTangent*(u*t*t);
+            V tangent=(finish-origin)*(6*t*u)+startTangent*(u*(1-3*t))+endTangent*(t*(3*t-2));
+            Mat frame;
+            frame.translate(center);
+            auto q=QQuaternion::slerp(QQuaternion(),rotation,t);
+            if (tangent.lengthSquared()>.000001f)
+                frame.rotate(QQuaternion::rotationTo(q.rotatedVector(spineAxis),tangent.normalized()));
+            frame.rotate(q);
+            frame.translate(-(origin+(end-origin)*t));
+            Mat result=k==0 ? bottom : (k==32 ? top : bottom*frame);
+            spine.append(result);
+            spineNormals.append(result.normalMatrix());
+        }
+    }
+
+    float spineRow(V position) const
+    {
+        return qBound(0.f,V::dotProduct(position-spineStart,spineAxis)*32.f/spineLength,32.f);
+    }
+
+    // Round a hinge over adjacent spline segments while keeping the
+    // orientation of each cross section orthogonal to the bend.
+    static Mat bendJoint(const Mat& before,const Mat& after,V joint,V axis,float offset,float radius)
+    {
+        if (offset<=-radius) return before;
+        if (offset>=radius) return after;
+        Mat rel=before.inverted()*after;
+        if (!changed(rel)) return before;
+        float t=.5f+.5f*offset/radius;
+        V incoming=joint-axis*radius, outgoing=rel.map(joint+axis*radius);
+        V center=incoming*((1-t)*(1-t))+joint*(2*t*(1-t))+outgoing*(t*t);
+        Mat frame;
+        frame.translate(center);
+        frame.rotate(QQuaternion::slerp(QQuaternion(),QQuaternion::fromRotationMatrix(rel.normalMatrix()).normalized(),t));
+        frame.translate(-(joint+axis*offset));
+        return before*frame;
+    }
+
+
+
     void evaluate(QVector<Mat>& palette, const Mat& world)
     {
         if (limbs.isEmpty()) return;
@@ -165,6 +230,15 @@ struct BlenderControls
                 // Retain the source cage weights and any keyed spline adjustments
                 float along=V::dotProduct(pivot(i)-start,forward);
                 Mat driver=along<a-0.001f ? upper : (along<a+b-0.001f ? lower : extremity*turn);
+                if (c.spline.size()>=8) {
+                    float step=axis.length()/float(c.spline.size());
+                    float center=along+.5f*step;
+                    float radius=qMin(2.5f*step,.48f*qMin(a,b));
+                    if (std::abs(center-a)<radius)
+                        driver=bendJoint(upper,lower,mid,forward,center-a,radius);
+                    else if (std::abs(center-a-b)<radius)
+                        driver=bendJoint(lower,extremity*turn,tip,forward,center-a-b,radius);
+                }
                 palette[i]=driver*invBase*raw[i];
             }
         }
@@ -240,12 +314,7 @@ struct BlenderControls
         }
         if (torso>=0 && chest>=0 && head>=0) {
             V origin=pivot(torso), end=pivot(head);
-            V target=raw[torso].inverted().map(raw[chest].map(end))-origin;
-            if (target.lengthSquared()>0.001f && (end-origin).length()>0.001f) {
-                Mat stretch;
-                stretch.scale(1.f,target.length()/(end-origin).length(),1.f);
-                palette[torso]=raw[torso]*align(origin,end-origin,target)*rest[torso]*stretch*rest[torso].inverted();
-            }
+            bendSpine(raw[torso],raw[chest],origin,end);
         }
     }
 };

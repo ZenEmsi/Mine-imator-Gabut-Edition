@@ -28,7 +28,7 @@ function app_update_view_tools(reset = false)
             if (rig_tool > 0)
             {
                 show_tool_position = (rig_tool = 1 || rig_tool = 3)
-                show_tool_rotation = (!show_tool_position || rig_solver >= 0 || name = "Root")
+                show_tool_rotation = (!show_tool_position || rig_solver >= 0 || name = "Root" || name = "Body Top Bend" || name = "Body")
             }
 		}
 		

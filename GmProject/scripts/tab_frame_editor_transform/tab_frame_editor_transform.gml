@@ -75,6 +75,19 @@ function tab_frame_editor_transform()
             dy += 24
             draw_button_text(rigowner.rig_details ? "Controls: All" : "Controls: Basic", dx, dy, action_rig_details, false)
         }
+        if (tl_edit.rig_tool > 0 && tl_edit.name = "Body")
+        {
+            for (var childindex = 0; childindex < ds_list_size(tl_edit.tree_list); childindex++)
+            {
+                var bendtrack = tl_edit.tree_list[|childindex];
+                if (bendtrack.name = "Body Top Bend" && !bendtrack.lock && !bendtrack.hide)
+                {
+                    dy += 24
+                    draw_button_text("Bend torso", dx, dy, action_tl_select_single, bendtrack)
+                    break
+                }
+            }
+        }
         if (tl_edit.rig_solver >= 0)
 		{
 			dy += 24
