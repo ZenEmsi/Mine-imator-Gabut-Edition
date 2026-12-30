@@ -1,4 +1,4 @@
-#define SAMPLES 64
+#define SAMPLES 256
 
 uniform int uSampleAmount;
 varying vec2 vTexCoord;

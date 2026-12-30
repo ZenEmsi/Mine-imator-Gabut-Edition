@@ -11,6 +11,7 @@ function action_project_render_preset_import(fn = "")
 		with (history_data)
 			render_preset_copy(render_preset_edit, true)
 
+		render_apply_settings(render_preset_edit, renderer_edit)
 		render_apply_settings(render_preset_edit, e_renderer.COMMON)
 		render_samples = -1
 		
@@ -60,6 +61,7 @@ function action_project_render_preset_import(fn = "")
 			has_materials = false
 		}
 		
+		render_apply_settings(render_default_settings, renderer_edit)
 		render_apply_settings(render_default_settings, e_renderer.COMMON)
 	}
 	else
@@ -67,7 +69,8 @@ function action_project_render_preset_import(fn = "")
 		with (render_preset_edit)
 			render_preset_load(fn, false)
 		
-		// Apply common settings in preset
+		// Apply the selected renderer and shared settings in preset
+		render_apply_settings(render_preset_edit, renderer_edit)
 		render_apply_settings(render_preset_edit, e_renderer.COMMON)
 		
 		log("Imported render settings", fn)

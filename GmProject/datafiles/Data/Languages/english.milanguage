@@ -4052,6 +4052,13 @@
 	},
 	"render": "RENDER SETTINGS",
 	"render/": {
+		"settings": "Render settings",
+		"engine": "Render Engine",
+		"engine/": {
+			"vanilla": "Vanilla+",
+			"realistic": "Realistic",
+			"ave_x": "AVE-X"
+		},
 		"special_effects": "SPECIAL EFFECTS",
 		"renderer": "Edit renderer...",
 		"renderer/": {
@@ -4070,7 +4077,6 @@
 			"custom": "Custom"
 		},
 		"samples": "Samples",
-		"ave_x": "AVE-X",
 		"ave_denoise": "AVE-X indirect denoiser",
 		"ave_ghost": "Reject out-of-focus bleed",
 		"ave_probe": "Skysphere reflections",
@@ -4090,6 +4096,7 @@
 		"ave_contact": "Wide occlusion mix",
 		"ave_dof_glow": "Apply depth of field to glow",
 		"ave_fast": "Performance mode",
+		"ave_fast_tip": "Render some expensive passes only once after sampling to improve preview performance.",
 		"ave_skip_fog": "Skip fog in performance mode",
 		"ave_skip_sky": "Skip sky in performance mode",
 		"ave_sss_quality": "High quality scattering",
@@ -4099,6 +4106,8 @@
 		"ave_blur_taps": "Indirect blur samples",
 		"ave_ao_taps": "Occlusion samples",
 		"ave_smooth": "AVE-X smoothing power",
+		"hbao_occlusion": "HBAO Occlusion",
+		"hbao_occlusion_tip": "AVE-X horizon based occlusion settings.",
 		"effects_last": "Camera effects after last sample",
 		"effects_last_tip": "Faster: camera effects are only drawn once sampling is finished.",
 		"godray/": {

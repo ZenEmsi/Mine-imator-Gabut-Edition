@@ -21,6 +21,7 @@ uniform int uShadowBlurQuality; // static
 uniform vec2 uPCSSKernel[64]; // static
 uniform float uSunShadowDistance; // static
 uniform float uSunShadowScale; // static
+uniform vec2 uSunShadowJitter; // static
 uniform float uDepthBufferSize; // static
 
 uniform vec3 uSSSRadius;
@@ -85,6 +86,33 @@ float getSunShadow(
 	out float centerDepth
 )
 {
+	if (uAveX != 0)
+	{
+		float lightSize = uSunShadowScale;
+		float aveBias = (mix(3.6, 0.1, bias) + lightSize * 10.0) * uAveShadowBias * 0.25;
+		vec2 centerCoord = getShadowTexelCoord(coord, vec2(uDepthBufferSize), vec2(0.0), vec2(1.0));
+		centerDepth = getSunDepth(cascade, centerCoord, depthRange);
+		if (lightSize <= 0.005 || uShadowBlurQuality <= 0)
+			return (fragDepth - aveBias) > centerDepth ? 0.0 : 1.0;
+
+		float blurAmount = lightSize * (0.01 + float(cascade) * -0.004) * uSunShadowJitter.y;
+		float shadow = 0.0;
+		for (int i = 0; i < 128; i++)
+		{
+			if (i >= uShadowBlurQuality)
+				break;
+			float radius = sqrt(float(i) + 0.5) / sqrt(float(uShadowBlurQuality));
+			float theta = float(i) * 2.399963 + uSunShadowJitter.x;
+			vec2 sampleCoord = coord + vec2(cos(theta), sin(theta)) * radius * blurAmount;
+			if (sampleCoord.x >= 0.0 && sampleCoord.y >= 0.0 && sampleCoord.x <= 1.0 && sampleCoord.y <= 1.0)
+			{
+				float sampleDepth = getSunDepth(cascade, sampleCoord, depthRange);
+				shadow += (fragDepth - aveBias) > sampleDepth ? 0.0 : 1.0;
+			}
+		}
+		return shadow / float(max(uShadowBlurQuality, 1));
+	}
+
 	// Match the unblurred lookup to the texels used by the blur filter
 	vec2 centerCoord = getShadowTexelCoord(coord, vec2(uDepthBufferSize), vec2(0.0), vec2(1.0));
 	centerDepth = getSunDepth(cascade, centerCoord, depthRange);
@@ -188,7 +216,8 @@ void getSunLighting(
 
 				// Find shadow
 				float sampleDepth;
-				shadow *= vec3(getSunShadow(i, fragCoord, fragDepth, depthRange, depthSlope, bias, sampleDepth));
+				float shadowBias = uAveX != 0 ? dot(normal, uLightDirection) : bias;
+				shadow *= vec3(getSunShadow(i, fragCoord, fragDepth, depthRange, depthSlope, shadowBias, sampleDepth));
 
 				// Subsurface translucency
 				if (sss > 0.0 && dif == 0.0)

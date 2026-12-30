@@ -3,10 +3,14 @@
 function render_high_shadows_sun()
 {
 	var angle = vec3_normalize(app.env_sun_direction);
-	render_sun_shadow_scale = tan(degtorad(min(env_sunlight_angle, 179)) * .5) * project_render_shadows_blur_size
+	if (render_ave_x)
+		// AVE-X sizes its sun shadow filter from the configured angle directly.
+		render_sun_shadow_scale = (env_sunlight_angle / 32.0) * project_render_shadows_blur_size
+	else
+		render_sun_shadow_scale = tan(degtorad(min(env_sunlight_angle, 179)) * .5) * project_render_shadows_blur_size
 
 	// Jitter sun direction
-	if (project_render_shadows_jittered && render_sample_current > 1)
+	if (render_high_shadows_jitter_active() && render_sample_current > 0)
 	{
 		var ref, tangent, bitangent, diskangle, diskradius, diskoffset;
 		ref = abs(angle[Z]) < .999 ? vec3(0, 0, 1) : vec3(0, 1, 0)

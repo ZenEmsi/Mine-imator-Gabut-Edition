@@ -15,7 +15,8 @@ function action_project_render_preset(file)
 		
 	project_render_preset[renderer_edit] = file
 	
-	// Apply common settings in preset
+	// Apply the selected renderer and shared settings in the preset
+	render_apply_settings(render_preset_map[?file], renderer_edit)
 	render_apply_settings(render_preset_map[?file], e_renderer.COMMON)
 	render_samples = -1
 }

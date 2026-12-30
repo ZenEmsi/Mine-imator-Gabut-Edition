@@ -232,7 +232,7 @@ function render_startup()
 	
 	// Noise sampling
 	globalvar render_sample_noise_texture, render_sample_noise_size, render_sample_noise_texture_array,
-			  render_pcss_kernel, render_pcss_kernel_rotated, render_pcss_quality_prev;
+			  render_pcss_kernel, render_pcss_kernel_rotated, render_pcss_quality_prev, render_sun_shadow_jitter;
 	
 	project_render_dof_quality = 16
 	project_render_ssao_ratio = 0.222
@@ -262,6 +262,7 @@ function render_startup()
 	render_pcss_kernel = render_generate_progressive_disk_samples(4, 0)
 	render_pcss_kernel_rotated = render_pcss_kernel
 	render_pcss_quality_prev = -1
+	render_sun_shadow_jitter = vec2(0, 1)
 	
 	// Shadows
 	globalvar render_shadow_distance, render_cascades_count, render_cascades, render_world_id, render_world_bounds_current, render_world_bounds_owner, 
