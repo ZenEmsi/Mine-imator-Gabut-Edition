@@ -1,7 +1,43 @@
 /// @desc Renders the 3D model of the timeline instance.
 
+function rig_collect_pose(rootid)
+{
+	for (var i = 0; i < ds_list_size(tree_list); i++)
+		with (tree_list[|i])
+			if (rig_index >= 0)
+			{
+				blender_pose(rootid, rig_index, matrix)
+				rig_collect_pose(rootid)
+			}
+}
+
+function rig_render_shape(textures)
+{
+	if (rig_index = -1)
+	{
+		if (blender_begin(id, rig_skin))
+		{
+			rig_collect_pose(id)
+			matrix_set(matrix_world, matrix)
+			render_world_shape(temp.type, blender_buffer(id, matrix), false, textures)
+		}
+	}
+	else
+	{
+		if (rig_index >= 0)
+		{
+			var sizebone = max(0.01, rig_length / 16);
+			matrix_set(matrix_world, matrix_multiply(matrix_create(vec3(0, rig_length / 2, 0), vec3(0), vec3(sizebone * 0.12, sizebone, sizebone * 0.12)), matrix))
+		}
+		render_world_shape(temp.type, temp.shape_vbuffer, temp.shape_face_camera, textures)
+	}
+}
+
 function render_world_tl()
 {
+	if (rig_index >= 0 && render_mode != e_render_mode.CLICK && render_mode != e_render_mode.SELECT && render_mode != e_render_mode.PLACE_SELECT && render_mode != e_render_mode.PLACE_PARENT)
+		return 0
+
 	var volume_capture = (render_mode = e_render_mode.VOLUMETRIC_FOG_ENTRY || render_mode = e_render_mode.VOLUMETRIC_FOG_EXIT);
 	var volumetricFogEnabled = (volumetric_fog_override != null ? volumetric_fog_override : value[e_value.FOG_VOLUME_ENABLED]);
 	if (volume_capture)
@@ -447,7 +483,7 @@ function render_world_tl()
 				
 				if (type = e_tl_type.SURFACE && video_texture != null)
 					tex = video_texture
-				render_world_shape(temp.type, temp.shape_vbuffer, temp.shape_face_camera, [ tex, texmat, normtex ])
+				rig_render_shape([ tex, texmat, normtex ])
 				
 				break
 			}

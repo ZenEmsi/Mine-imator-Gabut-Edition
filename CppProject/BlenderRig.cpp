@@ -1,0 +1,263 @@
+#include "Generated/Scripts.hpp"
+#include <QtCore>
+#include <QMatrix4x4>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QProgressDialog>
+#include <cmath>
+#include <map>
+
+namespace CppProject
+{
+namespace {
+struct Corner {
+    QVector3D position, normal;
+    float u, v;
+    int first, count;
+};
+struct Skin {
+    QVector<QMatrix4x4> bind, pose, palette;
+    QVector<QMatrix3x3> normals;
+    QVector<Corner> corners;
+    QVector<QPair<int,float>> weights;
+    IntType buffer = 0;
+    bool dirty = true;
+
+    bool load(const QByteArray& bytes)
+    {
+        if (!bytes.startsWith("MIR1")) return false;
+        QDataStream in(bytes);
+        in.setByteOrder(QDataStream::LittleEndian);
+        in.setFloatingPointPrecision(QDataStream::SinglePrecision);
+        quint32 magic, count;
+        in >> magic >> count;
+        if (!count || count > unsigned((bytes.size()-8)/64) || bytes.size()<8) return false;
+        bind.resize(count);
+        pose.resize(count);
+        palette.resize(count);
+        normals.resize(count);
+        for (auto& m : bind) {
+            float* data = m.data();
+            for (int j=0; j<16; ++j) {
+                in >> data[j];
+                if (!std::isfinite(data[j])) return false;
+            }
+            if (!m.determinant()) return false;
+        }
+        while (!in.atEnd()) {
+            float a[8] = {};
+            for (float& f : a) {
+                in >> f;
+                if (!std::isfinite(f)) return false;
+            }
+            quint32 n = 0;
+            in >> n;
+            if (n>count || in.status()!=QDataStream::Ok) return false;
+            corners.append(Corner{{a[0],a[1],a[2]}, {a[3],a[4],a[5]}, a[6],a[7],weights.size(),int(n)});
+            float total = 0;
+            for (quint32 j=0; j<n; ++j) {
+                quint32 i=0;
+                float w=0;
+                in >> i >> w;
+                if (in.status()!=QDataStream::Ok || i>=count || !(w>0 && w<=1)) return false;
+                weights.append(qMakePair(int(i),w));
+                total += w;
+            }
+            if (n && std::abs(total-1)>0.001) return false;
+        }
+        return in.status()==QDataStream::Ok && corners.size()%3==0;
+    }
+};
+std::map<IntType,Skin> skins;
+std::unique_ptr<QTemporaryDir> staging;
+
+QMatrix4x4 toQt(MatrixType m)
+{
+    QMatrix4x4 out;
+    for (int j=0; j<16; ++j) out.data()[j]=m.matrix.m[j];
+    return out;
+}
+
+bool restMatrix(QString text, Matrix& m)
+{
+    auto values = QJsonDocument::fromJson(text.toUtf8()).array();
+    if (values.size()!=16) return false;
+    for (int j=0; j<16; ++j) {
+        if (!values[j].isDouble()) return false;
+        m.m[j]=values[j].toDouble();
+        if (!std::isfinite(m.m[j])) return false;
+    }
+    return m.GetDeterminant()!=0;
+}
+
+QByteArray readFile(QString path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size()>256*1024*1024) return {};
+    return file.readAll();
+}
+
+bool assemble(QDir dir, QJsonObject& doc)
+{
+    doc=QJsonDocument::fromJson(readFile(dir.filePath("rig.json"))).object();
+    if (doc["rig_version"].toInt()!=1 || doc["format"].toInt()!=38) return false;
+    auto tracks=doc["timelines"].toArray();
+    QSet<QString> names;
+    int group=0, expected=0, next=0;
+    for (int i=0; i<tracks.size(); ++i) {
+        auto t=tracks.at(i).toObject();
+        Matrix rest;
+        QString id=t["id"].toString(), parent=t["parent"].toString();
+        if (id.isEmpty() || names.contains(id) || !restMatrix(t["rig_rest"].toString(),rest)) return false;
+        int index=t["rig_index"].toInt(-2);
+        if (index==-1) {
+            if (parent!="root" || next!=expected) return false;
+            auto bytes=readFile(dir.filePath(QString::number(group++)+".bin"));
+            Skin check;
+            if (!check.load(bytes)) return false;
+            expected=check.bind.size();
+            next=0;
+            names.clear();
+            t["rig_skin"]=QString::fromLatin1(bytes.toBase64());
+            t["rig_metadata"]=QString::fromLatin1(t["rig_metadata"].toString().toUtf8().toBase64());
+            tracks[i]=t;
+        } else if (!names.contains(parent) || index!=next++ || next>expected) return false;
+        names.insert(id);
+    }
+    doc["timelines"]=tracks;
+    return group && next==expected;
+}
+}
+
+StringType blender_import(StringType filename, BoolType redo)
+{
+    staging.reset(new QTemporaryDir);
+    auto fail=[](QString reason)->StringType {
+        staging.reset();
+        QMessageBox::warning(nullptr,"Blender Rig",reason);
+        return "";
+    };
+    if (!staging->isValid()) return fail("Cannot create temporary directory.");
+    QDir dir(staging->path());
+    QSettings settings("Mine-imator","BlenderRig");
+    QString exe=qEnvironmentVariable("BLENDER_EXECUTABLE",settings.value("path").toString());
+    if (exe.isEmpty()) exe=QStandardPaths::findExecutable("blender");
+    if (!QFileInfo(exe).isExecutable()) {
+        exe=QFileDialog::getOpenFileName(nullptr,"Blender not found. Select Blender executable");
+        if (exe.isEmpty()) { staging.reset(); return ""; }
+        settings.setValue("path",exe);
+    }
+    if (!redo) {
+        auto choice=QMessageBox::question(nullptr,"Import Blender Rig","Include associated meshes? Choose No for bones only.",
+            QMessageBox::Yes|QMessageBox::No|QMessageBox::Cancel);
+        if (choice==QMessageBox::Cancel) { staging.reset(); return ""; }
+        settings.setValue("mesh",choice==QMessageBox::Yes);
+    }
+    QString script=dir.filePath("extract.py");
+    if (!QFile::copy(":/BlenderRig.py",script)) return fail("Cannot unpack Blender processor.");
+    QProcess process;
+    QProgressDialog progress("Reading Blender armatures…","Cancel",0,0);
+    progress.setWindowModality(Qt::ApplicationModal);
+    progress.setMinimumDuration(0);
+    QObject::connect(&process,QOverload<int,QProcess::ExitStatus>::of(&QProcess::finished),
+        &progress,&QDialog::accept);
+    QObject::connect(&process,&QProcess::errorOccurred,&progress,&QDialog::reject);
+    process.start(exe,QStringList{"--background","--factory-startup","--disable-autoexec",
+        QFileInfo(filename.QStr()).absoluteFilePath(),"--python-exit-code","1","--python",script,
+        "--",dir.path(),settings.value("mesh").toBool() ? "mesh":"bones"});
+    if (!progress.exec()) {
+        bool cancelled=progress.wasCanceled();
+        process.kill();
+        process.waitForFinished();
+        if (cancelled) { staging.reset(); return ""; }
+        return fail(process.errorString());
+    }
+    QJsonObject doc;
+    if (process.exitCode()!=0 || !assemble(dir,doc)) {
+        QString error=QString::fromUtf8(readFile(dir.filePath("error.txt")));
+        if (error.isEmpty()) error="Invalid rig package or Blender failure.\n"+QString::fromUtf8(process.readAllStandardError().right(800));
+        return fail(error);
+    }
+    QStringList warnings;
+    for (auto warning : doc["warnings"].toArray()) warnings<<warning.toString();
+    if (!warnings.isEmpty()) QMessageBox::information(nullptr,"Blender Rig",warnings.join("\n"));
+    QFile file(dir.filePath("import.miobject"));
+    auto bytes=QJsonDocument(doc).toJson(QJsonDocument::Compact);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.flush())
+        return fail("Cannot write rig package.");
+    return file.fileName();
+}
+
+void blender_cleanup() { staging.reset(); }
+
+MatrixType blender_rest(StringType text)
+{
+    Matrix m;
+    return restMatrix(text.QStr(),m) ? m : Matrix::Identity();
+}
+
+void blender_release(IntType id)
+{
+    auto it=skins.find(id);
+    if (it==skins.end()) return;
+    if (it->second.buffer) vertex_delete_buffer(it->second.buffer);
+    skins.erase(it);
+}
+
+BoolType blender_begin(IntType id, StringType data)
+{
+    if (!skins.count(id)) {
+        Skin& skin=skins[id];
+        if (!skin.load(QByteArray::fromBase64(data.QStr().toLatin1()))) skin=Skin();
+    }
+    return !skins[id].corners.isEmpty();
+}
+
+void blender_pose(IntType id, IntType index, MatrixType matrix)
+{
+    auto& skin=skins.at(id);
+    if (index<0 || index>=skin.pose.size()) return;
+    auto current=toQt(matrix);
+    if (skin.pose[index]!=current) {
+        skin.pose[index]=current;
+        skin.dirty=true;
+    }
+}
+
+IntType blender_buffer(IntType id, MatrixType root)
+{
+    auto& skin=skins.at(id);
+    auto inverse=toQt(root).inverted();
+    for (int i=0; i<skin.pose.size(); ++i) {
+        auto matrix=inverse*skin.pose[i]*skin.bind[i];
+        if (skin.palette[i]!=matrix || !skin.buffer) {
+            skin.palette[i]=matrix;
+            skin.normals[i]=matrix.normalMatrix();
+            skin.dirty=true;
+        }
+    }
+    if (!skin.dirty) return skin.buffer;
+    if (skin.buffer) vertex_delete_buffer(skin.buffer);
+    auto buffer=skin.buffer=vertex_create_buffer();
+    for (const Corner& c : qAsConst(skin.corners)) {
+        QVector3D p,n;
+        if (!c.count) { p=c.position; n=c.normal; }
+        for (int j=c.first; j<c.first+c.count; ++j) {
+            auto w=skin.weights.at(j);
+            p+=skin.palette.at(w.first).map(c.position)*w.second;
+            auto& normal=skin.normals.at(w.first);
+            for (int k=0; k<3; ++k)
+                for (int axis=0; axis<3; ++axis)
+                    n[k]+=normal(k,axis)*c.normal[axis]*w.second;
+        }
+        n.normalize();
+        vertex_position_3d(buffer,p.x(),p.y(),p.z());
+        vertex_normal(buffer,n.x(),n.y(),n.z());
+        vertex_texcoord(buffer,c.u,c.v);
+        vertex_float4(buffer,0,0,0,0);
+    }
+    vertex_end(buffer);
+    skin.dirty=false;
+    return buffer;
+}
+}

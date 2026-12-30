@@ -18,6 +18,15 @@ function project_load_timeline(map)
 			modifier_type = clamp(value_get_real(map[?"modifier_type"], e_modifier.PATH), 0, e_modifier.amount - 1)
 		name = value_get_string(map[?"name"], name)
 		
+		if (type = e_tl_type.CUBE && ds_map_exists(map, "rig_rest"))
+		{
+			rig_rest = value_get_string(map[?"rig_rest"])
+			rig_bind = blender_rest(rig_rest)
+			rig_index = value_get_real(map[?"rig_index"], -2)
+			rig_length = value_get_real(map[?"rig_length"], 0)
+			rig_skin = value_get_string(map[?"rig_skin"], "")
+			rig_metadata = value_get_string(map[?"rig_metadata"], "")
+		}
 		temp = value_get_save_id(map[?"temp"], temp)
 		has_temp = value_get_real(map[?"has_temp"], type < e_temp_type.amount)
 		animated = value_get_real(map[?"animated"], animated)

@@ -265,6 +265,12 @@ function tl_update_transform(usepaths, updatepose, hasik)
 		matrix_parent_rotation = matrix_multiply(transform_part_cache_matrix, matrix_parent_rotation)
 	}
 	
+	if (rig_index >= -1)
+	{
+		matrix_parent = matrix_multiply(rig_bind, matrix_parent)
+		matrix_parent_rotation = matrix_multiply(rig_bind, matrix_parent_rotation)
+	}
+
 	// Keep rotation independent of inherited scale and shear for view controls
 	matrix_parent_rotation[MAT_X] = 0
 	matrix_parent_rotation[MAT_Y] = 0

@@ -27,6 +27,15 @@ function asset_load(fn = "")
 		return false
 	
 	var ext = string_lower(filename_ext(fn));
+	var originalfile = fn;
+	var isblend = (ext = ".blend");
+	if (isblend)
+	{
+		fn = blender_import(fn, history_redo)
+		if (fn = "")
+			return false
+		ext = ".miobject"
+	}
 	if (ext = ".zip")
 	{
 		// Query resource packs without extracting them first
@@ -128,6 +137,8 @@ function asset_load(fn = "")
 	{
 		log("Opening asset", fn)
 		rootmap = project_load_start(fn)
+		if (isblend)
+			blender_cleanup()
 		if (rootmap = null)
 			return false
 	}
@@ -248,7 +259,7 @@ function asset_load(fn = "")
 	// Mark for undo
 	with (hobj)
 	{
-		filename = fn
+		filename = isblend ? originalfile : fn
 		history_save_loaded()
 	}
 	

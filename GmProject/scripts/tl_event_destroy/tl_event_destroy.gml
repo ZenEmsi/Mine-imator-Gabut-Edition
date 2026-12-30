@@ -2,6 +2,8 @@
 
 function tl_event_destroy()
 {
+	if (rig_index = -1)
+		blender_release(id)
 	plane_video_free()
 	if (frame_editor_textboxes != null)
 	{

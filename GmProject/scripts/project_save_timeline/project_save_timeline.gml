@@ -10,6 +10,17 @@ function project_save_timeline()
 		json_save_var("id", save_id)
 		json_save_var("type", tl_type_name_list[|type])
 		json_save_var("name", json_string_encode(name))
+		if (rig_index >= -1)
+		{
+			json_save_var("rig_rest", json_string_encode(rig_rest))
+			json_save_var("rig_index", rig_index)
+			json_save_var("rig_length", rig_length)
+			if (rig_index = -1)
+			{
+				json_save_var("rig_skin", rig_skin)
+				json_save_var("rig_metadata", rig_metadata)
+			}
+		}
 		if (type = e_tl_type.MODIFIER)
 			json_save_var("modifier_type", modifier_type)
 		
