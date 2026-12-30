@@ -8,7 +8,7 @@ function tl_update_list_filter(tl)
 		return false
 
 	// Keep solver bones in the hierarchy and expose them in name searches.
-	if (tl.rig_helper && app.timeline_search = "")
+	if ((tl.rig_helper || rig_detail_hidden(tl)) && app.timeline_search = "")
 		return false
 
 	// Ghost timeline filter

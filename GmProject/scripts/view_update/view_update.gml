@@ -95,7 +95,7 @@ function view_update(view, cam)
 		view.surface_tool_bend != setting_tool_bend || view.surface_tool_scale != setting_tool_scale ||
 		view.surface_tool_transform != setting_tool_transform ||
 		(view.gizmos && view.surface_control_edit != view_control_edit) ||
-		(view.gizmos && mousechanged))
+		(view.gizmos && (mousechanged || mouse_left_pressed)))
 	{
 		view.update_gizmos = true
 	}

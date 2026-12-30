@@ -62,6 +62,17 @@ int main()
     pose[5].translate(0,.5f,0);
     facial.evaluate(pose,Mat());
     if (std::abs(pose[5].map(V(0,1,0)).y()-.75f)>.0001f) return 10;
+    // A foot yaw must also turn the thigh and shin around their long axis.
+    Rig leg;
+    auto legProfile=limb;
+    legProfile.insert("roll",11);
+    leg.load(QJsonObject{{"chains",QJsonArray{legProfile}}},bind);
+    pose.fill(Mat());
+    pose[2].rotate(90,1,0,0);
+    pose[3]=pose[11]=pose[2];
+    leg.evaluate(pose,Mat());
+    for (int i : {8,9,10})
+        if ((pose[i].mapVector(V(0,1,0))-V(0,0,1)).length()>.001f) return 14;
     QJsonObject controls;
     int next=12;
     for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",

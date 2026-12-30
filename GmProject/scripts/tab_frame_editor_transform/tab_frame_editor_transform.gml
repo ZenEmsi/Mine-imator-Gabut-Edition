@@ -7,6 +7,25 @@ function rig_root_for(track)
 	return null
 }
 
+function rig_detail_hidden(track)
+{
+    if (track.rig_tool < 3)
+        return false
+    var ownertrack = rig_root_for(track);
+    return ownertrack != null && !ownertrack.rig_details
+}
+
+function action_rig_details(unused)
+{
+    var ownertrack = rig_root_for(tl_edit);
+    if (ownertrack != null)
+    {
+        ownertrack.rig_details = !ownertrack.rig_details
+        tl_update_list()
+        render_world_changed()
+    }
+}
+
 function action_rig_mode(mode)
 {
 	if (history_undo || history_redo)
@@ -50,7 +69,13 @@ function tab_frame_editor_transform()
 		if (tl_edit.rig_index >= 0)
 			draw_button_text("Reset bones", dx, dy, action_rig_reset, false)
 		draw_button_text("Reset rig", dx + dw / 2, dy, action_rig_reset, true)
-		if (tl_edit.rig_solver >= 0)
+		var rigowner = rig_root_for(tl_edit);
+        if (tl_edit.rig_tool > 0 && rigowner != null)
+        {
+            dy += 24
+            draw_button_text(rigowner.rig_details ? "Controls: All" : "Controls: Basic", dx, dy, action_rig_details, false)
+        }
+        if (tl_edit.rig_solver >= 0)
 		{
 			dy += 24
 			var modename = tl_edit.rig_solver = 0 ? "Auto" : (tl_edit.rig_solver = 1 ? "FK" : "IK");

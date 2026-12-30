@@ -32,7 +32,7 @@ function view_click(view, cam, ctrl = false)
 		var picky = mouse_y - content_y;
 		with (obj_timeline)
 		{
-			if (hide || lock || !value_inherit[e_value.VISIBLE] || array_length(rig_wire) = 0)
+			if (hide || lock || !value_inherit[e_value.VISIBLE] || array_length(rig_wire) = 0 || (rig_detail_hidden(id) && !selected))
 				continue
 			var wiredist = rig_wire_lines(id, true, pickx, picky);
 			if (wiredist < bestwire)

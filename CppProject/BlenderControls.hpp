@@ -120,10 +120,30 @@ struct BlenderControls
                 float height=std::sqrt(qMax(0.f,a*a-along*along));
                 if (reach>=a+b-0.00001f) height=0;
                 V joint=start+dir*along+side.normalized()*height;
-                upper=base*align(start,mid-start,joint-start);
+                // The leg IK pole is a child of the foot control. Matching
+                // segment directions alone loses axial rotation when turning
+                // a straight leg. Match the bend plane normal as well.
+                auto orientSegment=[&](V origin,V from,V to) {
+                    Mat swing=align(origin,from,to);
+                    if (c.roll<0) return swing;
+                    V restNormal=V::crossProduct(axis,pivot(c.pole)-start);
+                    V posedNormal=V::crossProduct(dir,side);
+                    if (restNormal.lengthSquared()<1e-8f || posedNormal.lengthSquared()<1e-8f)
+                        return swing;
+                    V normal=swing.mapVector(restNormal).normalized();
+                    V targetNormal=posedNormal.normalized();
+                    float sine=V::dotProduct(to.normalized(),V::crossProduct(normal,targetNormal));
+                    float cosine=V::dotProduct(normal,targetNormal);
+                    Mat twist;
+                    twist.translate(origin);
+                    twist.rotate(std::atan2(sine,cosine)*57.2957795f,to.normalized());
+                    twist.translate(-origin);
+                    return twist*swing;
+                };
+                upper=base*orientSegment(start,mid-start,joint-start);
                 Mat shift;
                 shift.translate(joint-mid);
-                lower=base*shift*align(mid,tip-mid,start+dir*reach-joint);
+                lower=base*shift*orientSegment(mid,tip-mid,start+dir*reach-joint);
                 show(c.upper,upper);
                 show(c.lower,lower);
             }

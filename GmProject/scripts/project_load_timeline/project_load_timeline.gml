@@ -30,6 +30,7 @@ function project_load_timeline(map)
 			}
 			rig_control = value_get_real(map[?"rig_control"], false)
 			rig_helper = value_get_real(map[?"rig_helper"], false)
+            rig_tool = value_get_real(map[?"rig_tool"], 0)
 			rig_rest = value_get_string(map[?"rig_rest"])
 			rig_bind = blender_rest(rig_rest)
 			rig_index = value_get_real(map[?"rig_index"], -2)

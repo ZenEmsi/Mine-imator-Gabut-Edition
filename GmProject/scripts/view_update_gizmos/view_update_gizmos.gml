@@ -92,7 +92,9 @@ function view_update_gizmos(view, cam)
 						else
 							draw_set_color((tl.selected || tl.parent_is_selected) ? c_white : c_controls)
 					
-						if (tl.rig_index >= 0 && (!tl.rig_control || tl.selected))
+						if (tl.rig_helper || (rig_detail_hidden(tl) && !tl.selected))
+                            continue
+                        if (tl.rig_index >= 0 && (!tl.rig_control || tl.selected))
 						{
 							if (tl.selected)
 								draw_set_color(c_yellow)
@@ -198,7 +200,47 @@ function view_update_gizmos(view, cam)
 				}
 			}
 			
-			// Guides
+			// Start a screen-plane drag from a Blender handle, preserving the
+            // initial pointer offset and using the normal keyframe/undo path.
+            if (content_mouseon && mouse_left_pressed && window_busy = "" &&
+                view.control_mouseon_last = null && setting_overlay_view_shapes &&
+                setting_overlay_view_controls && place_tl = null && !place_selection &&
+                !keyboard_check(vk_shift) && !keyboard_check(vk_control) &&
+                !setting_tool_scale && !setting_tool_select && !setting_separate_tool_modes)
+            {
+                var nearest = null, distancewire = 6;
+                var pxwire = mouse_x - content_x, pywire = mouse_y - content_y;
+                with (obj_timeline)
+                {
+                    if (rig_tool <= 0 || hide || lock || !value_inherit[e_value.VISIBLE] ||
+                        (rig_detail_hidden(id) && !selected))
+                        continue
+                    var hitwire = rig_wire_lines(id, true, pxwire, pywire);
+                    if (hitwire < distancewire)
+                    {
+                        distancewire = hitwire
+                        nearest = id
+                    }
+                }
+                if (nearest != null && (nearest.rig_tool = 1 || nearest.rig_tool = 3))
+                {
+                    action_tl_select_single(nearest)
+                    if (tl_edit = nearest && (setting_tool_move || setting_tool_transform))
+                    {
+                        action_tl_play_break()
+                        window_focus = string(view)
+                        window_busy = "render/control"
+                        view_control_edit = e_view_control.POS_PAN
+                        view_control_edit_view = view
+                        with (tl_edit)
+                            app.view_control_value = tl_value_get_vec3(e_value.POS_X)
+                        view_control_matrix = null
+                        view_control_plane_start(tl_edit.world_pos, point3D_sub(cam_from, tl_edit.world_pos))
+                    }
+                }
+            }
+
+            // Guides
 			if (setting_overlay_view_guides)
 			{
 				with (obj_timeline)

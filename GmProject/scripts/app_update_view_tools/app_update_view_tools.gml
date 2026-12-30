@@ -25,6 +25,11 @@ function app_update_view_tools(reset = false)
 
 			show_tool_rotation = (show_tool_rotation || value_type[e_value_type.TRANSFORM_ROT])
 			show_tool_bend = (show_tool_bend || value_type[e_value_type.TRANSFORM_BEND])
+            if (rig_tool > 0)
+            {
+                show_tool_position = (rig_tool = 1 || rig_tool = 3)
+                show_tool_rotation = (!show_tool_position || rig_solver >= 0 || name = "Root")
+            }
 		}
 		
 		show_tool_selected = true
