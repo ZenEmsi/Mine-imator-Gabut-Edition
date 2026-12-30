@@ -22,11 +22,21 @@ function tab_renderer()
 
 	// Renderer
 	tab_control_togglebutton()
-	togglebutton_add("render/engine/vanilla", null, e_renderer.STANDARD, renderer_edit = e_renderer.STANDARD, action_project_renderer)
-	togglebutton_add("render/engine/realistic", null, e_renderer.REALISTIC, renderer_edit = e_renderer.REALISTIC, action_project_renderer)
+	togglebutton_add("render/renderer/standard", null, e_renderer.STANDARD, renderer_edit = e_renderer.STANDARD, action_project_renderer)
+	togglebutton_add("render/renderer/realistic", null, e_renderer.REALISTIC, renderer_edit = e_renderer.REALISTIC, action_project_renderer)
 	draw_togglebutton("render/engine", dx, dy, true, true)
 	tab_next()
 	
+	// Vanilla+ / AVE-X is a mode of the Realistic renderer, shown beside the renderer selector.
+	if (renderer_edit = e_renderer.REALISTIC)
+	{
+		tab_control_togglebutton()
+		togglebutton_add("render/engine/vanilla", null, false, !rendererset.ave_x, action_project_render_ave_x)
+		togglebutton_add("render/engine/ave_x", null, true, rendererset.ave_x, action_project_render_ave_x)
+		draw_togglebutton("render/engine", dx, dy, false, false)
+		tab_next()
+	}
+
 	tab_control(24)
 	
 	// Reset render settings
@@ -62,18 +72,15 @@ function tab_renderer()
 	
 	if (renderer_edit = e_renderer.REALISTIC)
 	{
-		// AVE-X is a toggle independent from the Realistic renderer selection.
-		tab_control_switch()
-		draw_button_collapse("render/ave_x_settings", collapse_map[?"render/ave_x_settings"], action_project_render_ave_x, rendererset.ave_x, "render/ave_x_settings", "render/ave_x_settings_tip")
-		tab_next()
-		if (rendererset.ave_x && collapse_map[?"render/ave_x_settings"])
+		// Keep AVE-X performance controls in the normal renderer settings flow.
+		if (rendererset.ave_x)
 		{
-			tab_collapse_start()
 			tab_control_switch()
-			draw_switch("render/ave_fast", dx, dy, rendererset.ave_fast, action_project_render_ave_fast)
+			draw_button_collapse("render/ave_performance", collapse_map[?"render/ave_performance"], action_project_render_ave_fast, rendererset.ave_fast, "render/ave_fast", "render/ave_fast_tip")
 			tab_next()
-			if (rendererset.ave_fast)
+			if (rendererset.ave_fast && collapse_map[?"render/ave_performance"])
 			{
+				tab_collapse_start()
 				tab_control_switch()
 				draw_switch("render/ave_skip_sky", dx, dy, rendererset.ave_skip_sky, action_project_render_ave_skip_sky)
 				tab_next()
@@ -83,62 +90,8 @@ function tab_renderer()
 				tab_control_dragger()
 				draw_dragger("render/ave_occlusion", dx, dy, dragger_width, rendererset.ave_occlusion, 1, 0, 100000, 0, 1, tab.tbx_ave_occlusion, action_project_render_ave_occlusion)
 				tab_next()
+				tab_collapse_end()
 			}
-			tab_control_dragger()
-			draw_dragger("render/ave_ao_taps", dx, dy, dragger_width, rendererset.ave_ao_taps, 1, 2, 64, 24, 1, tab.tbx_ave_ao_taps, action_project_render_ave_ao_taps)
-			tab_next()
-			tab_control_dragger()
-			draw_dragger("render/ave_contact", dx, dy, dragger_width, rendererset.ave_contact, 0.01, 0, 1, 0.35, 0.01, tab.tbx_ave_contact, action_project_render_ave_contact)
-			tab_next()
-			tab_control_dragger()
-			draw_dragger("render/ave_bias", dx, dy, dragger_width, rendererset.ave_bias, 0.01, 0, 5, 1, 0.01, tab.tbx_ave_bias, action_project_render_ave_bias)
-			tab_next()
-			tab_control_switch()
-			draw_switch("render/ave_sss_quality", dx, dy, rendererset.ave_sss_quality, action_project_render_ave_sss_quality)
-			tab_next()
-			tab_control_dragger()
-			draw_dragger("render/ave_mix_high", dx, dy, dragger_width, rendererset.ave_mix_high, 0.01, 0, 1, 0, 0.01, tab.tbx_ave_mix_high, action_project_render_ave_mix_high)
-			tab_next()
-			tab_control_dragger()
-			draw_dragger("render/ave_stride", dx, dy, dragger_width, rendererset.ave_stride, 0.01, 0, 32, 1, 0.01, tab.tbx_ave_stride, action_project_render_ave_stride)
-			tab_next()
-			tab_control_dragger()
-			draw_dragger("render/ave_blur_taps", dx, dy, dragger_width, rendererset.ave_blur_taps, 0.5, 1, 27, 27, 1, tab.tbx_ave_blur_taps, action_project_render_ave_blur_taps)
-			tab_next()
-			tab_control_switch()
-			draw_switch("render/ave_denoise", dx, dy, rendererset.ave_denoise, action_project_render_ave_denoise)
-			tab_next()
-			if (rendererset.ave_denoise)
-			{
-				tab_control_dragger()
-				draw_dragger("render/ave_filter", dx, dy, dragger_width, rendererset.ave_filter, 0.01, 0, 2, 1, 0.01, tab.tbx_ave_filter, action_project_render_ave_filter)
-				tab_next()
-			}
-			tab_control_switch()
-			draw_switch("render/ave_probe", dx, dy, rendererset.ave_probe, action_project_render_ave_probe)
-			tab_next()
-			tab_control_switch()
-			draw_switch("render/ave_dof_glow", dx, dy, rendererset.ave_dof_glow, action_project_render_ave_dof_glow)
-			tab_next()
-			tab_control_switch()
-			draw_switch("render/ave_ghost", dx, dy, rendererset.ave_ghost, action_project_render_ave_ghost)
-			tab_next()
-			if (rendererset.ave_ghost)
-			{
-				tab_control_dragger()
-				draw_dragger("render/ave_ghost_limit", dx, dy, dragger_width, rendererset.ave_ghost_limit, 0.01, 0, 1, 0.3, 0.01, tab.tbx_ave_ghost_limit, action_project_render_ave_ghost_limit)
-				tab_next()
-			}
-			tab_control_switch()
-			draw_switch("render/ave_smaa", dx, dy, rendererset.ave_smaa, action_project_render_ave_smaa)
-			tab_next()
-			if (rendererset.ave_smaa)
-			{
-				tab_control_dragger()
-				draw_dragger("render/ave_smooth", dx, dy, dragger_width, rendererset.ave_smooth, 0.01, 0, 2, 0.6, 0.01, tab.tbx_ave_smooth, action_project_render_ave_smooth)
-				tab_next()
-			}
-			tab_collapse_end()
 		}
 
 		// Render samples
@@ -171,7 +124,9 @@ function tab_renderer()
 
 	// SSAO
 	tab_control_switch()
-	draw_button_collapse("render/ssao", collapse_map[?"render/ssao"], action_project_render_ssao, rendererset.ssao, "render/ssao", "render/ssao_tip")
+	var ssao_caption = rendererset.ave_x ? "render/hbao_occlusion" : "render/ssao";
+	var ssao_tip = rendererset.ave_x ? "render/hbao_occlusion_tip" : "render/ssao_tip";
+	draw_button_collapse("render/ssao", collapse_map[?"render/ssao"], action_project_render_ssao, rendererset.ssao, ssao_caption, ssao_tip)
 	tab_next()
 
 	if (rendererset.ssao && collapse_map[?"render/ssao"])
@@ -195,6 +150,15 @@ function tab_renderer()
 		{
 			tab_control_meter()
 			draw_meter("render/ssao/ratio_balance", dx, dy, dw, round(project_render_ssao_ratio_balance * 100), 0, 100, 0, 1, tab.tbx_ssao_ratio_balance, action_project_render_ssao_ratio_balance)
+			tab_next()
+		}
+		if (rendererset.ave_x)
+		{
+			tab_control_meter()
+			draw_meter("render/ave_ao_taps", dx, dy, dw, rendererset.ave_ao_taps, 2, 64, 24, 1, tab.tbx_ave_ao_taps, action_project_render_ave_ao_taps)
+			tab_next()
+			tab_control_dragger()
+			draw_dragger("render/ave_contact", dx, dy, dragger_width, rendererset.ave_contact, 0.01, 0, 1, 0.35, 0.01, tab.tbx_ave_contact, action_project_render_ave_contact)
 			tab_next()
 		}
 		
@@ -237,6 +201,12 @@ function tab_renderer()
 		tab_control_menu()
 		draw_button_menu("render/shadows/point_buffer_size", e_menu.LIST, dx, dy, dw, 24, rendererset.shadows_point_buffer_size, text_get("render/shadows/buffer_size_" + string(rendererset.shadows_point_buffer_size)) + " (" + string(rendererset.shadows_point_buffer_size) + "x" + string(rendererset.shadows_point_buffer_size) + ")", action_project_render_shadows_point_buffer_size)
 		tab_next()
+		if (rendererset.ave_x)
+		{
+			tab_control_dragger()
+			draw_dragger("render/ave_bias", dx, dy, dragger_width, rendererset.ave_bias, 0.01, 0, 5, 1, 0.01, tab.tbx_ave_bias, action_project_render_ave_bias)
+			tab_next()
+		}
 
 		if (renderer_edit = e_renderer.STANDARD)
 		{
@@ -283,6 +253,12 @@ function tab_renderer()
 
 			if (renderer_edit = e_renderer.REALISTIC)
 			{
+				if (rendererset.ave_x)
+				{
+					tab_control_switch()
+					draw_switch("render/ave_sss_quality", dx, dy, rendererset.ave_sss_quality, action_project_render_ave_sss_quality)
+					tab_next()
+				}
 				tab_control_meter()
 				draw_meter("render/subsurface_scatter/quality", dx, dy, dw, rendererset.subsurface_samples, 0, 32, 7, 1, tab.tbx_subsurface_samples, action_project_render_subsurface_samples)
 				tab_next()
@@ -373,6 +349,25 @@ function tab_renderer()
 			draw_button_menu("render/indirect/resolution", e_menu.LIST, dx, dy, dw, 24, rendererset.indirect_resolution, resolutiontext, action_project_render_indirect_resolution)
 			tab_next()
 
+			if (rendererset.ave_x)
+			{
+				tab_control_dragger()
+				draw_dragger("render/ave_stride", dx, dy, dragger_width, rendererset.ave_stride, 0.01, 0, 32, 1, 0.01, tab.tbx_ave_stride, action_project_render_ave_stride)
+				tab_next()
+				tab_control_dragger()
+				draw_dragger("render/ave_blur_taps", dx, dy, dragger_width, rendererset.ave_blur_taps, 0.5, 1, 27, 27, 1, tab.tbx_ave_blur_taps, action_project_render_ave_blur_taps)
+				tab_next()
+				tab_control_switch()
+				draw_switch("render/ave_denoise", dx, dy, rendererset.ave_denoise, action_project_render_ave_denoise)
+				tab_next()
+				if (rendererset.ave_denoise)
+				{
+					tab_control_dragger()
+					draw_dragger("render/ave_filter", dx, dy, dragger_width, rendererset.ave_filter, 0.01, 0, 2, 1, 0.01, tab.tbx_ave_filter, action_project_render_ave_filter)
+					tab_next()
+				}
+			}
+
 			tab_collapse_end()
 		}
 
@@ -413,6 +408,13 @@ function tab_renderer()
 			draw_button_menu("render/reflections/resolution", e_menu.LIST, dx, dy, dw, 24, rendererset.reflections_resolution, resolutiontext, action_project_render_reflections_resolution)
 			tab_next()
 
+			if (rendererset.ave_x)
+			{
+				tab_control_switch()
+				draw_switch("render/ave_probe", dx, dy, rendererset.ave_probe, action_project_render_ave_probe)
+				tab_next()
+			}
+
 			tab_collapse_end()
 		}
 	}
@@ -433,6 +435,13 @@ function tab_renderer()
 		tab_control_dragger()
 		draw_dragger("render/glow/intensity", dx, dy, dragger_width, round(project_render_glow_intensity * 100), 1, 0, no_limit * 100, 100, 1, tab.tbx_glow_intensity, action_project_render_glow_intensity)
 		tab_next()
+
+		if (rendererset.ave_x)
+		{
+			tab_control_switch()
+			draw_switch("render/ave_dof_glow", dx, dy, rendererset.ave_dof_glow, action_project_render_ave_dof_glow)
+			tab_next()
+		}
 
 		tab_collapse_end()
 	}
@@ -461,6 +470,13 @@ function tab_renderer()
 		draw_dragger("render/gamma", dx, dy, dragger_width, project_render_gamma, 0.01, 0, no_limit, default_gamma, 0.01, tab.tbx_gamma, action_project_render_gamma)
 		tab_next()
 
+		if (rendererset.ave_x)
+		{
+			tab_control_dragger()
+			draw_dragger("render/ave_mix_high", dx, dy, dragger_width, rendererset.ave_mix_high, 0.01, 0, 1, 0, 0.01, tab.tbx_ave_mix_high, action_project_render_ave_mix_high)
+			tab_next()
+		}
+
 		tab_collapse_end()
 	}
 
@@ -479,6 +495,18 @@ function tab_renderer()
 			tab_control_menu()
 			draw_button_menu("render/aa_mode", e_menu.LIST, dx, dy, dw, 24, rendererset.aa_mode, aatext, action_project_render_aa_mode)
 			tab_next()
+			if (rendererset.ave_x)
+			{
+				tab_control_switch()
+				draw_switch("render/ave_smaa", dx, dy, rendererset.ave_smaa, action_project_render_ave_smaa)
+				tab_next()
+				if (rendererset.ave_smaa)
+				{
+					tab_control_dragger()
+					draw_dragger("render/ave_smooth", dx, dy, dragger_width, rendererset.ave_smooth, 0.01, 0, 2, 0.6, 0.01, tab.tbx_ave_smooth, action_project_render_ave_smooth)
+					tab_next()
+				}
+			}
 		}
 
 		tab_control_meter()
@@ -496,6 +524,18 @@ function tab_renderer()
 	if (collapse_map[?"render/render_dof"])
 	{
 		tab_collapse_start()
+		if (renderer_edit = e_renderer.REALISTIC && rendererset.ave_x)
+		{
+			tab_control_switch()
+			draw_switch("render/ave_ghost", dx, dy, rendererset.ave_ghost, action_project_render_ave_ghost)
+			tab_next()
+			if (rendererset.ave_ghost)
+			{
+				tab_control_dragger()
+				draw_dragger("render/ave_ghost_limit", dx, dy, dragger_width, rendererset.ave_ghost_limit, 0.01, 0, 1, 0.3, 0.01, tab.tbx_ave_ghost_limit, action_project_render_ave_ghost_limit)
+				tab_next()
+			}
+		}
 		
 		tab_control_meter()
 		draw_meter("render/dof/quality", dx, dy, dw, rendererset.dof_quality, 8, 64, 16, 1, tab.tbx_dof_quality, action_project_render_dof_quality)
