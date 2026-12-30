@@ -12,6 +12,7 @@
 #include <memory>
 #include "BlenderControls.hpp"
 #include "Generated/Scripts.hpp"
+#include "BlenderPose.hpp"
 #include <QMatrix4x4>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -271,6 +272,28 @@ StringType blender_import(StringType filename, StringType snapshot)
 }
 
 void blender_cleanup() { staging.reset(); }
+
+MatrixType blender_frame(MatrixType parent,MatrixType bind,MatrixType arm,MatrixType rest,IntType flags,BoolType location)
+{
+    return BlenderPose::frame(parent.matrix,bind.matrix,arm.matrix,rest.matrix,int(flags),location);
+}
+
+MatrixType blender_aligned(MatrixType parent,MatrixType arm)
+{
+    return BlenderPose::alignedScale(parent.matrix,arm.matrix);
+}
+
+MatrixType blender_axes(MatrixType matrix) { return BlenderPose::axes(matrix.matrix); }
+
+MatrixType blender_basis(MatrixType rt,MatrixType scale,IntType flags)
+{
+    return BlenderPose::basis(rt.matrix,scale.matrix,int(flags));
+}
+
+MatrixType blender_apply(MatrixType local,MatrixType parent,MatrixType position,IntType flags)
+{
+    return BlenderPose::apply(local.matrix,parent.matrix,position.matrix,int(flags));
+}
 
 MatrixType blender_rest(StringType text)
 {

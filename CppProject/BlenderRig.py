@@ -355,6 +355,8 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
         used = set()
         skin = None
         root = timeline(arm.name, "root", number, template, arm.matrix_world if transforms else Matrix.Identity(4))
+        if transforms and arm.matrix_world.to_3x3().determinant() < 0:
+            warnings.add("Mirrored armature axes may reverse rotation handles.")
         root["rig_index"] = -1
         tracks.append(root)
         bones = list(arm.data.bones)
@@ -369,12 +371,27 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 parent = ids[b.parent.name] if hierarchy and b.parent else root["id"]
                 track = timeline(b.name, parent, -1, template, local)
                 track.update(id=ids[b.name], rig_index=i, rig_length=b.length*16)
+                if hierarchy:
+                    mode = b.inherit_scale
+                    modes = {"FULL":0, "NONE":8, "AVERAGE":16, "NONE_LEGACY":32, "FIX_SHEAR":64, "ALIGNED":128}
+                    if b.parent and not b.use_inherit_rotation and mode in {"FIX_SHEAR", "ALIGNED"}:
+                        warnings.add(f"Inherit Scale {mode} without inherited rotation is approximate under shear.")
+                    if b.parent and mode not in modes:
+                        warnings.add(f"Inherit Scale {mode} is approximated by FULL. Shear correction is unavailable.")
+                    flags = int(b.use_connect and b.parent is not None) | (0 if b.use_local_location else 2)
+                    if b.parent:
+                        flags |= (0 if b.use_inherit_rotation else 4) | modes.get(mode,0)
+                    if flags:
+                        track["rig_flags"] = flags
+                    if flags & 4:
+                        track["rig_arm_rest"] = json.dumps(flat(convert(rest)), allow_nan=False)
                 tracks.append(track)
                 if b.use_deform:
                     indices[b.name] = i
                 metadata.append(dict(name=b.name, head=list(b.head_local), tail=list(b.tail_local),
                                      roll=bpy.types.Bone.AxisRollFromMatrix(rest.to_3x3())[1],
-                                     connected=b.use_connect, hidden=b.hide, deform=b.use_deform))
+                                     inherit_scale=b.inherit_scale, inherit_rotation=b.use_inherit_rotation,
+                                     local_location=b.use_local_location, connected=b.use_connect, hidden=b.hide, deform=b.use_deform))
                 stream.write(struct.pack("<16f", *flat(convert(rest).inverted())))
             associated = []
             sources = {}

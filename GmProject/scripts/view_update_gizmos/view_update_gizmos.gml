@@ -166,7 +166,7 @@ function view_update_gizmos(view, cam)
 						if (tl_edit.value_type[e_value_type.CAMERA] && tl_edit.value[e_value.CAM_ROTATE])
 							view_control_camera(view)
 
-						if (tl_edit.value_type[e_value_type.TRANSFORM_POS] && (setting_tool_move || setting_tool_transform))
+						if (!(tl_edit.rig_flags & 1) && tl_edit.value_type[e_value_type.TRANSFORM_POS] && (setting_tool_move || setting_tool_transform))
 							view_control_move(view)
 
 						if (tl_edit.value_type[e_value_type.TRANSFORM_ROT] && (setting_tool_rotate || setting_tool_transform))
@@ -212,7 +212,7 @@ function view_update_gizmos(view, cam)
                 var pxwire = mouse_x - content_x, pywire = mouse_y - content_y;
                 with (obj_timeline)
                 {
-                    if (rig_tool <= 0 || hide || lock || !value_inherit[e_value.VISIBLE] ||
+                    if (rig_tool <= 0 || (rig_flags & 1) || hide || lock || !value_inherit[e_value.VISIBLE] ||
                         (rig_detail_hidden(id) && !selected))
                         continue
                     var hitwire = rig_wire_lines(id, true, pxwire, pywire);

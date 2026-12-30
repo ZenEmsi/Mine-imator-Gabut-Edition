@@ -265,10 +265,33 @@ function tl_update_transform(usepaths, updatepose, hasik)
 		matrix_parent_rotation = matrix_multiply(transform_part_cache_matrix, matrix_parent_rotation)
 	}
 	
-	if (rig_index >= -1)
+	var armtrack = null;
+    if (rig_index >= -1)
 	{
-		matrix_parent = matrix_multiply(rig_bind, matrix_parent)
-		matrix_parent_rotation = matrix_multiply(rig_bind, matrix_parent_rotation)
+		if (rig_index >= 0 && rig_flags >= 2)
+        {
+            armtrack = rig_root_for(id)
+            if (armtrack != null)
+            {
+                matrix_parent_position = blender_frame(matrix_parent, rig_bind, armtrack.matrix, rig_arm_bind, rig_flags, true)
+                matrix_parent = blender_frame(matrix_parent, rig_bind, armtrack.matrix, rig_arm_bind, rig_flags, false)
+                matrix_parent_rotation = blender_axes(matrix_parent)
+            }
+            else
+            {
+                matrix_parent = matrix_multiply(rig_bind, matrix_parent)
+                matrix_parent_position = matrix_copy(matrix_parent)
+                matrix_parent_rotation = blender_axes(matrix_parent)
+            }
+        }
+        else
+        {
+            matrix_parent = matrix_multiply(rig_bind, matrix_parent)
+            matrix_parent_rotation = matrix_multiply(rig_bind, matrix_parent_rotation)
+            if (rig_index = -1)
+                matrix_parent_rotation = blender_axes(matrix_parent_rotation)
+            matrix_parent_position = matrix_copy(matrix_parent)
+        }
 	}
 
 	// Keep rotation independent of inherited scale and shear for view controls
@@ -306,7 +329,10 @@ function tl_update_transform(usepaths, updatepose, hasik)
 	
 	if (localchanged)
 	{
-		matrix_local = matrix_create(transformpos, transformrot, transformsca)
+        if (rig_index >= -1)
+            matrix_local = blender_basis(matrix_create(transformpos, transformrot, vec3(1)), matrix_create(vec3(0), vec3(0), transformsca), rig_flags)
+        else
+            matrix_local = matrix_create(transformpos, transformrot, transformsca)
 		transform_local_pos = transformpos
 		transform_local_rot = transformrot
 		transform_local_scale = transformsca
@@ -314,6 +340,12 @@ function tl_update_transform(usepaths, updatepose, hasik)
 	}
 
 	var transformmatrix = matrix_multiply(matrix_local, matrix_parent);
+    if (rig_index >= 0 && rig_flags >= 2)
+    {
+        transformmatrix = blender_apply(matrix_local, matrix_parent, matrix_parent_position, rig_flags)
+        if ((rig_flags & 128) && armtrack != null && parent != app)
+            transformmatrix = matrix_multiply(blender_aligned(parent.matrix, armtrack.matrix), transformmatrix)
+    }
 	matrix_rotation = matrix_multiply(matrix_create(vec3(0), transformrot, vec3(1)), matrix_parent_rotation)
 	matrix_rotation_copy_parent = (inherit_rotation ? matrix_copy(matrix_parent_rotation) : MAT_IDENTITY)
 	matrix_rotation_copy_outer = MAT_IDENTITY
@@ -430,10 +462,10 @@ function tl_update_transform(usepaths, updatepose, hasik)
 		// Re-add calculated or own scale
 		transformmatrix = matrix_multiply(matrix_create(point3D(0), vec3(0), transformsca), transformmatrix)
 	}
-	else
-		matrix_parent_position = matrix_copy(matrix_parent)
-	
-	// Replace position
+	else if (rig_index < 0 || rig_flags < 2)
+        matrix_parent_position = matrix_copy(matrix_parent)
+
+    // Replace position
 	if (!inherit_position)
 	{
 		matrix_parent_position = MAT_IDENTITY

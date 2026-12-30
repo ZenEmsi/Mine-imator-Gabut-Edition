@@ -21,6 +21,7 @@
 /// CppGen array model_part_shape_vbuffer
 /// CppGen array model_part_shape_hidden
 
+/// CppGen matrix rig_arm_bind
 /// CppGen matrix rig_bind
 function tl_event_create()
 {
@@ -46,6 +47,9 @@ function tl_event_create()
 	rig_skin = ""
 	rig_metadata = ""
 	rig_bind = MAT_IDENTITY
+    rig_arm_bind = MAT_IDENTITY
+    rig_arm_rest = ""
+    rig_flags = 0
 	frame_editor_tree_open = false
 	frame_editor_textboxes = null
 	temp = null
