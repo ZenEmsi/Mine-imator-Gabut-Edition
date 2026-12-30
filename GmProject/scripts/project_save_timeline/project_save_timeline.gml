@@ -9,6 +9,24 @@ function project_save_timeline()
 
 		json_save_var("id", save_id)
 		json_save_var("type", tl_type_name_list[|type])
+		if (ph_mode != 0 || ph_has_bake)
+		{
+			json_save_var("ph_mode", ph_mode)
+			json_save_var("ph_motion", ph_motion)
+			json_save_var("ph_shape", ph_shape)
+			json_save_var("ph_sx", ph_sx)
+			json_save_var("ph_sy", ph_sy)
+			json_save_var("ph_sz", ph_sz)
+			json_save_var("ph_mass", ph_mass)
+			json_save_var("ph_friction", ph_friction)
+			json_save_var("ph_bounce", ph_bounce)
+			json_save_var("ph_damping", ph_damping)
+			json_save_var("ph_spring", ph_spring)
+			json_save_var("ph_drag", ph_drag)
+			json_save_var("ph_both", ph_both)
+			json_save_var("ph_corners", ph_corners)
+			json_save_var("ph_grid", ph_grid)
+		}
 		json_save_var("name", json_string_encode(name))
 		if (type = e_tl_type.MODIFIER)
 			json_save_var("modifier_type", modifier_type)
@@ -234,7 +252,7 @@ function project_save_timeline()
 				with (keyframe_list[|k])
 				{
 					keyframe_update_item_name()
-					project_save_values(string(position), value, other.value_default)
+					project_save_values(string(position), value, other.value_default, ph_baked)
 				}
 			}
 		

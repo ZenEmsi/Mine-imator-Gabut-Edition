@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"gabut_jolt",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"gabut_jolt",
+  "parent":{
+    "name":"Render",
+    "path":"folders/Scripts/Render.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

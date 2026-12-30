@@ -7,6 +7,9 @@ function history_restore_keyframes()
 		with (save_id_find(save_kf_tl_save_id[k]))
 		{
 			var kf = tl_keyframe_add(other.save_kf_pos[k]);
+			kf.ph_baked = other.save_kf_physics[k]
+			if (kf.ph_baked)
+				ph_has_bake = true
 			for (var v = 0; v < e_value.amount; v++)
 				kf.value[v] = tl_value_find_save_id(v, kf.value[v], other.save_kf_value[k, v])
 		}

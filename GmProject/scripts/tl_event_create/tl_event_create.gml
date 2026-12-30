@@ -1,6 +1,8 @@
 /// @desc Create event of a timeline.
 /// CppGen int update_value_flags
 /// CppGen vec bend_pose_inherit
+/// CppGen vec ph_local
+/// CppGen vec ph_angles
 /// CppGen matrix transform_part_cache_matrix
 /// CppGen vec transform_local_pos
 /// CppGen vec transform_local_rot
@@ -23,6 +25,32 @@
 
 function tl_event_create()
 {
+	ph_mode = 0
+	ph_motion = 1
+	ph_shape = 0
+	ph_sx = 8
+	ph_sy = 8
+	ph_sz = 8
+	ph_mass = 1
+	ph_friction = 0.5
+	ph_bounce = 0.15
+	ph_damping = 0.25
+	ph_spring = 80
+	ph_drag = 9
+	ph_both = 0
+	ph_corners = 0
+	ph_grid = 6
+	ph_handle = 0
+	ph_mesh = null
+	ph_nodes = []
+	ph_samples = []
+	ph_has_bake = false
+	ph_apply = false
+	ph_local = point3D(0)
+	ph_angles = vec3(0)
+	ph_owner = null
+	ph_pin = false
+
 	save_id = ""
 	save_id = save_id_create()
 	loaded = false

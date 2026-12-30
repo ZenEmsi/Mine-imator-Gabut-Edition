@@ -134,7 +134,7 @@ function render_world_tl_fast()
 				if (type = e_tl_type.SURFACE && video_texture != null)
 					tex = video_texture
 				
-				render_world_shape(temp.type, temp.shape_vbuffer, temp.shape_face_camera, [ tex, null, null ])
+				render_world_shape(temp.type, (ph_mesh != null ? ph_mesh : temp.shape_vbuffer), temp.shape_face_camera, [ tex, null, null ])
 				
 				break
 			}
