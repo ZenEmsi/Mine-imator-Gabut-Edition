@@ -19,61 +19,9 @@
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QTime>
-#include <QProcess>
-#include <QDir>
-#include <QFileInfo>
 
 namespace CppProject
 {
-	StringType blend_import(StringType blendPath)
-	{
-		static QString blenderPath;
-		const QString source = blendPath.QStr();
-		if (!QFileInfo::exists(source) || QFileInfo(source).suffix().compare("blend", Qt::CaseInsensitive) != 0)
-			return StringType("");
-		// Bundled rigs carry a prebuilt runtime cache beside the original .blend,
-		// so users can install and use them without having Blender installed.
-		const QString bundledModel = source + ".runtime.json";
-		if (QFileInfo::exists(bundledModel))
-			return StringType(bundledModel);
-
-		if (blenderPath.isEmpty() || !QFileInfo::exists(blenderPath))
-		{
-			blenderPath = QStandardPaths::findExecutable("blender");
-			if (blenderPath.isEmpty())
-				blenderPath = QFileDialog::getOpenFileName(nullptr, "Select Blender executable", QString(), "Blender (blender.exe)");
-			if (blenderPath.isEmpty())
-				return StringType("");
-		}
-
-		const QString script = QCoreApplication::applicationDirPath() + "/Data/Blender/blend_import.py";
-		if (!QFileInfo::exists(script))
-			return StringType("");
-
-		const QString cacheRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/BlendImport";
-		if (!QDir().mkpath(cacheRoot))
-			return StringType("");
-		const QString key = QString::number(qHash(source + QString::number(QFileInfo(source).lastModified().toMSecsSinceEpoch())), 16);
-		const QString outputDir = cacheRoot + "/" + key;
-		const QString outputJson = outputDir + "/model.json";
-		if (QFileInfo::exists(outputJson))
-			return StringType(outputJson);
-		if (!QDir().mkpath(outputDir))
-			return StringType("");
-
-		QProcess process;
-		process.setProgram(blenderPath);
-		process.setArguments({"--background", source, "--python", script, "--", outputDir});
-		process.setProcessChannelMode(QProcess::MergedChannels);
-		process.start();
-		if (!process.waitForStarted(10000) || !process.waitForFinished(300000) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0 || !QFileInfo::exists(outputJson))
-		{
-			QMessageBox::critical(nullptr, "Blender import failed", QString::fromLocal8Bit(process.readAll().left(6000)));
-			return StringType("");
-		}
-		return StringType(outputJson);
-	}
-
 	QStringList GetFilenameFilterList(StringType str);
 
 	BoolType is_cpp()

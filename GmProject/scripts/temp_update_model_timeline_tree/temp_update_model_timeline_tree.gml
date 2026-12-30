@@ -184,7 +184,6 @@ function temp_update_model_timeline_tree(hobj = null)
 			}
 			
 			tl_update_part_list(temp.model_file, id)
-
 		}
 		
 		tl_update_type_name()
