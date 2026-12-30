@@ -47,13 +47,16 @@ void main()
 			{
 				vec2 off = vec2(float(j), float(k));
 				vec2 uv = vTexCoord + (uAveX == 2 ? off.yx : off) * radius * texelSize;
-				float delta = abs(readDepth(uv) - centerDepth);
-				if (delta <= 0.002 && min(uv.x, uv.y) >= 0.0 && max(uv.x, uv.y) <= 1.0)
+				if (min(uv.x, uv.y) >= 0.0 && max(uv.x, uv.y) <= 1.0)
 				{
-					vec3 n = unpackNormal(texture2D(uNormalBuffer, uv));
-					float w = exp(-dot(off, off) / 8.0 - 120.0 * delta * delta - 32.0 * max(0.0, 1.0 - dot(centerNormal, n)));
-					accum += texture2D(gm_BaseTexture, uv).rgb * w;
-					sum += w;
+					float surfaceWeight = getNeighborSurfaceWeight(uv, centerPos, centerNormal);
+					if (surfaceWeight > 0.001)
+					{
+						float spatialWeight = exp(-dot(off, off) / 8.0);
+						float w = spatialWeight * surfaceWeight;
+						accum += texture2D(gm_BaseTexture, uv).rgb * w;
+						sum += w;
+					}
 				}
 			}
 		}
