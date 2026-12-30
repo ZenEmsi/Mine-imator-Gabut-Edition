@@ -41,6 +41,7 @@ function tl_event_create()
 	ph_corners = 0
 	ph_grid = 6
 	ph_handle = 0
+	ph_reach = 8
 	ph_mesh = null
 	ph_nodes = []
 	ph_samples = []

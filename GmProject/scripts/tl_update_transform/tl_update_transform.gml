@@ -449,18 +449,32 @@ function tl_update_transform(usepaths, updatepose, hasik)
 	// Resolve the simulated pose in hierarchy order, without changing authored values.
 	if (ph_apply && ph_handle > 0)
 	{
-		var simpos = physics_position(ph_handle);
-		ph_local = point3D_mul_matrix(simpos, matrix_inverse_ext(matrix_parent_position))
+		var anchored = (ph_mode = 2 && type = e_tl_type.MODEL_PART);
+		var simpos = matrix_position(transformmatrix);
+		ph_local = transformpos
+		if (anchored)
+		{
+			physics_axes(matrix_rotation)
+			gabut_jolt(11, ph_handle, simpos[X], simpos[Y], simpos[Z], ph_reach, 0, 0, 0)
+		}
+		else
+		{
+			simpos = physics_position(ph_handle)
+			ph_local = point3D_mul_matrix(simpos, matrix_inverse_ext(matrix_parent_position))
+		}
 		transformmatrix[MAT_X] = simpos[X]
 		transformmatrix[MAT_Y] = simpos[Y]
 		transformmatrix[MAT_Z] = simpos[Z]
 		ph_angles = transformrot
-		if (ph_mode = 1 || ph_mode = 3)
+		if (anchored || ph_mode = 1 || ph_mode = 3)
 		{
 			var simrot = matrix_copy(MAT_IDENTITY);
 			for (var axis = 0; axis < 3; axis++)
 				for (var row = 0; row < 3; row++)
-					simrot[axis * 4 + row] = gabut_jolt(5, ph_handle, 3 + axis * 3 + row, 0, 0, 0, 0, 0, 0)
+					if (anchored)
+						simrot[axis * 4 + row] = gabut_jolt(12, axis * 3 + row, 0, 0, 0, 0, 0, 0, 0)
+					else
+						simrot[axis * 4 + row] = gabut_jolt(5, ph_handle, 3 + axis * 3 + row, 0, 0, 0, 0, 0, 0)
 			var simlocalrot = matrix_copy(simrot);
 			if (inherit_rotation)
 				simlocalrot = matrix_multiply(simrot, matrix_inverse_ext(matrix_parent_rotation))

@@ -27,7 +27,7 @@ function tab_timeline_editor_hierarchy()
 			draw_togglebutton("physics/motion", dx, dy)
 			tab_next()
 		}
-		if (tl_edit.ph_mode <= 3 && tl_edit.ph_mode > 0)
+		if (!(tl_edit.ph_mode = 2 && tl_edit.type = e_tl_type.MODEL_PART) && tl_edit.ph_mode <= 3 && tl_edit.ph_mode > 0)
 		{
 			tab_control_togglebutton()
 			togglebutton_add("physics/shape0", null, 0, tl_edit.ph_shape = 0, action_ph_shape)
@@ -36,22 +36,22 @@ function tab_timeline_editor_hierarchy()
 			draw_togglebutton("physics/shape", dx, dy)
 			tab_next()
 		}
-		if (tl_edit.ph_mode <= 3 && tl_edit.ph_mode > 0)
+		if (!(tl_edit.ph_mode = 2 && tl_edit.type = e_tl_type.MODEL_PART) && tl_edit.ph_mode <= 3 && tl_edit.ph_mode > 0)
 		{
 			tab_control_dragger()
 			draw_dragger("physics/sx", dx, dy, dragger_width, tl_edit.ph_sx, 0.1, 0.1, 1024, 8, 0.1, tab.hierarchy.tbx_ph_sx, action_ph_sx)
 			tab_next()
 		}
-		if (tl_edit.ph_mode <= 3 && tl_edit.ph_shape != 1 && tl_edit.ph_mode > 0)
+		if (!(tl_edit.ph_mode = 2 && tl_edit.type = e_tl_type.MODEL_PART) && tl_edit.ph_mode <= 3 && tl_edit.ph_shape != 1 && tl_edit.ph_mode > 0)
 		{
 			tab_control_dragger()
 			draw_dragger("physics/sy", dx, dy, dragger_width, tl_edit.ph_sy, 0.1, 0.1, 1024, 8, 0.1, tab.hierarchy.tbx_ph_sy, action_ph_sy)
 			tab_next()
 		}
-		if (tl_edit.ph_mode <= 3 && tl_edit.ph_shape = 0 && tl_edit.ph_mode > 0)
+		if (tl_edit.ph_mode = 2 && tl_edit.type = e_tl_type.MODEL_PART || (tl_edit.ph_mode <= 3 && tl_edit.ph_shape = 0 && tl_edit.ph_mode > 0))
 		{
 			tab_control_dragger()
-			draw_dragger("physics/sz", dx, dy, dragger_width, tl_edit.ph_sz, 0.1, 0.1, 1024, 8, 0.1, tab.hierarchy.tbx_ph_sz, action_ph_sz)
+			draw_dragger((tl_edit.ph_mode = 2 && tl_edit.type = e_tl_type.MODEL_PART ? "physics/reach" : "physics/sz"), dx, dy, dragger_width, tl_edit.ph_sz, 0.1, 0.1, 1024, 8, 0.1, tab.hierarchy.tbx_ph_sz, action_ph_sz)
 			tab_next()
 		}
 		if (tl_edit.ph_mode > 0)

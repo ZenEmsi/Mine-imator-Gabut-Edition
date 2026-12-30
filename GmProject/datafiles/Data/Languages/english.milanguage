@@ -1,5 +1,6 @@
 {
 	"physics/": {
+		"reach": "Spring length",
 		"scene": "Scene Physics",
 		"object": "Physics",
 		"bake": "Bake selected",

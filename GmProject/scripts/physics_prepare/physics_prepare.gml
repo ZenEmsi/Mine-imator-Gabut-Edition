@@ -120,14 +120,23 @@ function physics_create_scene()
 	{
 		if (ph_mode = 0 || ph_has_bake || type = e_tl_type.PATH_POINT)
 			continue
-		if (ph_mode <= 3)
+		if (ph_mode = 2 && type = e_tl_type.MODEL_PART)
+		{
+			// A small probe below the animated pivot. Sibling probes share the
+			// non-self-colliding layer used by rope and fabric.
+			ph_reach = max(0.25, ph_sz * vec3_length(vec3(matrix[8], matrix[9], matrix[10])));
+			var tippos = physics_spring_tip();
+			gabut_jolt(1, min(0.25, ph_reach * 0.1), 0.25, 0.25, ph_mass, ph_friction, ph_bounce, ph_damping, 0)
+			ph_handle = gabut_jolt(3, tippos[X], tippos[Y], tippos[Z], 1, 1, 1, 0, 0)
+		}
+		else if (ph_mode <= 3)
 		{
 			var scalex = vec3_length(vec3(matrix[0], matrix[1], matrix[2]));
 			var scaley = vec3_length(vec3(matrix[4], matrix[5], matrix[6]));
 			var scalez = vec3_length(vec3(matrix[8], matrix[9], matrix[10]));
 			physics_axes(matrix_rotation)
 			gabut_jolt(1, ph_sx * scalex, ph_sy * scaley, ph_sz * scalez, ph_mass, ph_friction, ph_bounce, ph_damping, 0)
-			ph_handle = gabut_jolt(3, world_pos[X], world_pos[Y], world_pos[Z], (ph_mode = 1 ? ph_motion : 1), ph_shape, 0, 0, 0)
+			ph_handle = gabut_jolt(3, world_pos[X], world_pos[Y], world_pos[Z], (ph_mode = 1 ? ph_motion : 1), ph_shape, (ph_mode = 2 ? 1 : 0), 0, 0)
 		}
 		if (ph_mode = 4 && type = e_tl_type.PATH)
 		{
@@ -180,7 +189,10 @@ function physics_tick()
 			}
 			else if (ph_mode = 2)
 			{
-				var diffpos = point3D_sub(world_pos, physics_position(ph_handle));
+				var restpos = world_pos;
+				if (type = e_tl_type.MODEL_PART)
+					restpos = physics_spring_tip()
+				var diffpos = point3D_sub(restpos, physics_position(ph_handle));
 				gabut_jolt(8, ph_handle, diffpos[X], diffpos[Y], diffpos[Z], ph_spring, ph_drag, app.ph_wx, app.ph_wy)
 			}
 			else if (app.ph_wind > 0)
@@ -320,4 +332,11 @@ function physics_refresh_keys()
 		tl_update_list()
 	app_update_tl_edit()
 	project_update_counts()
+}
+
+function physics_spring_tip()
+{
+	return point3D(world_pos[X] - matrix_rotation[8] * ph_reach,
+		world_pos[Y] - matrix_rotation[9] * ph_reach,
+		world_pos[Z] - matrix_rotation[10] * ph_reach)
 }

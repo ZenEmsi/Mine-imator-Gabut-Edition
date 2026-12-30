@@ -38,6 +38,7 @@ struct Scene {
     JobSystemSingleThreaded jobs{cMaxPhysicsJobs};
     PhysicsSystem world;
     std::vector<Body*> bodies{nullptr};
+    Quat swing=Quat::sIdentity();
     Vec3 normal=Vec3::sAxisZ();
     Vec3 size{0.5f,0.5f,0.5f};
     Quat rotation = Quat::sIdentity();
@@ -117,6 +118,17 @@ double gabut_jolt(double op,double a,double b,double c,double d,double e,double 
         Vec3 accel=pos(b,c,d)*float(e)-p->GetLinearVelocity()*float(f)+pos(g,h,0);
         bi.AddForce(p->GetID(),accel/p->GetMotionProperties()->GetInverseMass());
     } break;
+    case 11: if (p) { // Model-part spring: the simulated point steers rotation only.
+        Vec3 down = s.rotation * (-Vec3::sAxisZ());
+        Vec3 delta = p->GetPosition() - pos(b,c,d);
+        // Bound the swing even on teleport, deep penetration or near-zero length.
+        Vec3 side = delta - down * delta.Dot(down);
+        float length = std::max(.005f,float(e/16));
+        Vec3 aim = down + side / std::max(length,side.Length());
+        s.swing = (Quat::sFromTo(down,aim.Normalized()) * s.rotation).Normalized();
+        return 1;
+    } break;
+    case 12: return Mat44::sRotation(s.swing).GetColumn3(int(a)/3)[int(a)%3];
     case 9: { // Sweep particle motion against the current collision scene.
         Vec3 origin=pos(a,b,c), delta=pos(d,e,f)-origin;
         if (delta.IsNearZero()) return 0;
