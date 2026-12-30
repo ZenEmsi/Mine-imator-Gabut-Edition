@@ -130,8 +130,9 @@ int main()
     bone("Left Eye Blink").translate(0,-8,0);
     bone("Right Eye Blink").translate(0,-3.2f,0);
     mappedPanel.evaluate(pose,Mat());
-    if (std::abs(y("Left Eye")+8.f)>.001f || std::abs(y("Left Iris"))>.001f ||
-        std::abs(y("Right Iris")+.776f)>.001f) return 21;
+    auto mappedY=[&](const char* name){return bone(name).map(V()).y();};
+    if (std::abs(mappedY("Left Eye")+8.f)>.001f || std::abs(mappedY("Left Iris"))>.001f ||
+        std::abs(mappedY("Right Iris")+.776f)>.001f) return 21;
     std::puts("PASS limb IK/FK, face mappings, independent blink and mouth panel under rotation");
     return 0;
 }
