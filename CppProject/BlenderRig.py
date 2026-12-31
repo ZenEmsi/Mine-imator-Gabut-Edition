@@ -135,7 +135,11 @@ def face_sources(arm):
     if arm.get("eye_toggle", True):
         names.append("Eyebrows")
     if arm.get("mouth_toggle", True):
-        names.extend(("Mouth Inside", "Mouth opening", "Teeth", "Upper teeth", "Lower teeth"))
+        # "Mouth Inside" in the source rig is a hidden 1.9-unit black sphere
+        # used by Blender's face masking setup. Exporting it as a visible mesh
+        # makes a black shell around the much smaller 0.8-unit Minecraft head.
+        # Export only the actual mouth aperture and teeth surfaces.
+        names.extend(("Mouth opening", "Teeth", "Upper teeth", "Lower teeth"))
         if arm.get("tongue", False):
             names.append("Tongue")
     scene = bpy.context.scene
@@ -144,7 +148,7 @@ def face_sources(arm):
         obj = scene.objects.get(name)
         if obj and obj.type == "MESH" and obj.find_armature() == arm:
             sources.append(obj)
-    if any(obj.name in {"Mouth Inside", "Mouth opening"} for obj in sources):
+    if any(obj.name in {"Mouth opening", "Teeth", "Upper teeth", "Lower teeth"} for obj in sources):
         return sources
     return {}
 

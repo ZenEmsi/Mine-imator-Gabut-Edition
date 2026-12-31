@@ -194,7 +194,7 @@ def check_ik_wires_in_fk_mode():
 
     objects = {name: mesh(name) for name in (
         "Head Faceless", "Head", "Eyewhites", "Eyes", "Eyebrows",
-        "Mouth opening", "Upper teeth", "Lower teeth", "Tongue")}
+        "Mouth Inside", "Mouth opening", "Upper teeth", "Lower teeth", "Tongue")}
     objects["Head Faceless"].location.z = 2.8
     head_index = next(i for i,b in enumerate(arm.data.bones) if b.name == "Head")
     assert processor["face_rigid_bone"](objects["Eyes"], arm, {"Head": head_index}, Matrix.Identity(4)) == head_index
@@ -205,6 +205,7 @@ def check_ik_wires_in_fk_mode():
     assert {obj.name for obj in sources} == {
         "Eyewhites", "Eyes", "Eyebrows", "Mouth opening",
         "Upper teeth", "Lower teeth", "Tongue"}
+    assert "Mouth Inside" not in {obj.name for obj in sources}
     assert "Head" not in {obj.name for obj in sources}
     objects["Head"].hide_render = False
     assert "Head" not in {obj.name for obj in processor["face_sources"](arm)}
