@@ -82,13 +82,16 @@ function physics_prepare()
 
 function physics_tick()
 {
+	var contacts = false;
 	var advance = (floor(timeline_marker) > ph_frame);
 	with (obj_timeline)
 	{
-		if ((app.ph_baking && !ph_target) || ph_mode = 0 || ph_has_bake || type = e_tl_type.MODIFIER || !value_type[e_value_type.TRANSFORM])
+		if ((app.ph_baking && !ph_target && !ph_peer) || ph_mode = 0 || ph_has_bake || type = e_tl_type.MODIFIER || !value_type[e_value_type.TRANSFORM])
 			continue
 		if (advance)
 			physics_integrate()
+		if (advance && type = e_tl_type.MODEL_PART && (ph_params[21] || ph_params[22]))
+			contacts = true
 		ph_apply = true
 		update_matrix = true
 	}
@@ -96,6 +99,8 @@ function physics_tick()
 	tl_update_matrix(false, false)
 	if (array_length(project_use_path_tl_array) > 0)
 		tl_update_matrix(true, false)
+	if (contacts)
+		physics_contacts()
 }
 
 function physics_integrate()
@@ -271,7 +276,7 @@ function physics_source()
 	while (node != app && node != null && instance_exists(node) && depth < 256)
 	{
 		source += "|" + string(node.save_id)
-		for (var j = 0; j < (node.ph_params[20] ? 21 : (node.ph_params[19] ? 20 : 19)); j++)
+		for (var j = 0; j < ((node.ph_params[21] || node.ph_params[22]) ? 23 : (node.ph_params[20] ? 21 : (node.ph_params[19] ? 20 : 19))); j++)
 			source += "," + string(node.ph_params[j])
 		for (var k = -1; k < ds_list_size(node.keyframe_list); k++)
 		{
@@ -289,6 +294,33 @@ function physics_source()
 		}
 		node = node.parent
 		depth++
+	}
+	// A collision bake also depends on authored motion outside the parent chain.
+	if (ph_params[21] || ph_params[22])
+	{
+		var ownerid = physics_hit_root();
+		var targetid = id;
+		with (obj_timeline)
+			if (id != targetid && type = e_tl_type.MODEL_PART && physics_hit_root() = ownerid)
+			{
+				source += "|" + string(save_id) + "," + string(hide)
+				for (var p = 0; p < array_length(ph_params); p++)
+					source += "," + string(ph_params[p])
+				for (var f = -1; f < ds_list_size(keyframe_list); f++)
+				{
+					var vals = value_default;
+					if (f >= 0)
+					{
+						var keyobj = keyframe_list[|f];
+						if (keyobj.ph_baked)
+							continue
+						source += ";" + string(keyobj.position) + ":" + string(keyobj.value[e_value.TRANSITION])
+						vals = keyobj.value
+					}
+					for (var u = e_value.POS_X; u <= e_value.BEND_ANGLE_Z; u++)
+						source += "," + string(vals[u])
+				}
+			}
 	}
 	return source
 }
@@ -349,9 +381,11 @@ function physics_bake(request)
 		endframe = (timeline_region_end != null ? timeline_region_end : timeline_length)
 	}
 	var counttargets = 0;
+	var contactrigs = [];
 	with (obj_timeline)
 	{
 		ph_samples = []
+		ph_peer = false
 		ph_target = (request = 2 || request = 6 || selected)
 		if (request = 4 && type != e_tl_type.MODEL_PART)
 			ph_target = false
@@ -360,11 +394,23 @@ function physics_bake(request)
 		if (ph_target)
 		{
 			counttargets++
+			if (request != 3 && (ph_params[21] || ph_params[22]))
+				array_push(contactrigs, physics_hit_root())
 			physics_clear_keys(batch)
 		}
 	}
 	if (request != 3 && counttargets > 0)
 	{
+		// Evaluate other springs on this rig, but sample only the requested targets.
+		if (array_length(contactrigs) > 0)
+			with (obj_timeline)
+				if (ph_mode > 0 && !ph_target)
+				{
+					var ownerid = physics_hit_root();
+					for (var r = 0; r < array_length(contactrigs); r++)
+						if (contactrigs[r] = ownerid)
+							ph_peer = true
+				}
 		batch.ph_removal = false
 		var destframe = timeline_marker;
 		ph_replay = true
@@ -537,4 +583,232 @@ function physics_before_export()
 		return show_message_ext("Mine-imator", message, text_get("physics/proceed"), text_get("physics/back"), text_get("physics/cancel")) = 0
 	}
 	return true
+}
+
+// Rotation-only frame: bounds are in world units, even for scaled rigs.
+// The transform passed to tl_get_bounds includes no translation.
+function physics_hit_shape()
+{
+	ph_basis_hit = matrix_copy(matrix_rotation)
+	ph_basis_hit[MAT_X] = 0
+	ph_basis_hit[MAT_Y] = 0
+	ph_basis_hit[MAT_Z] = 0
+	ph_inverse_hit = matrix_inverse_ext(ph_basis_hit)
+	ph_box = tl_get_bounds(true, ph_inverse_hit)
+	if (ph_box = null)
+		return false
+	var lo = ph_box[0];
+	var hi = ph_box[1];
+	var span = point3D_sub(hi, lo);
+	var major = Z;
+	if (span[X] > span[major])
+		major = X
+	if (span[Y] > span[major])
+		major = Y
+	if (span[major] < 0.0001)
+		return false
+	var thickness = min(span[(major + 1) mod 3], span[(major + 2) mod 3]);
+	ph_center = point3D_mul_matrix(point3D_mul(point3D_add(lo, hi), 0.5), ph_basis_hit)
+	ph_extent = vec3_length(span) * 0.5
+	ph_radius = max(span[major] * 0.035, thickness * 0.48)
+	var p0 = point3D_mul(point3D_add(lo, hi), 0.5);
+	var p1 = point3D_copy(p0);
+	p0[major] = lo[major] + ph_radius
+	p1[major] = hi[major] - ph_radius
+	ph_start = point3D_mul_matrix(p0, ph_basis_hit)
+	ph_end = point3D_mul_matrix(p1, ph_basis_hit)
+	return true
+}
+
+function physics_hit_box(probe, rad, lo, hi)
+{
+	var closest = vec3(0);
+	for (var k = 0; k < 3; k++)
+		closest[k] = clamp(probe[k], lo[k], hi[k])
+	var sep = point3D_sub(probe, closest);
+	var dist = vec3_length(sep);
+	if (dist >= rad)
+		return vec3(0)
+	if (dist > 0.000001)
+		return point3D_mul(sep, (rad - dist) / dist)
+	// Inside a solid, project to the nearest face including the radius.
+	var best = 1000000000;
+	var pushout = vec3(0);
+	for (var k = 0; k < 3; k++)
+	{
+		var lower = probe[k] - lo[k];
+		var upper = hi[k] - probe[k];
+		if (min(lower, upper) < best)
+		{
+			best = min(lower, upper)
+			pushout = vec3(0)
+			pushout[k] = (lower < upper ? -1 : 1) * (best + rad)
+		}
+	}
+	return pushout
+}
+
+function physics_hit_capsule(probe, rad, p0, p1, fallback)
+{
+	var linevec = point3D_sub(p1, p0);
+	var rel = point3D_sub(probe, p0);
+	var along = clamp(vec3_dot(rel, linevec) / max(0.00000001, vec3_dot(linevec, linevec)), 0, 1);
+	var sep = point3D_sub(rel, point3D_mul(linevec, along));
+	var dist = vec3_length(sep);
+	if (dist >= rad)
+		return vec3(0)
+	if (dist < 0.000001)
+		return point3D_mul(fallback, rad / max(0.000001, vec3_length(fallback)))
+	return point3D_mul(sep, (rad - dist) / dist)
+}
+
+// Collect every correction from the same posed snapshot before changing it.
+function physics_hit_solve(parts, idx)
+{
+	var totalpush = vec3(0);
+	var segment = point3D_sub(ph_end, ph_start);
+	for (var j = 0; j < array_length(parts); j++)
+	{
+		var obstacle = parts[j];
+		if (idx = j || obstacle.ph_rig != ph_rig || obstacle.ph_box = null)
+			continue
+		var spring = (obstacle.ph_mode > 0);
+		if (spring ? !ph_params[22] : !ph_params[21])
+			continue
+		if (spring && (parent = obstacle || obstacle.parent = id))
+			continue
+		if (point3D_distance(ph_center, obstacle.ph_center) > ph_extent + obstacle.ph_extent + ph_radius + obstacle.ph_radius)
+			continue
+		var fallback = point3D_sub(world_pos, obstacle.world_pos);
+		if (vec3_length(fallback) < 0.000001)
+			fallback = vec3((idx < j ? -1 : 1), 0, 0)
+		var separation = vec3(0);
+		var strongest = 0;
+		for (var sampleid = 0; sampleid <= 4; sampleid++)
+		{
+			var probe = point3D_add(ph_start, point3D_mul(segment, sampleid * 0.25));
+			var arm = point3D_sub(probe, world_pos);
+			var lever = vec3_length(arm);
+			if (lever < ph_radius * 1.1)
+				continue
+			var correction = vec3(0);
+			if (spring)
+			{
+				correction = physics_hit_capsule(probe, ph_radius + obstacle.ph_radius, obstacle.ph_start, obstacle.ph_end, fallback)
+				if (obstacle.ph_apply && obstacle.ph_params[22])
+					correction = point3D_mul(correction, 0.5)
+			}
+			else
+			{
+				var localprobe = point3D_mul_matrix(probe, obstacle.ph_inverse_hit);
+				correction = point3D_mul_matrix(physics_hit_box(localprobe, ph_radius, obstacle.ph_box[0], obstacle.ph_box[1]), obstacle.ph_basis_hit)
+			}
+			// Mine-imator uses negative right-handed Euler angles.
+			var torque = vec3_cross(correction, arm);
+			var magnitude = vec3_length(torque);
+			var turn = radtodeg(arctan2(magnitude, lever * lever));
+			if (turn > strongest && magnitude > 0.000001)
+			{
+				strongest = turn
+				separation = point3D_mul(torque, turn / magnitude)
+			}
+		}
+		totalpush = point3D_add(totalpush, separation)
+	}
+	ph_resolve = point3D_mul_matrix(totalpush, ph_inverse_hit)
+}
+
+function physics_hit_apply()
+{
+	var changed = false;
+	for (var axis = 0; axis < 3; axis++)
+	{
+		var remaining = clamp(ph_resolve[axis], -14, 14);
+		for (var channel = axis; channel < 6; channel += 3)
+		{
+			var bending = (channel >= 3);
+			if (abs(remaining) < 0.01 || !ph_params[13 + channel] || (bending ? ph_mode = 1 : ph_mode = 2))
+				continue
+			if (bending && (model_part.bend_part = null || !model_part.bend_axis[axis]))
+				continue
+			var polarity = (bending && model_part.bend_invert[axis] ? -1 : 1);
+			var vid = (bending ? e_value.BEND_ANGLE_X : e_value.ROT_X) + axis;
+			var cap = ph_params[bending ? 10 : 9];
+			var before = ph_offset[channel];
+			var goal = tl_value_clamp_constraint(vid, value[vid] + before + remaining * polarity);
+			if (bending)
+				goal = clamp(goal, model_part.bend_direction_min[axis], model_part.bend_direction_max[axis])
+			ph_offset[channel] = clamp(goal - value[vid], -cap, cap)
+			var applied = ph_offset[channel] - before;
+			if (abs(applied) > 0.0001)
+			{
+				changed = true
+				remaining -= applied * polarity
+				if (ph_velocity[channel] * applied < 0)
+					ph_velocity[channel] = 0
+			}
+		}
+	}
+	if (changed)
+		update_matrix = true
+	return changed
+}
+
+function physics_hit_root()
+{
+	var node = id;
+	var hops = 0;
+	while (node.parent != null && node.parent != app && instance_exists(node.parent) && hops < 256)
+	{
+		node = node.parent
+		hops++
+	}
+	return node
+}
+
+function physics_contacts()
+{
+	var rigs = [];
+	with (obj_timeline)
+		if (ph_apply && type = e_tl_type.MODEL_PART && (ph_params[21] || ph_params[22]))
+		{
+			ph_rig = physics_hit_root()
+			array_push(rigs, ph_rig)
+		}
+	var parts = [];
+	with (obj_timeline)
+	{
+		if (type != e_tl_type.MODEL_PART || model_part = null || model_part.shape_list = null)
+			continue
+		ph_rig = physics_hit_root()
+		for (var r = 0; r < array_length(rigs); r++)
+			if (rigs[r] = ph_rig)
+			{
+				if (physics_hit_shape())
+					array_push(parts, id)
+				break
+			}
+	}
+	for (var passid = 0; passid < 3; passid++)
+	{
+		var dirty = false;
+		for (var i = 0; i < array_length(parts); i++)
+			with (parts[i])
+				if (ph_box != null && ph_apply && (ph_params[21] || ph_params[22]))
+					physics_hit_solve(parts, i)
+		for (var i = 0; i < array_length(parts); i++)
+			with (parts[i])
+				if (ph_box != null && ph_apply && (ph_params[21] || ph_params[22]) && physics_hit_apply())
+					dirty = true
+		if (!dirty)
+			break
+		tl_update_matrix(false, false)
+		if (array_length(project_use_path_tl_array) > 0)
+			tl_update_matrix(true, false)
+		if (passid < 2)
+			for (var i = 0; i < array_length(parts); i++)
+				with (parts[i])
+					if (ph_apply)
+						physics_hit_shape()
+	}
 }

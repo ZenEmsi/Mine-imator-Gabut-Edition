@@ -1,3 +1,6 @@
+/// CppGen matrix ph_basis_hit
+/// CppGen matrix ph_inverse_hit
+/// CppGen vec ph_resolve
 /// @desc Create event of a timeline.
 /// CppGen int update_value_flags
 /// CppGen vec bend_pose_inherit
@@ -28,7 +31,7 @@
 function tl_event_create()
 {
 	ph_mode = 0
-	ph_params = [0, 7, 100, 90, 12, 80, 100, 25, 75, 25, 30, 65, 70, 1, 1, 1, 1, 1, 1, 0, 0]
+	ph_params = [0, 7, 100, 90, 12, 80, 100, 25, 75, 25, 30, 65, 70, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]
 	ph_signature = ""
 	ph_stale = false
 	ph_has_bake = false
@@ -45,6 +48,17 @@ function tl_event_create()
 	ph_lag = 0
 	ph_phase = 0
 	ph_pull = vec3(0)
+	ph_rig = null
+	ph_box = null
+	ph_basis_hit = MAT_IDENTITY
+	ph_inverse_hit = MAT_IDENTITY
+	ph_start = vec3(0)
+	ph_end = vec3(0)
+	ph_radius = 0
+	ph_extent = 0
+	ph_center = vec3(0)
+	ph_peer = false
+	ph_resolve = vec3(0)
 	ph_lastbend = vec3(0)
 	ph_origin = point3D(0)
 	ph_basis = MAT_IDENTITY

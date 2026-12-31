@@ -150,6 +150,16 @@ function action_ph_gravity(nval, add)
 	physics_parameters(20, nval, add, action_ph_gravity)
 }
 
+function action_ph_body(nval)
+{
+	physics_parameters(21, nval, 0, action_ph_body)
+}
+
+function action_ph_springs(nval)
+{
+	physics_parameters(22, nval, 0, action_ph_springs)
+}
+
 function action_ph_first(nval, add)
 {
 	if (!history_undo && !history_redo)

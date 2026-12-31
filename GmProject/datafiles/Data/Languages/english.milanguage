@@ -58,7 +58,9 @@
 		"by": "Bend Y",
 		"bz": "Bend Z",
 		"pendulum": "Pendulum swing",
-		"gravity": "Gravity (%)"
+		"gravity": "Gravity (%)",
+		"body": "Collide with body",
+		"springs": "Collide with other springs"
 	},
 	"file/": {
 		"language": "English",
