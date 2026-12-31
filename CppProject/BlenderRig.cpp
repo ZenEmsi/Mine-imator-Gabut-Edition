@@ -1,5 +1,10 @@
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QDirIterator>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QScrollArea>
 #include <QVBoxLayout>
 #include <QImage>
 #include <QJsonObject>
@@ -178,32 +183,110 @@ static void replaceMissingTextures(const QJsonObject& doc, const QDir& dir)
 {
     auto issues=doc["texture_issues"].toArray();
     if (issues.isEmpty()) return;
-    if (QMessageBox::question(nullptr,"Missing Blender textures",
-        QString("%1 image texture(s) could not be loaded. Choose replacement files now?").arg(issues.size()),
-        QMessageBox::Yes|QMessageBox::No,QMessageBox::Yes)!=QMessageBox::Yes) return;
-    QStringList unresolved;
+    struct Row { QJsonObject issue; QLabel* status=nullptr; QPushButton* button=nullptr; bool replaced=false; };
+    QVector<Row> rows;
+    QDialog dialog;
+    dialog.setWindowTitle("Missing Blender textures");
+    auto* layout=new QVBoxLayout(&dialog);
+    layout->addWidget(new QLabel("Choose a replacement for each missing image, or find matching names in a folder."));
+    auto* scroll=new QScrollArea(&dialog);
+    auto* list=new QWidget(scroll);
+    auto* listLayout=new QVBoxLayout(list);
     for (const auto value : issues) {
-        auto issue=value.toObject();
-        QString filename=issue["filename"].toString();
-        QString material=issue["material"].toString();
-        QString object=issue["object"].toString();
-        QString source=issue["source"].toString();
-        if (!QRegularExpression("^rig_[A-F0-9]{16}\\.png$").match(filename).hasMatch()) continue;
-        QString title=QString("Replace missing texture — %1 / %2").arg(object,material);
-        QString start=QFileInfo(source).dir().exists() ? QFileInfo(source).absolutePath() : QString();
-        QString selected=QFileDialog::getOpenFileName(nullptr,title,start,
+        Row state;
+        state.issue=value.toObject();
+        QString source=state.issue["source"].toString();
+        QString name=QFileInfo(source).fileName();
+        if (name.isEmpty()) name=state.issue["material"].toString()+".png";
+        auto* row=new QHBoxLayout;
+        row->addWidget(new QLabel("Missing "+name));
+        row->addStretch();
+        auto* replace=new QPushButton("REPLACE");
+        row->addWidget(replace);
+        state.button=replace;
+        state.status=new QLabel("Waiting");
+        row->addWidget(state.status);
+        listLayout->addLayout(row);
+        rows.append(state);
+    }
+    listLayout->addStretch();
+    scroll->setWidget(list);
+    scroll->setWidgetResizable(true);
+    layout->addWidget(scroll,1);
+
+    auto replaceWith=[&](int index,const QString& selected) {
+        if (index<0 || index>=rows.size() || selected.isEmpty()) return false;
+        QString filename=rows[index].issue["filename"].toString();
+        if (!QRegularExpression("^rig_[A-F0-9]{16}\\.png$").match(filename).hasMatch()) return false;
+        QImage image(selected);
+        if (image.isNull() || !image.save(dir.filePath(filename),"PNG")) {
+            rows[index].status->setText("Invalid image");
+            return false;
+        }
+        rows[index].replaced=true;
+        rows[index].status->setText("Replaced");
+        return true;
+    };
+    auto chooseOne=[&](int index) {
+        if (index<0 || index>=rows.size() || rows[index].replaced) return false;
+        QString source=rows[index].issue["source"].toString();
+        QFileInfo sourceInfo(source);
+        QString start=sourceInfo.dir().exists() ? sourceInfo.absolutePath() : QString();
+        QString title="Replace missing texture — "+sourceInfo.fileName();
+        QString selected=QFileDialog::getOpenFileName(&dialog,title,start,
             "Images (*.png *.jpg *.jpeg *.bmp *.tga *.webp);;All files (*.*)");
-        if (selected.isEmpty()) {
-            unresolved.append(QString("%1 / %2").arg(object,material));
+        return replaceWith(index,selected);
+    };
+    for (int index=0;index<rows.size();++index)
+        QObject::connect(rows[index].button,&QPushButton::clicked,&dialog,[&,index]() { chooseOne(index); });
+
+    auto* buttons=new QHBoxLayout;
+    auto* next=new QPushButton("Next");
+    auto* replaceAll=new QPushButton("Replace All");
+    auto* done=new QPushButton("Continue");
+    buttons->addWidget(next);
+    buttons->addWidget(replaceAll);
+    buttons->addStretch();
+    buttons->addWidget(done);
+    layout->addLayout(buttons);
+    auto nextIndex=std::make_shared<int>(0);
+    QObject::connect(next,&QPushButton::clicked,&dialog,[&,nextIndex]() {
+        for (int checked=0;checked<rows.size();++checked) {
+            int index=(*nextIndex+checked)%rows.size();
+            if (rows[index].replaced) continue;
+            if (chooseOne(index)) *nextIndex=(index+1)%rows.size();
             break;
         }
-        QImage image(selected);
-        if (image.isNull() || !image.save(dir.filePath(filename),"PNG"))
-            unresolved.append(QString("%1 / %2").arg(object,material));
-    }
+    });
+    QObject::connect(replaceAll,&QPushButton::clicked,&dialog,[&]() {
+        QString folder=QFileDialog::getExistingDirectory(&dialog,"Find replacements by filename");
+        if (folder.isEmpty()) return;
+        QHash<QString,QString> files;
+        QDirIterator iterator(folder,QDir::Files,QDirIterator::Subdirectories);
+        while (iterator.hasNext()) {
+            QString path=iterator.next();
+            QString key=QFileInfo(path).fileName().toLower();
+            if (!files.contains(key)) files.insert(key,path);
+        }
+        for (int index=0;index<rows.size();++index) {
+            if (rows[index].replaced) continue;
+            QString name=QFileInfo(rows[index].issue["source"].toString()).fileName().toLower();
+            QString selected=files.value(name);
+            if (selected.isEmpty()) rows[index].status->setText("No matching filename");
+            else replaceWith(index,selected);
+        }
+    });
+    QObject::connect(done,&QPushButton::clicked,&dialog,&QDialog::accept);
+    dialog.resize(620,qMin(520,150+rows.size()*36));
+    dialog.exec();
+
+    QStringList unresolved;
+    for (const auto& row : rows)
+        if (!row.replaced)
+            unresolved.append(QFileInfo(row.issue["source"].toString()).fileName());
     if (!unresolved.isEmpty())
         QMessageBox::warning(nullptr,"Blender texture replacements",
-            "Some textures still use their fallback material color:\n"+unresolved.join("\n"));
+            "These textures still use their fallback material color:\n"+unresolved.join("\n"));
 }
 
 StringType blender_snapshot()
