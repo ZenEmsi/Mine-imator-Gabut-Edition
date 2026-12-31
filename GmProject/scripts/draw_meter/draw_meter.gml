@@ -49,7 +49,7 @@ function draw_meter(name, xx, yy, wid, value, minval, maxval, def, snapval, tbx,
 	
 	// Label
 	microani_set(controlname, script, (window_busy = controlname) || slidermouseon, slidermouseon && mouse_left, false)
-	microani_update(slidermouseon, slidermouseon && mouse_left, window_busy = name, locked, mouseon || (window_busy = inputname + "/input/press" || window_focus = string(tbx)))
+	microani_update(slidermouseon, slidermouseon && mouse_left, window_busy = controlname, locked, mouseon || (window_busy = inputname + "/press" || window_focus = string(tbx)))
 	
 	var labelcolor, labelalpha;
 	labelcolor = merge_color(c_text_secondary, c_text_main, microani_arr[e_microani.HOVER])

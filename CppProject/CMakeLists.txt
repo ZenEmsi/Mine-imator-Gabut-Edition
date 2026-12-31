@@ -312,7 +312,7 @@ file(GLOB_RECURSE D3D_SHADER_FILES CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE
 )
 # These shaders now use a different constant buffer layout. The bundled
 # bytecode predates AVE-X. Rebuild from the embedded 2.1 source on startup.
-list(FILTER D3D_SHADER_FILES EXCLUDE REGEX "/shader_(outline_lines|high_(aa|dof|ssao|indirect_(blur|hit)|reflections_(hit|resolve)|light_(sun|point|spot)|gbuffers_(sun|color)))(_opaque)?[.][fv]sh[.]d3d$")
+list(FILTER D3D_SHADER_FILES EXCLUDE REGEX "/shader_(depth|outline_lines|high_(aa|dof|ssao|indirect_(blur|hit)|reflections_(hit|resolve)|light_(sun|point|spot)|gbuffers_(sun|color)))(_opaque)?[.][fv]sh[.]d3d$")
 list(SORT D3D_SHADER_FILES)
 
 # Assemble embedded

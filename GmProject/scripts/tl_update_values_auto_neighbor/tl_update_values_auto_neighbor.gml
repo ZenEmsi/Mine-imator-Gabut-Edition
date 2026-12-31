@@ -18,6 +18,8 @@ function tl_update_values_auto_neighbor(kf, dir)
 		
 		var otherkf, kffrom, kfto;
 		otherkf = keyframe_list[|index]
+		if (ph_stale && otherkf.ph_baked)
+			continue
 		if (keyframe_loop_start != null && (otherkf.position < keyframe_loop_start || otherkf.position > keyframe_loop_end))
 			continue
 		
