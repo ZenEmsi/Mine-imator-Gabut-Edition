@@ -124,7 +124,7 @@ BANDS = ("Teeth Upper", "Teeth Lower", "Tongue Bendy")
 
 
 def face_sources(arm):
-    """Recognize visible render meshes for Ice Cube's optional face rig."""
+    """Recognize Ice Cube face meshes, including meshes hidden from Blender render."""
     if not arm.get("face_rig") or bpy.context.scene.objects.get("Head Faceless") is None:
         return {}
     # Ice Cube releases use different names for the same facial surfaces
@@ -137,13 +137,14 @@ def face_sources(arm):
     sources = []
     for name in names:
         obj = scene.objects.get(name)
-        # The add-on keeps internal driver meshes such as "Head" hidden at
-        # the armature origin. Substituting one for the visible Head Faceless
-        # shell exports that helper geometry in the wrong place.
-        if obj and obj.type == "MESH" and obj.find_armature() == arm and not obj.hide_render:
+        # The add-on marks face features hidden from Blender renders because
+        # its drivers manage their visibility. Mine-imator needs these meshes
+        # present so imported face controls have geometry to reveal/deform.
+        # "Head" itself is an internal driver mesh at the armature origin;
+        # Head Faceless remains the visible shell through associated_meshes().
+        if name != "Head" and obj and obj.type == "MESH" and obj.find_armature() == arm:
             sources.append(obj)
-    if any(obj.name == "Head" for obj in sources) and any(
-            obj.name in {"Mouth Inside", "Mouth opening"} for obj in sources):
+    if any(obj.name in {"Mouth Inside", "Mouth opening"} for obj in sources):
         return sources
     return {}
 
@@ -520,4 +521,5 @@ if __name__ == "__main__":
     except Exception as exc:
         Path(folder, "error.txt").write_text(str(exc), "utf8")
         raise
+
 
