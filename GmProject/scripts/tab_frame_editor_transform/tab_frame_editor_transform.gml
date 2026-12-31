@@ -124,8 +124,9 @@ function tab_frame_editor_transform()
 		if (mode_track != null && mode_track.rig_solver >= 0)
 		{
 			dy += 24
-			var modename = mode_track.rig_solver = 0 ? "Auto" : (mode_track.rig_solver = 1 ? "FK" : "IK");
-			draw_button_text("Limb mode: " + modename + "  (switch)", dx, dy, action_rig_mode, (mode_track.rig_solver + 1) mod 3)
+			var limb_ik = mode_track.rig_solver = 2 || (mode_track.rig_solver = 0 && mode_track.rig_ik_default)
+			var modename = limb_ik ? "IK (switch to FK)" : "FK (switch to IK)"
+			draw_button_text("Limb mode: " + modename, dx, dy, action_rig_mode, limb_ik ? 1 : 2)
 		}
 		dy += 6
 	}
