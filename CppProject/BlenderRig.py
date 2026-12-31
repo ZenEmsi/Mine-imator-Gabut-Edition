@@ -127,22 +127,23 @@ def face_sources(arm):
     """Choose the active Ice Cube face meshes from the rig's visibility properties."""
     if not arm.get("face_rig") or bpy.context.scene.objects.get("Head Faceless") is None:
         return {}
-    # These visibility drivers select either the faceless shell or the deformable
-    # Head mesh. Exporting the raw hide_render flag misses their evaluated state.
-    names = ["Head", "Eyewhites", "Eyes", "Mouth Inside", "Mouth opening",
-             "Teeth", "Upper teeth", "Lower teeth"]
+    # The real Head object is an internal face driver centered at the armature
+    # origin. Mine-imator uses Head Faceless as the shell and offsets the face
+    # layers onto that shell. Blender's drivers hide these layers from render.
+    names = ["Eyewhites", "Eyes"]
     if arm.get("eye_toggle", True):
         names.append("Eyebrows")
-    if arm.get("tongue", False):
-        names.append("Tongue")
+    if arm.get("mouth_toggle", True):
+        names.extend(("Mouth Inside", "Mouth opening", "Teeth", "Upper teeth", "Lower teeth"))
+        if arm.get("tongue", False):
+            names.append("Tongue")
     scene = bpy.context.scene
     sources = []
     for name in names:
         obj = scene.objects.get(name)
         if obj and obj.type == "MESH" and obj.find_armature() == arm:
             sources.append(obj)
-    if any(obj.name == "Head" for obj in sources) and any(
-            obj.name in {"Mouth Inside", "Mouth opening"} for obj in sources):
+    if any(obj.name in {"Mouth Inside", "Mouth opening"} for obj in sources):
         return sources
     return {}
 
@@ -196,12 +197,14 @@ def save_white_texture(path):
     bpy.data.images.remove(image)
 
 
-def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None):
+def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None, face_offset=None):
     mesh = obj.data
     mesh.calc_loop_triangles()
     if hasattr(mesh, "calc_normals_split"):
         mesh.calc_normals_split()
     relative = arm.matrix_world.inverted() @ obj.matrix_world
+    if face_offset is not None:
+        relative = face_offset @ relative
     normals = relative.to_3x3().inverted().transposed()
     groups = {g.index: indices[g.name] for g in obj.vertex_groups if g.name in indices}
     uv = mesh.uv_layers.active
@@ -483,7 +486,9 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 objects = list(associated_meshes(scene, arm, warnings))
                 sources = face_sources(arm) if hierarchy and materials and textures else {}
                 if sources:
-                    objects = [o for o in objects if o.name != "Head Faceless" and o not in sources] + sources
+                    objects = [o for o in objects if o not in sources] + sources
+                head_shell = scene.objects.get("Head Faceless") if sources else None
+                face_offset = arm.matrix_world.inverted() @ head_shell.matrix_world if head_shell else None
                 material_groups = {}
                 if materials and textures and any(obj.material_slots for obj in objects):
                     tex_id = uid()
@@ -511,7 +516,8 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         warnings.add("Modifiers, masks, envelopes and preserve volume are not evaluated.")
                     if obj.data.shape_keys:
                         warnings.add("Only base geometry is imported for shape keys.")
-                    associated.append(mesh_data(obj, arm, indices, stream, materials, textures, used, material_groups))
+                    associated.append(mesh_data(obj, arm, indices, stream, materials, textures, used,
+                                                material_groups, face_offset if obj in sources else None))
                 if sources:
                     warnings.add("Ice Cube facial materials are exported as separate textures; Blender drivers and constraints are approximated.")
             if arm.animation_data or any(p.constraints for p in arm.pose.bones):
