@@ -1,4 +1,5 @@
 #include <cassert>
+#include <initializer_list>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -60,7 +61,36 @@ void pendulum_test() {
     check(swing>baseline && std::abs(p.x)<.001 && std::abs(p.v)<.001);
     std::printf("Pendulum: rebound %.2f vs %.2f degrees, then rest\n",swing,baseline);
 }
+// Verify the signed local tip displacement after the actual solver.
+void hair_test() {
+    for(double dir : {-1.,1.}) {
+        const double delta=std::atan2(dir,8.)*180./3.141592653589793;
+        Axis pitch, roll;
+        pitch.advance(-delta);
+        roll.advance(delta);
+        check(dir*roll.x < 0 && dir*(-pitch.x) < 0);
+        double last=0;
+        for(int i=1;i<=8;i++) {
+            const double t=i/8.;
+            const double forecast=CppProject::motion_axis(0,0,0,delta*t,24/t,90,12,1,1,.25,35);
+            check(std::abs(forecast)>std::abs(last));
+            last=forecast;
+        }
+        check(std::abs(last-roll.x)<1e-9);
+    }
+    for(int fps : {24,30,60,120}) {
+        double pull=0, filtered=0;
+        for(int i=0;i<fps*2;i++) {
+            pull+=(90.-pull)*(1.-std::exp(-26./fps));
+            filtered+=(pull-filtered)*(1.-std::exp(-1000./(fps*35.)));
+            check(filtered>=0 && filtered<=90.);
+        }
+        check(std::abs(filtered-90)<1e-6);
+    }
+    puts("Hair: signed lag, fractional endpoints and gravity settling passed");
+}
 int main() {
+    hair_test();
     pendulum_test();
     jump_test();
     Axis moving;

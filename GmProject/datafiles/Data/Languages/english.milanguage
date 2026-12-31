@@ -60,7 +60,22 @@
 		"pendulum": "Pendulum swing",
 		"gravity": "Gravity (%)",
 		"body": "Collide with body",
-		"springs": "Collide with other springs"
+		"springs": "Collide with other springs",
+		"axislimits": "Use XYZ limits",
+		"rxmin": "Rotation X min (°)",
+		"rxmax": "Rotation X max (°)",
+		"rymin": "Rotation Y min (°)",
+		"rymax": "Rotation Y max (°)",
+		"rzmin": "Rotation Z min (°)",
+		"rzmax": "Rotation Z max (°)",
+		"bxmin": "Bend X min (°)",
+		"bxmax": "Bend X max (°)",
+		"bymin": "Bend Y min (°)",
+		"bymax": "Bend Y max (°)",
+		"bzmin": "Bend Z min (°)",
+		"bzmax": "Bend Z max (°)",
+		"radius": "Collision radius (%)",
+		"smooth": "Smoothing (ms)"
 	},
 	"file/": {
 		"language": "English",

@@ -31,7 +31,7 @@
 function tl_event_create()
 {
 	ph_mode = 0
-	ph_params = [0, 7, 100, 90, 12, 80, 100, 25, 75, 25, 30, 65, 70, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]
+	ph_params = [0, 7, 100, 90, 12, 80, 100, 25, 75, 25, 30, 65, 70, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, -90, 90, -90, 90, -90, 90, -50, 50, -50, 50, -50, 50, 90, 35]
 	ph_signature = ""
 	ph_stale = false
 	ph_has_bake = false
@@ -40,6 +40,8 @@ function tl_event_create()
 	ph_seed = false
 	ph_target = false
 	ph_offset = array_create(6, 0)
+	ph_filter = array_create(6, 0)
+	ph_contact = array_create(6, 0)
 	ph_position = array_create(6, 0)
 	ph_velocity = array_create(6, 0)
 	ph_delay = vec3(0)

@@ -1,5 +1,5 @@
 // A fixed timeline tick reads the clean pose of every target before any offset
-// is applied. At fractional markers the last completed tick is held.
+// is applied. Fractional previews predict from the last committed tick.
 function physics_unpose()
 {
 	with (obj_timeline)
@@ -84,13 +84,14 @@ function physics_tick()
 {
 	var contacts = false;
 	var advance = (floor(timeline_marker) > ph_frame);
+	var portion = (advance ? 1 : clamp(timeline_marker - ph_frame, 0, 1));
 	with (obj_timeline)
 	{
 		if ((app.ph_baking && !ph_target && !ph_peer) || ph_mode = 0 || ph_has_bake || type = e_tl_type.MODIFIER || !value_type[e_value_type.TRANSFORM])
 			continue
-		if (advance)
-			physics_integrate()
-		if (advance && type = e_tl_type.MODEL_PART && (ph_params[21] || ph_params[22]))
+		if (portion > 0)
+			physics_integrate(portion)
+		if (portion > 0 && type = e_tl_type.MODEL_PART && (ph_params[21] || ph_params[22]))
 			contacts = true
 		ph_apply = true
 		update_matrix = true
@@ -100,10 +101,22 @@ function physics_tick()
 	if (array_length(project_use_path_tl_array) > 0)
 		tl_update_matrix(true, false)
 	if (contacts)
-		physics_contacts()
+		physics_contacts(advance)
 }
 
-function physics_integrate()
+function physics_bound(channel, positive)
+{
+	if (ph_params[23])
+		return abs(ph_params[24 + channel * 2 + (positive ? 1 : 0)])
+	return ph_params[channel < 3 ? 9 : 10]
+}
+
+function physics_limit(channel, amount)
+{
+	return clamp(amount, -physics_bound(channel, false), physics_bound(channel, true))
+}
+
+function physics_integrate(portion)
 {
 	var bendinput = vec3(value[e_value.BEND_ANGLE_X], value[e_value.BEND_ANGLE_Y], value[e_value.BEND_ANGLE_Z]);
 	if (!ph_seed)
@@ -111,6 +124,8 @@ function physics_integrate()
 		ph_position = array_create(6, 0)
 		ph_velocity = array_create(6, 0)
 		ph_offset = array_create(6, 0)
+		ph_filter = array_create(6, 0)
+		ph_contact = array_create(6, 0)
 		ph_delay = vec3(0)
 		ph_pull = vec3(0)
 		if (ph_params[19])
@@ -151,13 +166,16 @@ function physics_integrate()
 		}
 		// Convert local lift into pitch lag at the pivot. A longer lever
 		// than for lateral motion keeps a jump from pinning the swing at its cap.
+		// A local -Z tip moves toward +X for positive roll and -Y for
+		// positive pitch. The spring subtracts its input from the pose.
 		delta[X] += radtodeg(arctan2(travel[Z], 20))
-		delta[X] += radtodeg(arctan2(travel[Y], 8))
-		delta[Y] -= radtodeg(arctan2(travel[X], 8))
+		delta[X] -= radtodeg(arctan2(travel[Y], 8))
+		delta[Y] += radtodeg(arctan2(travel[X], 8))
 		var pendulum = ph_params[19];
-		if (pendulum)
-			ph_cursor = (ph_cursor + 1) mod 10
-		var motionfps = max(1, app.project_tempo);
+		var nextslot = (ph_cursor + 1) mod 10;
+		var motionfps = max(1, app.project_tempo) / max(portion, 0.00001);
+		var pull = point3D_copy(ph_pull);
+		var smoothalpha = (ph_params[37] > 0 ? 1 - power(0.36787944117, 1000 / (motionfps * ph_params[37])) : 1);
 		if (ph_params[20] > 0)
 		{
 			// Engine up is +Z even in Y-up display mode. The last rotation
@@ -180,9 +198,15 @@ function physics_integrate()
 				pullx = altx
 				pully = alty
 			}
-			var blendpull = 1 - power(0.6065306597, 24 / motionfps);
-			ph_pull[X] = lerp(ph_pull[X], pullx * ph_params[20] * 0.01, blendpull)
-			ph_pull[Y] = lerp(ph_pull[Y], pully * ph_params[20] * 0.01, blendpull)
+			// At 100% the rest direction is world down. Extra gravity speeds
+			// recovery without pushing past vertical. Return to zero after a full turn.
+			var gravity = ph_params[20] * 0.01;
+			var blendpull = 1 - power(0.36787944117, (14 + 12 * gravity) / motionfps);
+			pull[X] = lerp(ph_pull[X], pullx, blendpull)
+			pull[Y] = lerp(ph_pull[Y], pully, blendpull)
+			if (portion >= 1)
+				ph_pull = point3D_copy(pull)
+			pull = point3D_mul(pull, min(1, gravity))
 		}
 		for (var channel = 0; channel < 6; channel++)
 		{
@@ -194,16 +218,18 @@ function physics_integrate()
 			if (bending && (type != e_tl_type.MODEL_PART || model_part = null || model_part.bend_part = null || !model_part.bend_axis[axis]))
 				continue
 			var drive = delta[axis];
-			var cap = ph_params[9];
+			var cap = max(physics_bound(channel, false), physics_bound(channel, true));
 			var weight = ph_params[8] * 0.01;
 			if (bending)
 			{
-				drive += ((bendinput[axis] - ph_lastbend[axis] + 540) mod 360) - 180
+				// Invert parent motion only. Authored Bend is already in joint coordinates.
 				if (model_part.bend_invert[axis])
 					drive = -drive
-				ph_delay[axis] = motion_axis(2, ph_delay[axis], 0, drive, motionfps, 0, 0, 0, ph_params[6] * 0.01, 0, ph_params[11] * 0.001)
-				drive = ph_delay[axis]
-				cap = ph_params[10]
+				drive += angle_difference_fix(bendinput[axis], ph_lastbend[axis])
+				var delayed = motion_axis(2, ph_delay[axis], 0, drive / portion, motionfps, 0, 0, 0, ph_params[6] * 0.01, 0, ph_params[11] * 0.001);
+				if (portion >= 1)
+					ph_delay[axis] = delayed
+				drive = delayed * portion
 				weight *= ph_params[12] * 0.01
 			}
 			// Delay the input, not the pose. The pendulum keeps its momentum
@@ -211,41 +237,57 @@ function physics_integrate()
 			if (pendulum)
 			{
 				var slot = channel * 10;
-				ph_drive_history[slot + ph_cursor] = drive
-				var recent = (ph_cursor + 10 - ph_lag) mod 10;
+				ph_drive_history[slot + nextslot] = drive / portion
+				var recent = (nextslot + 10 - ph_lag) mod 10;
 				var older = (recent + 9) mod 10;
-				drive = lerp(ph_drive_history[slot + recent], ph_drive_history[slot + older], ph_phase)
+				drive = lerp(ph_drive_history[slot + recent], ph_drive_history[slot + older], ph_phase) * portion
 			}
 			var prevpos = ph_position[channel];
 			var prevvel = ph_velocity[channel];
 			var inertia = ph_params[2] * ph_params[5] * 0.0001;
-			ph_position[channel] = motion_axis(pendulum ? 3 : 0, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
-			ph_velocity[channel] = motion_axis(pendulum ? 4 : 1, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
+			var nextpos = motion_axis(pendulum ? 3 : 0, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
+			var nextvel = motion_axis(pendulum ? 4 : 1, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
 			var vid = (bending ? e_value.BEND_ANGLE_X : e_value.ROT_X) + axis;
 			var sag = 0;
 			if (ph_params[20] > 0 && axis != Z)
 			{
 				// Share one angular budget between rotation and bend. Assign
 				// any remaining travel to the other joint if one hits its stop.
-				var rcap = (ph_mode != 2 && ph_params[13 + axis] ? ph_params[9] : 0);
+				var rcap = (ph_mode != 2 && ph_params[13 + axis] ? physics_bound(axis, pull[axis] >= 0) : 0);
 				var bcap = 0;
 				var bsign = 1;
 				if (ph_mode != 1 && ph_params[16 + axis] && type = e_tl_type.MODEL_PART && model_part != null && model_part.bend_part != null && model_part.bend_axis[axis])
 				{
 					bsign = (model_part.bend_invert[axis] ? -1 : 1)
 					var currentbend = value[e_value.BEND_ANGLE_X + axis];
-					var room = (ph_pull[axis] * bsign >= 0 ? model_part.bend_direction_max[axis] - currentbend : currentbend - model_part.bend_direction_min[axis]);
-					bcap = clamp(room, 0, ph_params[10]) * clamp(ph_params[12] * 0.01, 0, 1)
+					var room = (pull[axis] * bsign >= 0 ? model_part.bend_direction_max[axis] - currentbend : currentbend - model_part.bend_direction_min[axis]);
+					bcap = clamp(room, 0, physics_bound(3 + axis, pull[axis] * bsign >= 0)) * clamp(ph_params[12] * 0.01, 0, 1)
 				}
-				var amount = min(abs(ph_pull[axis]), rcap + bcap);
+				var amount = min(abs(pull[axis]), rcap + bcap);
 				var rpart = clamp(amount * 0.65, max(0, amount - bcap), min(amount, rcap));
-				sag = sign(ph_pull[axis]) * (bending ? (amount - rpart) * bsign : rpart)
+				sag = sign(pull[axis]) * (bending ? (amount - rpart) * bsign : rpart)
 			}
-			var goal = tl_value_clamp_constraint(vid, value[vid] + ph_position[channel] * weight + sag);
+			// Avoid doubling the inertial kick when Rotation and Bend share an axis.
+			if (ph_mode = 3 && type = e_tl_type.MODEL_PART && model_part != null && model_part.bend_part != null && model_part.bend_axis[axis] && ph_params[13 + axis] && ph_params[16 + axis])
+				weight *= (bending ? 0.55 : 0.75)
+			var filtered = lerp(ph_filter[channel], nextpos * weight + sag, smoothalpha);
+			var carry = ph_contact[channel] * power(0.36787944117, 14 / motionfps);
+			if (portion >= 1)
+			{
+				ph_position[channel] = nextpos
+				ph_velocity[channel] = nextvel
+				ph_filter[channel] = physics_limit(channel, filtered)
+				ph_contact[channel] = carry
+			}
+			var goal = tl_value_clamp_constraint(vid, value[vid] + filtered + carry);
 			if (bending)
 				goal = clamp(goal, model_part.bend_direction_min[axis], model_part.bend_direction_max[axis])
-			ph_offset[channel] = clamp(goal - value[vid], -cap, cap)
+			ph_offset[channel] = physics_limit(channel, goal - value[vid])
 		}
+		if (portion < 1)
+			return 0
+		if (pendulum)
+			ph_cursor = nextslot
 	}
 	ph_basis = matrix_copy(matrix_rotation)
 	ph_basis[MAT_X] = 0
@@ -270,13 +312,13 @@ function physics_status(tl)
 // generated keys without invalidating their own bake.
 function physics_source()
 {
-	var source = "spring2:" + string(app.project_tempo) + ":" + string(app.ph_first) + ":" + string(app.ph_last) + ":" + string(app.ph_stride);
+	var source = "spring3:" + string(app.project_tempo) + ":" + string(app.ph_first) + ":" + string(app.ph_last) + ":" + string(app.ph_stride);
 	var node = id;
 	var depth = 0;
 	while (node != app && node != null && instance_exists(node) && depth < 256)
 	{
 		source += "|" + string(node.save_id)
-		for (var j = 0; j < ((node.ph_params[21] || node.ph_params[22]) ? 23 : (node.ph_params[20] ? 21 : (node.ph_params[19] ? 20 : 19))); j++)
+		for (var j = 0; j < array_length(node.ph_params); j++)
 			source += "," + string(node.ph_params[j])
 		for (var k = -1; k < ds_list_size(node.keyframe_list); k++)
 		{
@@ -610,17 +652,18 @@ function physics_hit_shape()
 	var thickness = min(span[(major + 1) mod 3], span[(major + 2) mod 3]);
 	ph_center = point3D_mul_matrix(point3D_mul(point3D_add(lo, hi), 0.5), ph_basis_hit)
 	ph_extent = vec3_length(span) * 0.5
-	ph_radius = max(span[major] * 0.035, thickness * 0.48)
+	ph_radius = max(span[major] * 0.035, thickness * 0.48) * ph_params[36] * 0.01
 	var p0 = point3D_mul(point3D_add(lo, hi), 0.5);
 	var p1 = point3D_copy(p0);
-	p0[major] = lo[major] + ph_radius
-	p1[major] = hi[major] - ph_radius
+	var inset = min(ph_radius, span[major] * 0.49);
+	p0[major] = lo[major] + inset
+	p1[major] = hi[major] - inset
 	ph_start = point3D_mul_matrix(p0, ph_basis_hit)
 	ph_end = point3D_mul_matrix(p1, ph_basis_hit)
 	return true
 }
 
-function physics_hit_box(probe, rad, lo, hi)
+function physics_hit_box(probe, rad, lo, hi, pivot)
 {
 	var closest = vec3(0);
 	for (var k = 0; k < 3; k++)
@@ -631,7 +674,30 @@ function physics_hit_box(probe, rad, lo, hi)
 		return vec3(0)
 	if (dist > 0.000001)
 		return point3D_mul(sep, (rad - dist) / dist)
-	// Inside a solid, project to the nearest face including the radius.
+	// Inside a solid favour the side we entered from. Selecting the
+	// nearest face alone can eject a strand through the opposite cheek.
+	var entry = 0;
+	var entryaxis = -1;
+	for (var dim = 0; dim < 3; dim++)
+	{
+		var edge = clamp(pivot[dim], lo[dim], hi[dim]);
+		var distancein = abs(edge - pivot[dim]);
+		if (distancein > 0.0001)
+		{
+			var fractionin = distancein / max(0.000001, abs(probe[dim] - pivot[dim]));
+			if (fractionin > entry)
+			{
+				entryaxis = dim
+				entry = fractionin
+			}
+		}
+	}
+	if (entryaxis >= 0)
+	{
+		var outward = vec3(0);
+		outward[entryaxis] = (pivot[entryaxis] < lo[entryaxis] ? lo[entryaxis] - rad : hi[entryaxis] + rad) - probe[entryaxis]
+		return outward
+	}
 	var best = 1000000000;
 	var pushout = vec3(0);
 	for (var k = 0; k < 3; k++)
@@ -662,6 +728,24 @@ function physics_hit_capsule(probe, rad, p0, p1, fallback)
 	return point3D_mul(sep, (rad - dist) / dist)
 }
 
+// Closest point on the first finite segment to the second. Include
+// endpoints and the parallel and zero-length cases.
+function physics_pair_fraction(a0, a1, b0, b1)
+{
+	var u = point3D_sub(a1, a0);
+	var v = point3D_sub(b1, b0);
+	var w = point3D_sub(a0, b0);
+	var uu = max(0.00000001, vec3_dot(u, u));
+	var vv = max(0.00000001, vec3_dot(v, v));
+	var uv = vec3_dot(u, v);
+	var uw = vec3_dot(u, w);
+	var vw = vec3_dot(v, w);
+	var den = uu * vv - uv * uv;
+	var first = (den > 0.00000001 ? clamp((uv * vw - vv * uw) / den, 0, 1) : 0);
+	var second = clamp((uv * first + vw) / vv, 0, 1);
+	return clamp((uv * second - uw) / uu, 0, 1)
+}
+
 // Collect every correction from the same posed snapshot before changing it.
 function physics_hit_solve(parts, idx)
 {
@@ -684,9 +768,12 @@ function physics_hit_solve(parts, idx)
 			fallback = vec3((idx < j ? -1 : 1), 0, 0)
 		var separation = vec3(0);
 		var strongest = 0;
-		for (var sampleid = 0; sampleid <= 4; sampleid++)
+		var samples = (spring ? 3 : clamp(ceil(vec3_length(segment) / max(ph_radius, 0.001)), 4, 12));
+		var pairpos = (spring ? physics_pair_fraction(ph_start, ph_end, obstacle.ph_start, obstacle.ph_end) : 0);
+		var pivotlocal = point3D_mul_matrix(world_pos, obstacle.ph_inverse_hit);
+		for (var sampleid = (spring ? -1 : 0); sampleid <= samples; sampleid++)
 		{
-			var probe = point3D_add(ph_start, point3D_mul(segment, sampleid * 0.25));
+			var probe = point3D_add(ph_start, point3D_mul(segment, (sampleid < 0 ? pairpos : sampleid / samples)));
 			var arm = point3D_sub(probe, world_pos);
 			var lever = vec3_length(arm);
 			if (lever < ph_radius * 1.1)
@@ -701,7 +788,7 @@ function physics_hit_solve(parts, idx)
 			else
 			{
 				var localprobe = point3D_mul_matrix(probe, obstacle.ph_inverse_hit);
-				correction = point3D_mul_matrix(physics_hit_box(localprobe, ph_radius, obstacle.ph_box[0], obstacle.ph_box[1]), obstacle.ph_basis_hit)
+				correction = point3D_mul_matrix(physics_hit_box(localprobe, ph_radius, obstacle.ph_box[0], obstacle.ph_box[1], pivotlocal), obstacle.ph_basis_hit)
 			}
 			// Mine-imator uses negative right-handed Euler angles.
 			var torque = vec3_cross(correction, arm);
@@ -713,17 +800,22 @@ function physics_hit_solve(parts, idx)
 				separation = point3D_mul(torque, turn / magnitude)
 			}
 		}
-		totalpush = point3D_add(totalpush, separation)
+		// Project only the unresolved component of each contact normal.
+		if (strongest > 0.001)
+		{
+			var covered = clamp(vec3_dot(totalpush, separation) / sqr(strongest), 0, 1);
+			totalpush = point3D_add(totalpush, point3D_mul(separation, 1 - covered))
+		}
 	}
 	ph_resolve = point3D_mul_matrix(totalpush, ph_inverse_hit)
 }
 
-function physics_hit_apply()
+function physics_hit_apply(commitstep)
 {
 	var changed = false;
 	for (var axis = 0; axis < 3; axis++)
 	{
-		var remaining = clamp(ph_resolve[axis], -14, 14);
+		var remaining = clamp(ph_resolve[axis] * 0.78, -10, 10);
 		for (var channel = axis; channel < 6; channel += 3)
 		{
 			var bending = (channel >= 3);
@@ -733,19 +825,23 @@ function physics_hit_apply()
 				continue
 			var polarity = (bending && model_part.bend_invert[axis] ? -1 : 1);
 			var vid = (bending ? e_value.BEND_ANGLE_X : e_value.ROT_X) + axis;
-			var cap = ph_params[bending ? 10 : 9];
+			
 			var before = ph_offset[channel];
 			var goal = tl_value_clamp_constraint(vid, value[vid] + before + remaining * polarity);
 			if (bending)
 				goal = clamp(goal, model_part.bend_direction_min[axis], model_part.bend_direction_max[axis])
-			ph_offset[channel] = clamp(goal - value[vid], -cap, cap)
+			ph_offset[channel] = physics_limit(channel, goal - value[vid])
 			var applied = ph_offset[channel] - before;
 			if (abs(applied) > 0.0001)
 			{
 				changed = true
 				remaining -= applied * polarity
-				if (ph_velocity[channel] * applied < 0)
-					ph_velocity[channel] = 0
+				if (commitstep)
+				{
+					ph_contact[channel] = clamp(ph_contact[channel] + applied, -90, 90)
+					if (ph_velocity[channel] * applied < 0)
+						ph_velocity[channel] *= 0.15
+				}
 			}
 		}
 	}
@@ -766,7 +862,7 @@ function physics_hit_root()
 	return node
 }
 
-function physics_contacts()
+function physics_contacts(commitstep)
 {
 	var rigs = [];
 	with (obj_timeline)
@@ -789,7 +885,7 @@ function physics_contacts()
 				break
 			}
 	}
-	for (var passid = 0; passid < 3; passid++)
+	for (var passid = 0; passid < 4; passid++)
 	{
 		var dirty = false;
 		for (var i = 0; i < array_length(parts); i++)
@@ -798,14 +894,14 @@ function physics_contacts()
 					physics_hit_solve(parts, i)
 		for (var i = 0; i < array_length(parts); i++)
 			with (parts[i])
-				if (ph_box != null && ph_apply && (ph_params[21] || ph_params[22]) && physics_hit_apply())
+				if (ph_box != null && ph_apply && (ph_params[21] || ph_params[22]) && physics_hit_apply(commitstep))
 					dirty = true
 		if (!dirty)
 			break
 		tl_update_matrix(false, false)
 		if (array_length(project_use_path_tl_array) > 0)
 			tl_update_matrix(true, false)
-		if (passid < 2)
+		if (passid < 3)
 			for (var i = 0; i < array_length(parts); i++)
 				with (parts[i])
 					if (ph_apply)

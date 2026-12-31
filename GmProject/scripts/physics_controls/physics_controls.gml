@@ -21,7 +21,7 @@ function physics_parameters(index, nval, add, callback)
 			[100, 68, 10, 80, 100, 35, 85, 35, 50, 120, 95],
 			[55, 260, 30, 55, 140, 5, 80, 12, 15, 20, 50],
 			[100, 90, 12, 80, 100, 25, 75, 25, 30, 65, 70]];
-		var hobj = history_save_var_start(callback, (index >= 2 && index <= 12) || index = 20);
+		var hobj = history_save_var_start(callback, (index >= 2 && index <= 12) || index = 20 || index >= 24);
 		with (obj_timeline)
 			if (selected && type != e_tl_type.MODIFIER && value_type[e_value_type.TRANSFORM])
 			{
@@ -190,3 +190,78 @@ function action_ph_stride(nval, add)
 	timeline_marker_previous = -1
 }
 
+
+function action_ph_axislimits(nval)
+{
+	physics_parameters(23, nval, 0, action_ph_axislimits)
+}
+
+function action_ph_rxmin(nval, add)
+{
+	physics_parameters(24, nval, add, action_ph_rxmin)
+}
+
+function action_ph_rxmax(nval, add)
+{
+	physics_parameters(25, nval, add, action_ph_rxmax)
+}
+
+function action_ph_rymin(nval, add)
+{
+	physics_parameters(26, nval, add, action_ph_rymin)
+}
+
+function action_ph_rymax(nval, add)
+{
+	physics_parameters(27, nval, add, action_ph_rymax)
+}
+
+function action_ph_rzmin(nval, add)
+{
+	physics_parameters(28, nval, add, action_ph_rzmin)
+}
+
+function action_ph_rzmax(nval, add)
+{
+	physics_parameters(29, nval, add, action_ph_rzmax)
+}
+
+function action_ph_bxmin(nval, add)
+{
+	physics_parameters(30, nval, add, action_ph_bxmin)
+}
+
+function action_ph_bxmax(nval, add)
+{
+	physics_parameters(31, nval, add, action_ph_bxmax)
+}
+
+function action_ph_bymin(nval, add)
+{
+	physics_parameters(32, nval, add, action_ph_bymin)
+}
+
+function action_ph_bymax(nval, add)
+{
+	physics_parameters(33, nval, add, action_ph_bymax)
+}
+
+function action_ph_bzmin(nval, add)
+{
+	physics_parameters(34, nval, add, action_ph_bzmin)
+}
+
+function action_ph_bzmax(nval, add)
+{
+	physics_parameters(35, nval, add, action_ph_bzmax)
+}
+
+function action_ph_radius(nval, add)
+{
+	physics_parameters(36, nval, add, action_ph_radius)
+}
+
+function action_ph_smooth(nval, add)
+{
+	physics_parameters(37, nval, add, action_ph_smooth)
+}

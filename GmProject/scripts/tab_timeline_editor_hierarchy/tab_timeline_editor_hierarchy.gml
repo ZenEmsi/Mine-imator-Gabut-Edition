@@ -32,8 +32,11 @@ function tab_timeline_editor_hierarchy()
 		draw_switch("physics/pendulum", dx, dy, tl_edit.ph_params[19], action_ph_pendulum)
 		tab_next()
 		tab_control_dragger()
-		draw_dragger("physics/gravity", dx, dy, dragger_width, tl_edit.ph_params[20], 1, 0, 100, 0, 1, tab.hierarchy.tbx_ph_gravity, action_ph_gravity)
+		draw_dragger("physics/gravity", dx, dy, dragger_width, tl_edit.ph_params[20], 1, 0, 200, 0, 1, tab.hierarchy.tbx_ph_gravity, action_ph_gravity)
 		tab_next()
+			tab_control_dragger()
+			draw_dragger("physics/smooth", dx, dy, dragger_width, tl_edit.ph_params[37], 1, 0, 200, 35, 1, tab.hierarchy.tbx_ph_smooth, action_ph_smooth)
+			tab_next()
 		if (tl_edit.type = e_tl_type.MODEL_PART)
 		{
 			tab_control_switch()
@@ -41,6 +44,9 @@ function tab_timeline_editor_hierarchy()
 			tab_next()
 			tab_control_switch()
 			draw_switch("physics/springs", dx, dy, tl_edit.ph_params[22], action_ph_springs)
+			tab_next()
+			tab_control_dragger()
+			draw_dragger("physics/radius", dx, dy, dragger_width, tl_edit.ph_params[36], 1, 10, 200, 90, 1, tab.hierarchy.tbx_ph_radius, action_ph_radius)
 			tab_next()
 		}
 		tab_control_togglebutton()
@@ -84,13 +90,16 @@ function tab_timeline_editor_hierarchy()
 			tab_control_dragger()
 			draw_dragger("physics/influence", dx, dy, dragger_width, tl_edit.ph_params[8], 1, 0, 100, 75, 1, tab.hierarchy.tbx_ph_influence, action_ph_influence)
 			tab_next()
-			if (tl_edit.ph_mode != 2)
+			tab_control_switch()
+			draw_switch("physics/axislimits", dx, dy, tl_edit.ph_params[23], action_ph_axislimits)
+			tab_next()
+			if (!tl_edit.ph_params[23] && tl_edit.ph_mode != 2)
 			{
 			tab_control_dragger()
 			draw_dragger("physics/rotmax", dx, dy, dragger_width, tl_edit.ph_params[9], 1, 0, 180, 25, 1, tab.hierarchy.tbx_ph_rotmax, action_ph_rotmax)
 			tab_next()
 			}
-			if (tl_edit.ph_mode != 1)
+			if (!tl_edit.ph_params[23] && tl_edit.ph_mode != 1)
 			{
 			tab_control_dragger()
 			draw_dragger("physics/bendmax", dx, dy, dragger_width, tl_edit.ph_params[10], 1, 0, 180, 30, 1, tab.hierarchy.tbx_ph_bendmax, action_ph_bendmax)
@@ -113,36 +122,108 @@ function tab_timeline_editor_hierarchy()
 			tab_control_switch()
 			draw_switch("physics/rx", dx, dy, tl_edit.ph_params[13], action_ph_rx)
 			tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[13])
+			{
+				tab_control_dragger()
+				draw_dragger("physics/rxmin", dx, dy, dragger_width, tl_edit.ph_params[24], 1, -180, 0, -90, 1, tab.hierarchy.tbx_ph_rxmin, action_ph_rxmin)
+				tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[13])
+			{
+				tab_control_dragger()
+				draw_dragger("physics/rxmax", dx, dy, dragger_width, tl_edit.ph_params[25], 1, 0, 180, 90, 1, tab.hierarchy.tbx_ph_rxmax, action_ph_rxmax)
+				tab_next()
+			}
+			}
 			}
 			if (tl_edit.ph_mode != 2)
 			{
 			tab_control_switch()
-			draw_switch("physics/ry", dx, dy, tl_edit.ph_params[14], action_ph_ry)
+			draw_switch((setting_z_is_up ? "physics/ry" : "physics/rz"), dx, dy, tl_edit.ph_params[14], action_ph_ry)
 			tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[14])
+			{
+				tab_control_dragger()
+				draw_dragger((setting_z_is_up ? "physics/rymin" : "physics/rzmin"), dx, dy, dragger_width, tl_edit.ph_params[26], 1, -180, 0, -90, 1, tab.hierarchy.tbx_ph_rymin, action_ph_rymin)
+				tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[14])
+			{
+				tab_control_dragger()
+				draw_dragger((setting_z_is_up ? "physics/rymax" : "physics/rzmax"), dx, dy, dragger_width, tl_edit.ph_params[27], 1, 0, 180, 90, 1, tab.hierarchy.tbx_ph_rymax, action_ph_rymax)
+				tab_next()
+			}
+			}
 			}
 			if (tl_edit.ph_mode != 2)
 			{
 			tab_control_switch()
-			draw_switch("physics/rz", dx, dy, tl_edit.ph_params[15], action_ph_rz)
+			draw_switch((setting_z_is_up ? "physics/rz" : "physics/ry"), dx, dy, tl_edit.ph_params[15], action_ph_rz)
 			tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[15])
+			{
+				tab_control_dragger()
+				draw_dragger((setting_z_is_up ? "physics/rzmin" : "physics/rymin"), dx, dy, dragger_width, tl_edit.ph_params[28], 1, -180, 0, -90, 1, tab.hierarchy.tbx_ph_rzmin, action_ph_rzmin)
+				tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[15])
+			{
+				tab_control_dragger()
+				draw_dragger((setting_z_is_up ? "physics/rzmax" : "physics/rymax"), dx, dy, dragger_width, tl_edit.ph_params[29], 1, 0, 180, 90, 1, tab.hierarchy.tbx_ph_rzmax, action_ph_rzmax)
+				tab_next()
+			}
+			}
 			}
 			if (tl_edit.ph_mode != 1)
 			{
 			tab_control_switch()
 			draw_switch("physics/bx", dx, dy, tl_edit.ph_params[16], action_ph_bx)
 			tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[16])
+			{
+				tab_control_dragger()
+				draw_dragger("physics/bxmin", dx, dy, dragger_width, tl_edit.ph_params[30], 1, -180, 0, -50, 1, tab.hierarchy.tbx_ph_bxmin, action_ph_bxmin)
+				tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[16])
+			{
+				tab_control_dragger()
+				draw_dragger("physics/bxmax", dx, dy, dragger_width, tl_edit.ph_params[31], 1, 0, 180, 50, 1, tab.hierarchy.tbx_ph_bxmax, action_ph_bxmax)
+				tab_next()
+			}
+			}
 			}
 			if (tl_edit.ph_mode != 1)
 			{
 			tab_control_switch()
-			draw_switch("physics/by", dx, dy, tl_edit.ph_params[17], action_ph_by)
+			draw_switch((setting_z_is_up ? "physics/by" : "physics/bz"), dx, dy, tl_edit.ph_params[17], action_ph_by)
 			tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[17])
+			{
+				tab_control_dragger()
+				draw_dragger((setting_z_is_up ? "physics/bymin" : "physics/bzmin"), dx, dy, dragger_width, tl_edit.ph_params[32], 1, -180, 0, -50, 1, tab.hierarchy.tbx_ph_bymin, action_ph_bymin)
+				tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[17])
+			{
+				tab_control_dragger()
+				draw_dragger((setting_z_is_up ? "physics/bymax" : "physics/bzmax"), dx, dy, dragger_width, tl_edit.ph_params[33], 1, 0, 180, 50, 1, tab.hierarchy.tbx_ph_bymax, action_ph_bymax)
+				tab_next()
+			}
+			}
 			}
 			if (tl_edit.ph_mode != 1)
 			{
 			tab_control_switch()
-			draw_switch("physics/bz", dx, dy, tl_edit.ph_params[18], action_ph_bz)
+			draw_switch((setting_z_is_up ? "physics/bz" : "physics/by"), dx, dy, tl_edit.ph_params[18], action_ph_bz)
 			tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[18])
+			{
+				tab_control_dragger()
+				draw_dragger((setting_z_is_up ? "physics/bzmin" : "physics/bymin"), dx, dy, dragger_width, tl_edit.ph_params[34], 1, -180, 0, -50, 1, tab.hierarchy.tbx_ph_bzmin, action_ph_bzmin)
+				tab_next()
+			if (tl_edit.ph_params[23] && tl_edit.ph_params[18])
+			{
+				tab_control_dragger()
+				draw_dragger((setting_z_is_up ? "physics/bzmax" : "physics/bymax"), dx, dy, dragger_width, tl_edit.ph_params[35], 1, 0, 180, 50, 1, tab.hierarchy.tbx_ph_bzmax, action_ph_bzmax)
+				tab_next()
+			}
+			}
 			}
 		}
 		tab_control(24)
