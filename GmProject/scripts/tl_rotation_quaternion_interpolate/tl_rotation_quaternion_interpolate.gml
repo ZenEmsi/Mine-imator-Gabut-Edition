@@ -4,7 +4,7 @@
 
 function tl_rotation_quaternion_interpolate(percent, rotation_start, rotation_end)
 {
-	percent = clamp(percent, 0, 1)
+	var t = clamp(percent, 0, 1)
 	var startmatrix = matrix_create(vec3(0), rotation_start, vec3(1));
 	var endmatrix = matrix_create(vec3(0), rotation_end, vec3(1));
 	var quaternions = [array_create(4, 0), array_create(4, 0)];
@@ -66,14 +66,14 @@ function tl_rotation_quaternion_interpolate(percent, rotation_start, rotation_en
 	if (dot > 0.9995)
 	{
 		for (var i = 0; i < 4; i++)
-			qout[i] = lerp(q0[i], q1[i], percent)
+			qout[i] = lerp(q0[i], q1[i], t)
 	}
 	else
 	{
 		var theta = radtodeg(arccos(dot));
 		var sin_theta = dsin(theta);
-		var weight0 = dsin((1 - percent) * theta) / sin_theta;
-		var weight1 = dsin(percent * theta) / sin_theta;
+		var weight0 = dsin((1 - t) * theta) / sin_theta;
+		var weight1 = dsin(t * theta) / sin_theta;
 		for (var i = 0; i < 4; i++)
 			qout[i] = q0[i] * weight0 + q1[i] * weight1
 	}
