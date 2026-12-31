@@ -38,7 +38,7 @@ int main()
     rig.evaluate(pose,Mat());
     V elbowBefore=pose[8].map(V(1,0,0));
     pose.fill(Mat());
-    pose[3].translate(0,0,4);
+    pose[3].translate(0,-4,0);
     rig.evaluate(pose,Mat());
     if ((pose[8].map(V(1,0,0))-elbowBefore).length()<0.1f) return 22;
     pose.fill(Mat());
