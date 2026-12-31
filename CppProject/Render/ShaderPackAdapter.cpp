@@ -373,7 +373,7 @@ namespace CppProject
 #if OS_WINDOWS
 		if (IS_D3D11)
 		{
-			error = "Shaderpack GLSL cannot run on the Direct3D 11 backend: a semantics-preserving GLSL-to-HLSL compiler is not available";
+			error = "GLSL shaderpacks require OpenGL. Restart Mine-imator with --gfx OpenGL on Windows. Only the final screen pass is supported.";
 			return false;
 		}
 #endif
