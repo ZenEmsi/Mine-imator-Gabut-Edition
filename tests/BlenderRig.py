@@ -123,6 +123,7 @@ def check_face_source_aliases():
     bpy.ops.object.armature_add()
     arm = bpy.context.object
     arm["face_rig"] = True
+    arm["tongue"] = True
     bpy.ops.object.mode_set(mode="EDIT")
     arm.data.edit_bones[0].name = "Mouth"
     arm.data.edit_bones["Mouth"].tail = (0, 0, 0.1)
