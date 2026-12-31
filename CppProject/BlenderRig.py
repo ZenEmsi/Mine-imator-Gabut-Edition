@@ -244,7 +244,14 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
         mesh.calc_normals_split()
     relative = arm.matrix_world.inverted() @ obj.matrix_world
     if face_offset is not None:
-        relative = face_offset @ relative
+        # Ice Cube parents detached face layers to the armature and stores
+        # their visible placement in matrix_basis, while matrix_parent_inverse
+        # cancels it in matrix_world. Preserve that local placement so eyes,
+        # brows and teeth stay on the front of Head Faceless.
+        if obj.parent == arm and obj.parent_type == "OBJECT":
+            relative = obj.matrix_basis.copy()
+        else:
+            relative = face_offset @ relative
     normals = relative.to_3x3().inverted().transposed()
     groups = {g.index: indices[g.name] for g in obj.vertex_groups if g.name in indices}
     uv = mesh.uv_layers.active

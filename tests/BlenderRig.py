@@ -196,6 +196,12 @@ def check_ik_wires_in_fk_mode():
         "Head Faceless", "Head", "Eyewhites", "Eyes", "Eyebrows",
         "Mouth Inside", "Mouth opening", "Upper teeth", "Lower teeth", "Tongue")}
     objects["Head Faceless"].location.z = 2.8
+    # Mirror the source rig: parent-inverse cancels the face object's world
+    # matrix, but matrix_basis still contains its placement on the head.
+    eye = objects["Eyes"]
+    eye.parent = arm
+    eye.location = (0, -.4, 2.75)
+    eye.matrix_parent_inverse = eye.matrix_basis.inverted()
     head_index = next(i for i,b in enumerate(arm.data.bones) if b.name == "Head")
     assert processor["face_rigid_bone"](objects["Eyes"], arm, {"Head": head_index}, Matrix.Identity(4)) == head_index
     for name, obj in objects.items():
@@ -218,7 +224,9 @@ def check_ik_wires_in_fk_mode():
         assert "Head" not in by_name
         assert "Head Faceless" in by_name and "Eyes" in by_name
         assert abs(matrix(by_name["Head Faceless"]["transform"])[2][3] - 44.8) < 1e-5
-        assert abs(matrix(by_name["Eyes"]["transform"])[2][3] - 44.8) < 1e-5
+        eye_transform = matrix(by_name["Eyes"]["transform"])
+        assert abs(eye_transform[1][3] + 6.4) < 1e-5
+        assert abs(eye_transform[2][3] - 44.0) < 1e-5
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
 
