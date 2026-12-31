@@ -84,6 +84,10 @@ function view_update_gizmos(view, cam)
 					with (app)
 					{
 						var tl = other.id;
+						// Hide sibling rig controls during a drag so the posed mesh stays readable.
+						if (window_busy = "render/control" && tl.rig_index >= 0 &&
+							tl != tl_edit && rig_root_for(tl) = rig_root_for(tl_edit))
+							continue
 						if (tl.hide || tl.rig_mode_hidden || tl.rig_mode_gizmo_hidden || !tl.value_inherit[e_value.VISIBLE])
 							continue
 					
