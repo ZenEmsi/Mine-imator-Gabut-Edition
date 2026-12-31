@@ -10,12 +10,17 @@ function app_update_play()
 		
 	if (timeline_repeat || timeline_seamless_repeat)
 	{
-		if (timeline_region_end != null)
+		var loopend = (timeline_region_end != null ? timeline_region_end : timeline_length);
+		if (timeline_marker >= loopend && (timeline_region_end != null || loopend > 0))
 		{
-			if (timeline_marker >= timeline_region_end)
-				action_tl_play_beginning()
-		}
-		else if (timeline_marker >= timeline_length && timeline_length > 0)
+			var carrymotion = (ph_running && ph_armed && !ph_dirty && !ph_baked_only);
 			action_tl_play_beginning()
+			// An automatic repeat is one more sample, not a manual rewind.
+			if (carrymotion)
+			{
+				ph_dirty = false
+				ph_frame = -1
+			}
+		}
 	}
 }

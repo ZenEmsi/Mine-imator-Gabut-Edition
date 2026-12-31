@@ -19,7 +19,7 @@ void jump_test() {
     double delay=0, previous=0, low=0, high=0, bendPeak=0;
     for (int frame=1;frame<=140;++frame) {
         const double height=frame<=20 ? 8*(1-std::cos(frame*3.141592653589793/10)) : 0;
-        const double pitch=std::atan2(height-previous,24.)*180./3.141592653589793;
+        const double pitch=std::atan2(height-previous,20.)*180./3.141592653589793;
         previous=height;
         delay=CppProject::motion_axis(2,delay,0,pitch,24,0,0,0,.65,0,.15);
         auto step=[](Axis& axis,double input,double limit) {
@@ -43,6 +43,33 @@ void jump_test() {
 }
 int main() {
     jump_test();
+    Axis moving;
+    for(int n=0;n<180;++n) moving.advance(1.5);
+    check(std::abs(moving.x)<.001);
+    moving.advance(0);
+    check(moving.x>0);
+    bool crosses=false;
+    for(int n=0;n<24;++n) {
+        moving.advance(0);
+        if(moving.x<-.1) crosses=true;
+    }
+    check(crosses);
+    puts("Swing: steady motion settles, sudden stop follows through and swings back");
+    Axis loop;
+    double last=0, prevPeak=0;
+    for(int cycle=0;cycle<20;++cycle) {
+        double peak=0;
+        for(int frame=1;frame<=20;++frame) {
+            const double height=8*(1-std::cos(frame*3.141592653589793/10));
+            loop.advance(std::atan2(height-last,20.)*180./3.141592653589793);
+            last=height;
+            peak=std::fmax(peak,std::abs(loop.x));
+        }
+        check(peak>10 && peak<35);
+        if(cycle==19) check(std::abs(peak-prevPeak)<.001);
+        prevPeak=peak;
+    }
+    puts("Loop: 20 jumps converge without hitting the hard limit");
     Axis a,b;
     a.advance(-358); b.advance(2);
     check(a.x==b.x && a.x<0 && a.x>-2);

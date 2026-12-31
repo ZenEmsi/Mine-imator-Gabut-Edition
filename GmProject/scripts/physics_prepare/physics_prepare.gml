@@ -114,9 +114,16 @@ function physics_integrate()
 		var invbasis = matrix_inverse_ext(ph_basis);
 		var delta = matrix_rotation_global(matrix_multiply(matrix_rotation, invbasis));
 		var travel = point3D_mul_matrix(point3D_sub(world_pos, ph_origin), invbasis);
+		// Don't turn a discontinuous loop cut into a single large impulse.
+		if (app.ph_frame < 0 && (point3D_distance(world_pos, ph_origin) > 8 || max(abs(delta[X]), max(abs(delta[Y]), abs(delta[Z]))) > 45))
+		{
+			delta = vec3(0)
+			travel = vec3(0)
+			ph_lastbend = bendinput
+		}
 		// Convert local lift into pitch lag at the pivot. A longer lever
 		// than for lateral motion keeps a jump from pinning the swing at its cap.
-		delta[X] += radtodeg(arctan2(travel[Z], 24))
+		delta[X] += radtodeg(arctan2(travel[Z], 20))
 		delta[X] += radtodeg(arctan2(travel[Y], 8))
 		delta[Y] -= radtodeg(arctan2(travel[X], 8))
 		var motionfps = max(1, app.project_tempo);
@@ -177,7 +184,7 @@ function physics_status(tl)
 // generated keys without invalidating their own bake.
 function physics_source()
 {
-	var source = "lift1:" + string(app.project_tempo) + ":" + string(app.ph_first) + ":" + string(app.ph_last) + ":" + string(app.ph_stride);
+	var source = "spring2:" + string(app.project_tempo) + ":" + string(app.ph_first) + ":" + string(app.ph_last) + ":" + string(app.ph_stride);
 	var node = id;
 	var depth = 0;
 	while (node != app && node != null && instance_exists(node) && depth < 256)
