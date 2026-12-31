@@ -7,7 +7,7 @@ function app_update_animate(temppose = false, restoreenv = null)
 	if (timeline_move_obj != null)
 		return 0
 
-	if (!ph_replay && (ph_live || ph_running || ph_request != 0))
+	if (!ph_replay && (ph_armed || ph_running || ph_request != 0 || ph_check || history_resource_update))
 		physics_prepare()
 
 	var mainupdate, maingizmos, secondupdate, secondgizmos;
@@ -182,7 +182,7 @@ function app_update_animate(temppose = false, restoreenv = null)
 	
 	project_path_update_id = project_matrix_update_id
 
-	if (ph_running && (updatevalues || ph_frame < 0))
+	if (ph_running && (ph_replay || (timeline_playing && ph_armed && updatevalues)))
 		physics_tick()
 
 	// Spawn particles

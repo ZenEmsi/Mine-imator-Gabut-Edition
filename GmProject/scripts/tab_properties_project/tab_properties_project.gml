@@ -6,41 +6,13 @@ function tab_properties_project()
 	if (collapse_map[?"physics/scene"])
 	{
 		tab_collapse_start()
-		tab_control_switch()
-		draw_switch("physics/live", dx, dy, ph_live, action_ph_live)
+		tab_control(24)
+		if (draw_button_label("physics/preview", dx, dy, dw))
+			ph_request = 8
 		tab_next()
-		tab_control_dragger()
-		draw_dragger("physics/gravity", dx, dy, dragger_width, ph_gravity, 0.01, -100, 100, 9.81, 0.01, tab.project.tbx_ph_gravity, action_ph_gravity)
-		tab_next()
-		tab_control_dragger()
-		draw_dragger("physics/steps", dx, dy, dragger_width, ph_steps, 1, 1, 16, 4, 1, tab.project.tbx_ph_steps, action_ph_steps)
-		tab_next()
-		tab_control_switch()
-		draw_switch("physics/floor_on", dx, dy, ph_floor_on, action_ph_floor_on)
-		tab_next()
-		if (ph_floor_on)
-		{
-			tab_control_dragger()
-			draw_dragger("physics/ground", dx, dy, dragger_width, ph_ground, 0.1, -100000, 100000, 0, 0.1, tab.project.tbx_ph_ground, action_ph_ground)
-			tab_next()
-		}
-		tab_control_dragger()
-		draw_dragger("physics/wind", dx, dy, dragger_width, ph_wind, 0.1, 0, 100, 0, 0.1, tab.project.tbx_ph_wind, action_ph_wind)
-		tab_next()
-		if (ph_wind > 0)
-		{
-			tab_control_dragger()
-			draw_dragger("physics/heading", dx, dy, dragger_width, ph_heading, 1, -360, 360, 0, 1, tab.project.tbx_ph_heading, action_ph_heading)
-			tab_next()
-		}
-		if (ph_wind > 0)
-		{
-			tab_control_dragger()
-			draw_dragger("physics/gust", dx, dy, dragger_width, ph_gust, 0.01, 0, 1, 0, 0.01, tab.project.tbx_ph_gust, action_ph_gust)
-			tab_next()
-		}
-		tab_control_switch()
-		draw_switch("physics/particles", dx, dy, ph_particles, action_ph_particles)
+		tab_control(24)
+		if (draw_button_label("physics/reset", dx, dy, dw))
+			ph_request = 9
 		tab_next()
 		tab_control_dragger()
 		draw_dragger("physics/first", dx, dy, dragger_width, ph_first, 1, 0, 99999, 0, 1, tab.project.tbx_ph_first, action_ph_first)
@@ -52,32 +24,36 @@ function tab_properties_project()
 		draw_dragger("physics/stride", dx, dy, dragger_width, ph_stride, 1, 1, 60, 1, 1, tab.project.tbx_ph_stride, action_ph_stride)
 		tab_next()
 		tab_control(24)
-		if (draw_button_label("physics/reset", dx, dy, dw))
-		{
-			ph_dirty = true
-			timeline_marker_previous = -1
-		}
+		if (draw_button_label("physics/bake", dx, dy, dw))
+			ph_request = 1
 		tab_next()
 		tab_control(24)
-		if (draw_button_label("physics/bake", dx, dy, dw))
-		{
-			ph_request = 1
-			timeline_marker_previous = -1
-		}
+		if (draw_button_label("physics/bones", dx, dy, dw))
+			ph_request = 4
 		tab_next()
 		tab_control(24)
 		if (draw_button_label("physics/all", dx, dy, dw))
-		{
 			ph_request = 2
-			timeline_marker_previous = -1
-		}
+		tab_next()
+		tab_control(24)
+		if (draw_button_label("physics/range", dx, dy, dw))
+			ph_request = 6
+		tab_next()
+		tab_control(24)
+		if (draw_button_label("physics/rebake", dx, dy, dw))
+			ph_request = 5
 		tab_next()
 		tab_control(24)
 		if (draw_button_label("physics/clear", dx, dy, dw))
-		{
 			ph_request = 3
-			timeline_marker_previous = -1
-		}
+		tab_next()
+		tab_control(24)
+		if (draw_button_label("physics/generated", dx, dy, dw))
+			ph_request = 7
+		tab_next()
+		tab_control(24)
+		if (draw_button_label("physics/baked", dx, dy, dw))
+			ph_request = 10
 		tab_next()
 		tab_collapse_end()
 	}

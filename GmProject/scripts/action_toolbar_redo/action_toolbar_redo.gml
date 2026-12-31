@@ -4,6 +4,7 @@ function action_toolbar_redo()
 		return 0
 	
 	action_tl_play_break()
+	ph_check = true
 	
 	history_pos--
 	

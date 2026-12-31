@@ -1,6 +1,13 @@
 function export_start(state)
 {
 	window_state = state
+	ph_request = 0
+	ph_armed = false
+	if (ph_running)
+	{
+		physics_release()
+		app_update_animate()
+	}
 	
 	export_surface = null
 	exportmovie_preview_surface = null

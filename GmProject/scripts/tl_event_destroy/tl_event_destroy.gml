@@ -3,9 +3,7 @@
 function tl_event_destroy()
 {
 	plane_video_free()
-	if (ph_mesh != null)
-		vbuffer_destroy(ph_mesh)
-	if (ph_handle || ph_mode)
+	if (ph_mode || ph_has_bake)
 		app.ph_dirty = true
 	if (frame_editor_textboxes != null)
 	{
