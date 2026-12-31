@@ -57,7 +57,8 @@
 		"bx": "Bend X",
 		"by": "Bend Y",
 		"bz": "Bend Z",
-		"pendulum": "Pendulum swing"
+		"pendulum": "Pendulum swing",
+		"gravity": "Gravity (%)"
 	},
 	"file/": {
 		"language": "English",

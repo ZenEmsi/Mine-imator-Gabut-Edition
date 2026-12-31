@@ -722,6 +722,7 @@ function app_startup_interface_tabs()
 		hierarchy = tab_add_category("timeline_editor/hierarchy", icons.HIERARCHY_SMALL, tab_timeline_editor_hierarchy, true)
 		with (hierarchy)
 		{
+			tbx_ph_gravity = new_textbox_decimals()
 			tbx_ph_strength = new_textbox_decimals()
 			tbx_ph_stiff = new_textbox_decimals()
 			tbx_ph_damp = new_textbox_decimals()

@@ -107,6 +107,7 @@ function physics_integrate()
 		ph_velocity = array_create(6, 0)
 		ph_offset = array_create(6, 0)
 		ph_delay = vec3(0)
+		ph_pull = vec3(0)
 		if (ph_params[19])
 		{
 			// Inspired by Reforged's staggered ragdoll. Only count enabled
@@ -152,6 +153,32 @@ function physics_integrate()
 		if (pendulum)
 			ph_cursor = (ph_cursor + 1) mod 10
 		var motionfps = max(1, app.project_tempo);
+		if (ph_params[20] > 0)
+		{
+			// Engine up is +Z even in Y-up display mode. The last rotation
+			// row gives world up in the clean strand frame. Undo local pitch
+			// and roll but retain yaw, so gravity never twists the strand.
+			var localup = vec3(matrix_rotation[MAT_02], matrix_rotation[MAT_12], matrix_rotation[MAT_22]);
+			var pitch0 = value[e_value.ROT_X];
+			var roll0 = value[e_value.ROT_Y];
+			var updir = point3D_mul_matrix(localup, matrix_create(vec3(0), vec3(pitch0, roll0, 0), vec3(1)));
+			var yzlen = sqrt(sqr(updir[Y]) + sqr(updir[Z]));
+			var pitch1 = (yzlen < 0.00001 ? pitch0 : radtodeg(arctan2(updir[Y], updir[Z])));
+			var roll1 = radtodeg(arctan2(-updir[X], yzlen));
+			var pullx = angle_difference_fix(pitch1, pitch0);
+			var pully = angle_difference_fix(roll1, roll0);
+			// The second Euler solution avoids a 180-degree flip at side tilt.
+			var altx = angle_difference_fix(pitch1 + 180, pitch0);
+			var alty = angle_difference_fix(180 - roll1, roll0);
+			if (sqr(altx) + sqr(alty) < sqr(pullx) + sqr(pully))
+			{
+				pullx = altx
+				pully = alty
+			}
+			var blendpull = 1 - power(0.6065306597, 24 / motionfps);
+			ph_pull[X] = lerp(ph_pull[X], pullx * ph_params[20] * 0.01, blendpull)
+			ph_pull[Y] = lerp(ph_pull[Y], pully * ph_params[20] * 0.01, blendpull)
+		}
 		for (var channel = 0; channel < 6; channel++)
 		{
 			var axis = channel mod 3;
@@ -190,7 +217,26 @@ function physics_integrate()
 			ph_position[channel] = motion_axis(pendulum ? 3 : 0, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
 			ph_velocity[channel] = motion_axis(pendulum ? 4 : 1, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
 			var vid = (bending ? e_value.BEND_ANGLE_X : e_value.ROT_X) + axis;
-			var goal = tl_value_clamp_constraint(vid, value[vid] + ph_position[channel] * weight);
+			var sag = 0;
+			if (ph_params[20] > 0 && axis != Z)
+			{
+				// Share one angular budget between rotation and bend. Assign
+				// any remaining travel to the other joint if one hits its stop.
+				var rcap = (ph_mode != 2 && ph_params[13 + axis] ? ph_params[9] : 0);
+				var bcap = 0;
+				var bsign = 1;
+				if (ph_mode != 1 && ph_params[16 + axis] && type = e_tl_type.MODEL_PART && model_part != null && model_part.bend_part != null && model_part.bend_axis[axis])
+				{
+					bsign = (model_part.bend_invert[axis] ? -1 : 1)
+					var currentbend = value[e_value.BEND_ANGLE_X + axis];
+					var room = (ph_pull[axis] * bsign >= 0 ? model_part.bend_direction_max[axis] - currentbend : currentbend - model_part.bend_direction_min[axis]);
+					bcap = clamp(room, 0, ph_params[10]) * clamp(ph_params[12] * 0.01, 0, 1)
+				}
+				var amount = min(abs(ph_pull[axis]), rcap + bcap);
+				var rpart = clamp(amount * 0.65, max(0, amount - bcap), min(amount, rcap));
+				sag = sign(ph_pull[axis]) * (bending ? (amount - rpart) * bsign : rpart)
+			}
+			var goal = tl_value_clamp_constraint(vid, value[vid] + ph_position[channel] * weight + sag);
 			if (bending)
 				goal = clamp(goal, model_part.bend_direction_min[axis], model_part.bend_direction_max[axis])
 			ph_offset[channel] = clamp(goal - value[vid], -cap, cap)
@@ -225,7 +271,7 @@ function physics_source()
 	while (node != app && node != null && instance_exists(node) && depth < 256)
 	{
 		source += "|" + string(node.save_id)
-		for (var j = 0; j < (node.ph_params[19] ? 20 : 19); j++)
+		for (var j = 0; j < (node.ph_params[20] ? 21 : (node.ph_params[19] ? 20 : 19)); j++)
 			source += "," + string(node.ph_params[j])
 		for (var k = -1; k < ds_list_size(node.keyframe_list); k++)
 		{

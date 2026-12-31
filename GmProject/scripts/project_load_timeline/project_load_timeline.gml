@@ -28,6 +28,7 @@ function project_load_timeline(map)
 		ph_params[17] = round(clamp(value_get_real(map[?"secondary_by"], ph_params[17]), 0, 1))
 		ph_params[18] = round(clamp(value_get_real(map[?"secondary_bz"], ph_params[18]), 0, 1))
 		ph_params[19] = round(clamp(value_get_real(map[?"secondary_pendulum"], 0), 0, 1))
+		ph_params[20] = round(clamp(value_get_real(map[?"secondary_gravity"], 0), 0, 100))
 		ph_mode = ph_params[0]
 		ph_signature = value_get_string(map[?"secondary_source"], "")
 		app.ph_check = true

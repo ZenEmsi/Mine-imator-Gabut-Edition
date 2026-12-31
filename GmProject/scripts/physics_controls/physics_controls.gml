@@ -21,7 +21,7 @@ function physics_parameters(index, nval, add, callback)
 			[100, 68, 10, 80, 100, 35, 85, 35, 50, 120, 95],
 			[55, 260, 30, 55, 140, 5, 80, 12, 15, 20, 50],
 			[100, 90, 12, 80, 100, 25, 75, 25, 30, 65, 70]];
-		var hobj = history_save_var_start(callback, index >= 2 && index <= 12);
+		var hobj = history_save_var_start(callback, (index >= 2 && index <= 12) || index = 20);
 		with (obj_timeline)
 			if (selected && type != e_tl_type.MODIFIER && value_type[e_value_type.TRANSFORM])
 			{
@@ -32,7 +32,7 @@ function physics_parameters(index, nval, add, callback)
 					for (var j = 2; j <= 12; j++)
 						params[j] = presets[nval][j - 2]
 				}
-				else if (index >= 2 && index != 19)
+				else if (index >= 2 && index < 19)
 					params[1] = 7
 				with (hobj)
 					history_save_var(other.id, other.ph_params, params)
@@ -143,6 +143,11 @@ function action_ph_bz(nval)
 function action_ph_pendulum(nval)
 {
 	physics_parameters(19, nval, 0, action_ph_pendulum)
+}
+
+function action_ph_gravity(nval, add)
+{
+	physics_parameters(20, nval, add, action_ph_gravity)
 }
 
 function action_ph_first(nval, add)
