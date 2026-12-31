@@ -4,6 +4,7 @@
 
 function tl_rotation_quaternion_interpolate(percent, rotation_start, rotation_end)
 {
+	percent = clamp(percent, 0, 1)
 	var startmatrix = matrix_create(vec3(0), rotation_start, vec3(1));
 	var endmatrix = matrix_create(vec3(0), rotation_end, vec3(1));
 	var quaternions = [array_create(4, 0), array_create(4, 0)];
@@ -93,5 +94,24 @@ function tl_rotation_quaternion_interpolate(percent, rotation_start, rotation_en
 	resultmatrix[MAT_20] = 2 * (x * z - y * w)
 	resultmatrix[MAT_21] = 2 * (y * z + x * w)
 	resultmatrix[MAT_22] = 1 - 2 * (x * x + y * y)
-	return matrix_rotation_global(resultmatrix)
+
+	// Mine-imator composes Euler rotations as Y * X * Z. Extract the same order
+	// directly; the generic global extractor uses another decomposition and can
+	// return a different pose for otherwise valid quaternion matrices.
+	var sinx = clamp(-resultmatrix[MAT_12], -1, 1);
+	var rot_x = radtodeg(arcsin(sinx));
+	var cosx = sqrt(max(0, 1 - sinx * sinx));
+	var rot_y, rot_z;
+	if (cosx > 0.00001)
+	{
+		rot_y = radtodeg(arctan2(resultmatrix[MAT_02], resultmatrix[MAT_22]));
+		rot_z = radtodeg(arctan2(resultmatrix[MAT_10], resultmatrix[MAT_11]));
+	}
+	else
+	{
+		// At the gimbal singularity keep Z fixed and place the combined angle in Y.
+		rot_y = radtodeg(arctan2(-resultmatrix[MAT_20], resultmatrix[MAT_00]));
+		rot_z = 0;
+	}
+	return [rot_x, rot_y, rot_z]
 }
