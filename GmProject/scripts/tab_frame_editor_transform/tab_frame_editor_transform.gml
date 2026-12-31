@@ -45,6 +45,12 @@ function action_rig_details(unused)
 
 function action_rig_mode(mode)
 {
+	var mode_track = tl_edit;
+	if (tl_edit.rig_mode_target != "")
+		mode_track = save_id_find(tl_edit.rig_mode_target)
+	if (mode_track = null)
+		return 0
+
 	if (history_undo || history_redo)
 	{
 		with (history_data)
@@ -54,14 +60,14 @@ function action_rig_mode(mode)
 	else
 	{
 		with (history_save_var_start(action_rig_mode, false))
-			history_save_var(tl_edit, tl_edit.rig_solver, mode)
-		tl_edit.rig_solver = mode
+			history_save_var(mode_track, mode_track.rig_solver, mode)
+		mode_track.rig_solver = mode
 	}
-	var ownertrack = rig_root_for(tl_edit)
+	var ownertrack = rig_root_for(mode_track)
 	if (ownertrack != null)
 	{
-		var useik = tl_edit.rig_solver = 2 || (tl_edit.rig_solver = 0 && tl_edit.rig_ik_default)
-		rig_mode_apply(ownertrack, tl_edit.save_id, useik)
+		var useik = mode_track.rig_solver = 2 || (mode_track.rig_solver = 0 && mode_track.rig_ik_default)
+		rig_mode_apply(ownertrack, mode_track.save_id, useik)
 		tl_update_list()
 	}
 	render_world_changed()
@@ -112,11 +118,14 @@ function tab_frame_editor_transform()
                 }
             }
         }
-        if (tl_edit.rig_solver >= 0)
+		var mode_track = tl_edit;
+		if (tl_edit.rig_mode_target != "")
+			mode_track = save_id_find(tl_edit.rig_mode_target)
+		if (mode_track != null && mode_track.rig_solver >= 0)
 		{
 			dy += 24
-			var modename = tl_edit.rig_solver = 0 ? "Auto" : (tl_edit.rig_solver = 1 ? "FK" : "IK");
-			draw_button_text("Limb mode: " + modename + "  (switch)", dx, dy, action_rig_mode, (tl_edit.rig_solver + 1) mod 3)
+			var modename = mode_track.rig_solver = 0 ? "Auto" : (mode_track.rig_solver = 1 ? "FK" : "IK");
+			draw_button_text("Limb mode: " + modename + "  (switch)", dx, dy, action_rig_mode, (mode_track.rig_solver + 1) mod 3)
 		}
 		dy += 6
 	}
