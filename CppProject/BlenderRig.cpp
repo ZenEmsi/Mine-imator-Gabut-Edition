@@ -454,12 +454,17 @@ BoolType blender_begin(IntType id, StringType data, StringType metadata)
     return !skins[id].corners.isEmpty();
 }
 
-void blender_pose(IntType id, IntType index, MatrixType matrix, IntType mode)
+void blender_pose(IntType id, IntType index, MatrixType matrix, IntType mode, IntType stretch)
 {
     auto& skin=skins.at(id);
     if (index<0 || index>=skin.pose.size()) return;
     if (mode>=0 && skin.controls.modes.value(int(index),0)!=mode) {
         skin.controls.modes[int(index)]=int(mode);
+        skin.dirty=true;
+    }
+    if (stretch>=0 && (!skin.controls.stretchModes.contains(int(index)) ||
+                       skin.controls.stretchModes.value(int(index))!=(stretch!=0))) {
+        skin.controls.stretchModes[int(index)]=stretch!=0;
         skin.dirty=true;
     }
     auto current=toQt(matrix);

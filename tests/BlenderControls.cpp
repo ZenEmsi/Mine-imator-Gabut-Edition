@@ -56,6 +56,14 @@ int main()
     stretchRig.evaluate(pose,Mat());
     if ((pose[11].map(V(2,0,0))-V(10,0,0)).length()>.001f) return 20;
     pose.fill(Mat());
+    pose[2].translate(8,0,0);
+    rig.stretchModes[2]=true;
+    rig.evaluate(pose,Mat());
+    if ((pose[11].map(V(2,0,0))-V(10,0,0)).length()>.001f) return 23;
+    rig.stretchModes[2]=false;
+    rig.evaluate(pose,Mat());
+    if ((pose[11].map(V(2,0,0))-V(2,0,0)).length()>.001f) return 24;
+    pose.fill(Mat());
     pose[0].rotate(90,0,0,1);
     pose[1]=pose[0];
     rig.evaluate(pose,Mat());

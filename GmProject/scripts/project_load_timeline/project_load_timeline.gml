@@ -21,6 +21,7 @@ function project_load_timeline(map)
 		if (type = e_tl_type.CUBE && ds_map_exists(map, "rig_rest"))
 		{
 			rig_solver = clamp(round(value_get_real(map[?"rig_solver"], -1)), -1, 2)
+			rig_stretch = clamp(round(value_get_real(map[?"rig_stretch"], -1)), -1, 1)
 			var wirelist = map[?"rig_wire"];
 			if (ds_list_valid(wirelist) && ds_list_size(wirelist) <= 6144 && ds_list_size(wirelist) mod 6 = 0)
 			{

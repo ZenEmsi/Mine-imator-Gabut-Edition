@@ -73,6 +73,30 @@ function action_rig_mode(mode)
 	render_world_changed()
 }
 
+function action_rig_stretch(unused)
+{
+	var mode_track = tl_edit;
+	if (tl_edit.rig_mode_target != "")
+		mode_track = save_id_find(tl_edit.rig_mode_target)
+	if (mode_track = null || mode_track = noone || mode_track.rig_solver < 0)
+		return 0
+
+	if (history_undo || history_redo)
+	{
+		with (history_data)
+			with (save_id_find(save_var_save_id[0]))
+				rig_stretch = history_undo ? other.save_var_old_value[0] : other.save_var_new_value[0]
+	}
+	else
+	{
+		var stretch = mode_track.rig_stretch < 0 || !mode_track.rig_stretch
+		with (history_save_var_start(action_rig_stretch, false))
+			history_save_var(mode_track, mode_track.rig_stretch, stretch)
+		mode_track.rig_stretch = stretch
+	}
+	render_world_changed()
+}
+
 function action_rig_reset(whole)
 {
 	var roottrack = rig_root_for(tl_edit);
@@ -127,6 +151,9 @@ function tab_frame_editor_transform()
 			var limb_ik = mode_track.rig_solver = 2 || (mode_track.rig_solver = 0 && mode_track.rig_ik_default)
 			var modename = limb_ik ? "IK (switch to FK)" : "FK (switch to IK)"
 			draw_button_text("Limb mode: " + modename, dx, dy, action_rig_mode, limb_ik ? 1 : 2)
+			dy += 24
+			var stretchname = mode_track.rig_stretch < 0 ? "Auto" : (mode_track.rig_stretch ? "On" : "Off")
+			draw_button_text("IK stretch: " + stretchname, dx, dy, action_rig_stretch, 0)
 		}
 		dy += 6
 	}

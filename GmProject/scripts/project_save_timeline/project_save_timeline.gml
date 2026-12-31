@@ -35,6 +35,8 @@ function project_save_timeline()
 				json_save_var_bool("rig_helper", true)
 			if (rig_solver >= 0)
 				json_save_var("rig_solver", rig_solver)
+			if (rig_stretch >= 0 && rig_mode_target = save_id)
+				json_save_var("rig_stretch", rig_stretch)
 			if (array_length(rig_wire) > 0)
 			{
 				json_save_var("rig_wire", rig_wire)

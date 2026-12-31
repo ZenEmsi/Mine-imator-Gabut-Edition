@@ -36,6 +36,7 @@ struct BlenderControls
     QVector<Mat> rest;
     QHash<int,Mat> display;
     QHash<int,int> modes;
+    QHash<int,bool> stretchModes;
     int head=-1, squish=-1, chest=-1, torso=-1;
 
     void load(const QJsonObject& profile, const QVector<Mat>& bind)
@@ -222,7 +223,8 @@ struct BlenderControls
                 // Blender's IK stretch extends both bones uniformly once the
                 // goal passes their combined rest length. Keep each joint
                 // transform anchored at its own rest pivot.
-                float stretch=c.stretch && delta.length()>a+b ? delta.length()/(a+b) : 1.f;
+                bool stretchEnabled=stretchModes.value(c.target,c.stretch);
+                float stretch=stretchEnabled && delta.length()>a+b ? delta.length()/(a+b) : 1.f;
                 if (stretch>1.f) joint=start+dir*(a*stretch);
                 V solvedEnd=start+dir*(stretch>1.f ? delta.length() : reach);
                 // The leg IK pole is a child of the foot control. Matching

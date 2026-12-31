@@ -348,6 +348,9 @@ def control_profile(arm, bones, tracks, used, has_face=False):
         roll = index.get(prefix+" Footroll", -1)
         tracks[target]["rig_solver"] = 0
         tracks[target]["rig_ik_default"] = bool(arm[key])
+        tracks[target]["rig_stretch"] = bool(arm.get(key.replace("_ik", "_stretch"), any(
+            c.type == "IK" and c.use_stretch for p in arm.pose.bones
+            if p.name.startswith(prefix) for c in p.constraints)))
         tracks[target]["rig_mode_target"] = tracks[target]["id"]
         tracks[target]["rig_mode_role"] = 3
         tracks[target]["rig_mode_gizmo_hidden"] = not bool(arm[key])

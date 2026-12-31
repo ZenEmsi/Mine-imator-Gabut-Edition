@@ -161,10 +161,14 @@ def check_ik_wires_in_fk_mode():
     assert len(chains["chains"]) == 1 and chains["chains"][0]["ik"] is False
     target = next(i for i,b in enumerate(ordered) if b.name == "Left Arm IK")
     pole = next(i for i,b in enumerate(ordered) if b.name == "Left Arm IK Pole")
+    assert tracks[target]["rig_stretch"] is False
     assert tracks[target]["rig_wire"]
     assert tracks[pole]["rig_wire"]
     assert tracks[target]["rig_mode_gizmo_hidden"] is True
     assert tracks[pole]["rig_mode_hidden"] is True
+    arm["left_arm_stretch"] = 1.0
+    processor["control_profile"](arm, ordered, tracks, used)
+    assert tracks[target]["rig_stretch"] is True
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     bpy.ops.object.armature_add()
