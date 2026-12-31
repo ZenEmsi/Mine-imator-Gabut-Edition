@@ -1,6 +1,7 @@
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QVBoxLayout>
+#include <QImage>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -173,6 +174,38 @@ static bool stageTextures(QJsonObject& doc, const QDir& dir, bool restoring)
     return true;
 }
 
+static void replaceMissingTextures(const QJsonObject& doc, const QDir& dir)
+{
+    auto issues=doc["texture_issues"].toArray();
+    if (issues.isEmpty()) return;
+    if (QMessageBox::question(nullptr,"Missing Blender textures",
+        QString("%1 image texture(s) could not be loaded. Choose replacement files now?").arg(issues.size()),
+        QMessageBox::Yes|QMessageBox::No,QMessageBox::Yes)!=QMessageBox::Yes) return;
+    QStringList unresolved;
+    for (const auto value : issues) {
+        auto issue=value.toObject();
+        QString filename=issue["filename"].toString();
+        QString material=issue["material"].toString();
+        QString object=issue["object"].toString();
+        QString source=issue["source"].toString();
+        if (!QRegularExpression("^rig_[A-F0-9]{16}\\.png$").match(filename).hasMatch()) continue;
+        QString title=QString("Replace missing texture — %1 / %2").arg(object,material);
+        QString start=QFileInfo(source).dir().exists() ? QFileInfo(source).absolutePath() : QString();
+        QString selected=QFileDialog::getOpenFileName(nullptr,title,start,
+            "Images (*.png *.jpg *.jpeg *.bmp *.tga *.webp);;All files (*.*)");
+        if (selected.isEmpty()) {
+            unresolved.append(QString("%1 / %2").arg(object,material));
+            break;
+        }
+        QImage image(selected);
+        if (image.isNull() || !image.save(dir.filePath(filename),"PNG"))
+            unresolved.append(QString("%1 / %2").arg(object,material));
+    }
+    if (!unresolved.isEmpty())
+        QMessageBox::warning(nullptr,"Blender texture replacements",
+            "Some textures still use their fallback material color:\n"+unresolved.join("\n"));
+}
+
 StringType blender_snapshot()
 {
     return QString::fromLatin1(readFile(staging->filePath("import.miobject")));
@@ -256,6 +289,7 @@ StringType blender_import(StringType filename, StringType snapshot)
         if (error.isEmpty()) error="Invalid rig package or Blender failure.\n"+QString::fromUtf8(process.readAllStandardError().right(800));
         return fail(error);
     }
+    replaceMissingTextures(doc,dir);
     if (!stageTextures(doc,dir,false)) return fail("Invalid Blender texture package.");
     QStringList warnings;
     for (auto warning : doc["warnings"].toArray()) warnings<<warning.toString();
@@ -408,3 +442,4 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
     return skin.buffers.value(int(material),0);
 }
 }
+
