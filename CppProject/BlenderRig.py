@@ -257,7 +257,13 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
         # cancels it in matrix_world. Preserve that local placement so eyes,
         # brows and teeth stay on the front of Head Faceless.
         if obj.parent == arm and obj.parent_type == "OBJECT":
-            relative = obj.matrix_basis.copy()
+            # The internal deformable Head mesh is deliberately kept at the
+            # armature origin by its parent inverse. Its matrix_basis contains
+            # the canceled placement (2.8 units on the source rig), so using
+            # it here shifts the mouth skin away from its bind space and
+            # stretches the face when its weighted lip bones move.
+            if obj.name != "Head":
+                relative = obj.matrix_basis.copy()
         else:
             relative = face_offset @ relative
     normals = relative.to_3x3().inverted().transposed()
