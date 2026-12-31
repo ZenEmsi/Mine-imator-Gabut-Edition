@@ -147,14 +147,13 @@ def check_face_source_aliases():
     for name, obj in objects.items():
         if name != "Head Faceless":
             obj.hide_render = True
-    assert processor["face_sources"](arm) == {}
-
-    for obj in objects.values():
-        obj.hide_render = False
     sources = processor["face_sources"](arm)
     assert {obj.name for obj in sources} == {
-        "Head", "Eyewhites", "Eyes", "Eyebrows", "Mouth opening",
+        "Eyewhites", "Eyes", "Eyebrows", "Mouth opening",
         "Upper teeth", "Lower teeth", "Tongue"}
+    assert "Head" not in {obj.name for obj in sources}
+    objects["Head"].hide_render = False
+    assert "Head" not in {obj.name for obj in processor["face_sources"](arm)}
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
 
@@ -176,3 +175,4 @@ with tempfile.TemporaryDirectory() as folder:
     assert all(not json.loads(r["rig_metadata"])["meshes"] for r in roots)
     assert all(t["parent"] in [r["id"] for r in roots] for t in flat["timelines"] if t["rig_index"] >= 0)
     print("PASS options, rest, hierarchy and all 34 single-bone rotations")
+
