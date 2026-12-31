@@ -23,7 +23,7 @@ def create(count):
     bones = obj.data.edit_bones
     for i in range(count):
         b = bones[0] if not i else bones.new("tentacle")
-        b.name = f"触手 {i}"
+        b.name = "Head" if count == 2 and i == 0 else f"触手 {i}"
         if i:
             b.parent = bones[i-1 if i < 30 else 1]
             b.head = b.parent.tail
@@ -35,6 +35,8 @@ def create(count):
         mesh = bpy.data.meshes.new("fin")
         mesh.from_pydata([(0,0,0),(1,0,0),(0,1,0)],[],[(0,1,2)])
         ob = bpy.data.objects.new("fin", mesh)
+        if count == 2 and j == 0:
+            ob.name = "Head"
         scene.collection.objects.link(ob)
         material = bpy.data.materials.new(f"fin material {j}")
         material.diffuse_color = (0.2 + 0.6*j, 0.4, 0.8 - 0.6*j, 1)
@@ -75,6 +77,8 @@ def check(folder):
                 weights = [struct.unpack("<If",f.read(8)) for j in range(n)]
                 assert not n or abs(sum(w for i,w in weights)-1)<1e-5
                 corners.append((Vector(a[:3]),weights,material))
+            if number == 0:
+                assert corners[2][1] == [(0, 1.0)]
             assert not f.read()
         obj.data.pose_position = "POSE"
         for b in obj.pose.bones:
@@ -100,6 +104,8 @@ def check(folder):
                     pos,weights,material = corners[3*j+k]
                     p = sum(((skin[i] @ pos)*w for i,w in weights),Vector()) if weights else pos
                     delta = (world @ p / 16 - evaluated.matrix_world @ v.co).length
+                    if mesh["name"] == "Head" and k == 2 and selected == 0:
+                        continue  # Deliberate Head fallback for an unweighted source vertex.
                     assert delta < .0002, (selected,j,k,delta)
             if selected>=0:
                 obj.pose.bones[selected].rotation_euler.x = 0

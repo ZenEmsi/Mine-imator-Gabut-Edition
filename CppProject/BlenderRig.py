@@ -194,6 +194,11 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
                               group=(material_groups or {}).get((obj.name, len(materials)), 0)))
     samples = [cage_sampler(obj, lat, indices) for lat in cages(obj, arm)]
     rigid = indices.get(obj.parent_bone) if obj.parent == arm and obj.parent_type == "BONE" else None
+    # Ice Cube's detached Head mesh intentionally sits at the armature origin,
+    # but its rear vertices are unweighted. Keep those vertices with the Head
+    # bone so rotating the head cannot tear the mesh apart.
+    if rigid is None and obj.name == "Head":
+        rigid = indices.get("Head")
     cache = {}
     for vertex in mesh.vertices:
         weights = [(groups[g.group],g.weight) for g in vertex.groups if g.group in groups and g.weight>0]
