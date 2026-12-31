@@ -127,14 +127,25 @@ def face_sources(arm):
     """Recognize Ice Cube with hidden driver-controlled facial surfaces."""
     if not arm.get("face_rig") or bpy.context.scene.objects.get("Head Faceless") is None:
         return {}
-    bone_names = ["Mouth", "Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower"]
-    bone_names += [side + part for side in ("Left ", "Right ")
-                   for part in ("Eye", "Eye Upper", "Eye Lower", "Iris", "Eyebrow")]
-    object_names = ("Head", "Eyewhites", "Eyes", "Eyebrows", "Mouth Inside", "Teeth", "Tongue")
-    sources = {name: bpy.context.scene.objects.get(name) for name in object_names}
-    if all(n in arm.data.bones for n in bone_names) and all(
-            o and o.type == "MESH" and o.find_armature() == arm
-            for o in sources.values()):
+    # Ice Cube releases use different names for the same facial surfaces
+    # (for example, "Mouth opening" and separate "Upper/Lower teeth"). Requiring
+    # one exact name set made the whole face path silently fall back to the
+    # hidden faceless shell, which leaves the detached head surface unexported.
+    bone_names = ("Mouth", "Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower",
+                  "Left Eye", "Right Eye", "Left Eyebrow", "Right Eyebrow")
+    if not all(name in arm.data.bones for name in bone_names):
+        return {}
+
+    scene = bpy.context.scene
+    names = ("Head", "Eyewhites", "Eyes", "Eyebrows", "Mouth Inside",
+             "Mouth opening", "Teeth", "Upper teeth", "Lower teeth", "Tongue")
+    sources = []
+    for name in names:
+        obj = scene.objects.get(name)
+        if obj and obj.type == "MESH" and obj.find_armature() == arm:
+            sources.append(obj)
+    if any(obj.name == "Head" for obj in sources) and any(
+            obj.name in {"Mouth Inside", "Mouth opening"} for obj in sources):
         return sources
     return {}
 
@@ -462,7 +473,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 objects = list(associated_meshes(scene, arm, warnings))
                 sources = face_sources(arm) if hierarchy and materials and textures else {}
                 if sources:
-                    objects = [o for o in objects if o.name != "Head Faceless" and o not in sources.values()] + list(sources.values())
+                    objects = [o for o in objects if o.name != "Head Faceless" and o not in sources] + sources
                 material_groups = {}
                 if materials and textures and any(obj.material_slots for obj in objects):
                     tex_id = uid()

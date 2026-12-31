@@ -116,7 +116,39 @@ def check(folder):
         assert all((folder / resource["filename"]).is_file() for resource in doc["resources"])
 
 
+def check_face_source_aliases():
+    global scene
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    bpy.ops.object.armature_add()
+    arm = bpy.context.object
+    arm["face_rig"] = True
+    bpy.ops.object.mode_set(mode="EDIT")
+    arm.data.edit_bones[0].name = "Mouth"
+    for name in ("Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower",
+                 "Left Eye", "Right Eye", "Left Eyebrow", "Right Eyebrow"):
+        arm.data.edit_bones.new(name)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    def mesh(name):
+        data = bpy.data.meshes.new(name)
+        data.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [], [(0, 1, 2)])
+        obj = bpy.data.objects.new(name, data)
+        scene.collection.objects.link(obj)
+        obj.modifiers.new("Armature", "ARMATURE").object = arm
+        return obj
+
+    for name in ("Head Faceless", "Head", "Eyewhites", "Eyes", "Eyebrows",
+                 "Mouth opening", "Upper teeth", "Lower teeth", "Tongue"):
+        mesh(name)
+    sources = processor["face_sources"](arm)
+    assert {obj.name for obj in sources} == {
+        "Head", "Eyewhites", "Eyes", "Eyebrows", "Mouth opening",
+        "Upper teeth", "Lower teeth", "Tongue"}
+
+
 with tempfile.TemporaryDirectory() as folder:
+    check_face_source_aliases()
     create(2)
     create(32)
     path = sys.argv[sys.argv.index("--")+1] if "--" in sys.argv else str(Path(folder)/"fixture.blend")
