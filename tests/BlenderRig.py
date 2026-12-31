@@ -145,6 +145,7 @@ def check_face_source_aliases():
     objects = {name: mesh(name) for name in (
         "Head Faceless", "Head", "Eyewhites", "Eyes", "Eyebrows",
         "Mouth opening", "Upper teeth", "Lower teeth", "Tongue")}
+    objects["Head Faceless"].location.z = 2.8
     for name, obj in objects.items():
         if name != "Head Faceless":
             obj.hide_render = True
@@ -155,6 +156,16 @@ def check_face_source_aliases():
     assert "Head" not in {obj.name for obj in sources}
     objects["Head"].hide_render = False
     assert "Head" not in {obj.name for obj in processor["face_sources"](arm)}
+    with tempfile.TemporaryDirectory() as folder:
+        processor["export"](Path(folder))
+        doc = json.loads((Path(folder)/"rig.json").read_text("utf8"))
+        root = next(t for t in doc["timelines"] if t["rig_index"] == -1)
+        meshes = json.loads(root["rig_metadata"])["meshes"]
+        by_name = {mesh["name"]: mesh for mesh in meshes}
+        assert "Head" not in by_name
+        assert "Head Faceless" in by_name and "Eyes" in by_name
+        assert abs(matrix(by_name["Head Faceless"]["transform"])[2][3] - 44.8) < 1e-5
+        assert abs(matrix(by_name["Eyes"]["transform"])[2][3] - 44.8) < 1e-5
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
 
