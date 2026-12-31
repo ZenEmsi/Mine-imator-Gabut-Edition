@@ -21,12 +21,14 @@ function rig_render_shape(textures)
 			matrix_set(matrix_world, matrix)
 			if (is_array(rig_material_textures) && array_length(rig_material_textures) > 0)
 			{
+				var override_texture = textures[e_texture_channel.DIFFUSE]
 				for (var material = 0; material < array_length(rig_material_textures); material++)
 				{
 					var texture_resource = res_eval(rig_material_textures[material])
 					var material_buffer = blender_buffer(id, matrix, material)
 					if (material_buffer != 0)
-						render_world_shape(temp.type, material_buffer, false, [ texture_resource.texture, 0, 0 ])
+						render_world_shape(temp.type, material_buffer, false,
+							[ override_texture != spr_shape ? override_texture : texture_resource.texture, 0, 0 ])
 				}
 			}
 			else

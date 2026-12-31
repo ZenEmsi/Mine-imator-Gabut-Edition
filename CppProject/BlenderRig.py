@@ -307,7 +307,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
                 if chains:
                     # 1 move, 2 rotate. Add 2 for secondary handles.
                     rotate = b.name.endswith((" FK", " Twist", " Control", " Footroll", " Shoulder")) or b.name in {"Head","Waist","Hip"}
-                    detail = b.name.endswith((" FK"," Twist"," Footroll"," Shoulder"," Wrist Control"," Ankle Control")) or b.name in {
+                    detail = b.name.endswith((" Twist"," Footroll"," Shoulder"," Wrist Control"," Ankle Control")) or b.name in {
                         "Head Squish","Waist","Teeth Upper M","Teeth Lower M","Tongue Bendy Tail",
                         "Left Eye","Right Eye","Mouth Upper","Mouth Lower","Mouth Left","Mouth Right"}
                     tracks[i]["rig_tool"] = (2 if rotate and b.name != "Mouth Control" else 1) + 2*detail

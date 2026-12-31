@@ -45,6 +45,7 @@ function project_save_timeline()
 			{
 				json_save_var("rig_skin", rig_skin)
 				json_save_var("rig_metadata", rig_metadata)
+				json_save_var("rig_material_textures", rig_material_textures)
 			}
 		}
 		if (type = e_tl_type.MODIFIER)

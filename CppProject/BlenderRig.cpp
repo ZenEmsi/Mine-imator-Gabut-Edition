@@ -41,7 +41,8 @@ struct Skin {
 
     bool load(const QByteArray& bytes)
     {
-        if (!bytes.startsWith("MIR2")) return false;
+        const bool separateMaterials=bytes.startsWith("MIR2");
+        if (!separateMaterials && !bytes.startsWith("MIR1")) return false;
         QDataStream in(bytes);
         in.setByteOrder(QDataStream::LittleEndian);
         in.setFloatingPointPrecision(QDataStream::SinglePrecision);
@@ -67,7 +68,7 @@ struct Skin {
                 if (!std::isfinite(f)) return false;
             }
             quint32 material = 0, n = 0;
-            in >> material;
+            if (separateMaterials) in >> material;
             in >> n;
             if (n>count || in.status()!=QDataStream::Ok) return false;
             corners.append(Corner{{a[0],a[1],a[2]}, {a[3],a[4],a[5]}, a[6],a[7],int(material),weights.size(),int(n)});

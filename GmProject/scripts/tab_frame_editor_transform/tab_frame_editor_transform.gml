@@ -9,7 +9,7 @@ function rig_root_for(track)
 
 function rig_detail_hidden(track)
 {
-    if (track.rig_tool < 3)
+	if (track.rig_tool < 3 || track.rig_mode_role = 2)
         return false
     var ownertrack = rig_root_for(track);
     return ownertrack != null && !ownertrack.rig_details
