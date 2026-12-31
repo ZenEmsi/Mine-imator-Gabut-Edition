@@ -63,10 +63,10 @@ function action_tl_auto_ease()
 		}
 
 		var handleX = 1 / 3
-		ds_map_set(inX, id, handleX)
-		ds_map_set(inY, id, handleX * startRatio)
-		ds_map_set(outX, id, 1 - handleX)
-		ds_map_set(outY, id, 1 - handleX * endRatio)
+		ds_map_add(inX, id, handleX)
+		ds_map_add(inY, id, handleX * startRatio)
+		ds_map_add(outX, id, 1 - handleX)
+		ds_map_add(outY, id, 1 - handleX * endRatio)
 		targetAmount++
 	}
 
@@ -76,10 +76,10 @@ function action_tl_auto_ease()
 		// restrict its scope to the timelines with a valid outgoing segment.
 		with (obj_timeline)
 		{
-			ds_map_set(timelineSelection, id, selected)
+			ds_map_add(timelineSelection, id, selected)
 			if (keyframe_current)
 			{
-				ds_map_set(keyframeSelection, keyframe_current, keyframe_current.selected)
+				ds_map_add(keyframeSelection, keyframe_current, keyframe_current.selected)
 				keyframe_current.selected = false
 			}
 			selected = ds_map_exists(inX, id)
