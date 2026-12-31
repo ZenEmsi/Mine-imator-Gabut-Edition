@@ -12,7 +12,37 @@ struct Axis {
         check(std::isfinite(x) && std::abs(x)<=cap);
     }
 };
+// Model the 20-frame jump at 24 fps with the Heavy preset, including
+// its independent bend delay and the final influence weights.
+void jump_test() {
+    Axis rotation, bend;
+    double delay=0, previous=0, low=0, high=0, bendPeak=0;
+    for (int frame=1;frame<=140;++frame) {
+        const double height=frame<=20 ? 8*(1-std::cos(frame*3.141592653589793/10)) : 0;
+        const double pitch=std::atan2(height-previous,24.)*180./3.141592653589793;
+        previous=height;
+        delay=CppProject::motion_axis(2,delay,0,pitch,24,0,0,0,.65,0,.15);
+        auto step=[](Axis& axis,double input,double limit) {
+            auto next=[&](int p){return CppProject::motion_axis(p,axis.x,axis.v,input,24,55,18,1.19,.65,.15,limit);};
+            const double pos=next(0);
+            axis.v=next(1);
+            axis.x=pos;
+            check(std::isfinite(pos) && std::abs(pos)<=limit);
+        };
+        step(rotation,pitch,30);
+        step(bend,delay,35);
+        if(frame<=20) {
+            low=std::fmin(low,rotation.x*.9);
+            high=std::fmax(high,rotation.x*.9);
+            bendPeak=std::fmax(bendPeak,std::abs(bend.x)*.675);
+        }
+    }
+    std::printf("Jump: rotation %.2f to %.2f, bend peak %.2f degrees\n",low,high,bendPeak);
+    check(low < -10 && high > 10 && bendPeak > 5);
+    check(std::abs(rotation.x)<.01 && std::abs(bend.x)<.01);
+}
 int main() {
+    jump_test();
     Axis a,b;
     a.advance(-358); b.advance(2);
     check(a.x==b.x && a.x<0 && a.x>-2);

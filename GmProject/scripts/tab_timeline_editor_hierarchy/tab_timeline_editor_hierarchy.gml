@@ -7,7 +7,14 @@ function tab_timeline_editor_hierarchy()
 	{
 		tab_collapse_start()
 		tab_control(20)
-		draw_label(text_get(physics_status(tl_edit)), dx, dy + 8, fa_left, fa_middle, c_text_tertiary, a_text_tertiary, font_subheading)
+		var ph_caption = text_get(physics_status(tl_edit));
+		if (tl_edit.ph_apply)
+		{
+			var rot_peak = max(abs(tl_edit.ph_offset[0]), max(abs(tl_edit.ph_offset[1]), abs(tl_edit.ph_offset[2])));
+			var bend_peak = max(abs(tl_edit.ph_offset[3]), max(abs(tl_edit.ph_offset[4]), abs(tl_edit.ph_offset[5])));
+			ph_caption += "   R " + string(round(rot_peak * 10) / 10) + "°   B " + string(round(bend_peak * 10) / 10) + "°"
+		}
+		draw_label(ph_caption, dx, dy + 8, fa_left, fa_middle, c_text_tertiary, a_text_tertiary, font_subheading)
 		tab_next()
 		tab_control_togglebutton()
 		togglebutton_add("physics/mode0", null, 0, tl_edit.ph_params[0] = 0, action_ph_mode)
