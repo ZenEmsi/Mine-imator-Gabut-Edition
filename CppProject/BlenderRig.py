@@ -140,6 +140,14 @@ def face_sources(arm):
         # makes a black shell around the much smaller 0.8-unit Minecraft head.
         # Export only the actual mouth aperture and teeth surfaces.
         names.extend(("Mouth opening", "Teeth", "Upper teeth", "Lower teeth"))
+        # Ice Cube 2.1.1 keeps the deformable mouth patch on the hidden
+        # internal Head mesh. Head Faceless is only the rigid outer shell and
+        # has no lip vertex weights, so export just Head triangles weighted to
+        # the mouth bones as a separate, animated face layer.
+        head = bpy.context.scene.objects.get("Head")
+        if head and any(g.name.startswith(("Left Mouth", "Right Mouth", "Center Mouth", "Mouth Upper", "Mouth Lower"))
+                        for g in head.vertex_groups):
+            names.append("Head")
         if arm.get("tongue", False):
             names.append("Tongue")
     scene = bpy.context.scene
@@ -148,7 +156,7 @@ def face_sources(arm):
         obj = scene.objects.get(name)
         if obj and obj.type == "MESH" and obj.find_armature() == arm:
             sources.append(obj)
-    if any(obj.name in {"Mouth opening", "Teeth", "Upper teeth", "Lower teeth"} for obj in sources):
+    if any(obj.name in {"Head", "Mouth opening", "Teeth", "Upper teeth", "Lower teeth"} for obj in sources):
         return sources
     return {}
 
@@ -254,6 +262,9 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
             relative = face_offset @ relative
     normals = relative.to_3x3().inverted().transposed()
     groups = {g.index: indices[g.name] for g in obj.vertex_groups if g.name in indices}
+    mouth_groups = ({g.index for g in obj.vertex_groups
+                     if g.name.startswith(("Left Mouth", "Right Mouth", "Center Mouth", "Mouth Upper", "Mouth Lower"))}
+                    if obj.name == "Head" else set())
     uv = mesh.uv_layers.active
     materials = []
     for slot in (obj.material_slots if keep_materials else []):
@@ -275,6 +286,10 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
         cache[vertex.index] = weights
     faces = []
     for tri in mesh.loop_triangles:
+        if mouth_groups:
+            if not any(group.group in mouth_groups and group.weight > 1e-6
+                       for vertex_index in tri.vertices for group in mesh.vertices[vertex_index].groups):
+                continue
         faces.append(tri.material_index)
         material_group = material_groups.get((obj.name, tri.material_index), 0) if material_groups else 0
         for i in tri.loops:

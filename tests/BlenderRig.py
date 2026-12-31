@@ -219,13 +219,17 @@ def check_ik_wires_in_fk_mode():
     assert "Head" not in {obj.name for obj in sources}
     objects["Head"].hide_render = False
     assert "Head" not in {obj.name for obj in processor["face_sources"](arm)}
+    objects["Head"].hide_render = True
+    mouth_group = objects["Head"].vertex_groups.new(name="Mouth Upper")
+    mouth_group.add([0, 1, 2], 1.0, "REPLACE")
+    assert "Head" in {obj.name for obj in processor["face_sources"](arm)}
     with tempfile.TemporaryDirectory() as folder:
         processor["export"](Path(folder))
         doc = json.loads((Path(folder)/"rig.json").read_text("utf8"))
         root = next(t for t in doc["timelines"] if t["rig_index"] == -1)
         meshes = json.loads(root["rig_metadata"])["meshes"]
         by_name = {mesh["name"]: mesh for mesh in meshes}
-        assert "Head" not in by_name
+        assert "Head" in by_name and by_name["Head"]["triangles"] == 1
         assert "Head Faceless" in by_name and "Eyes" in by_name
         assert abs(matrix(by_name["Head Faceless"]["transform"])[2][3] - 44.8) < 1e-5
         eye_transform = matrix(by_name["Eyes"]["transform"])
