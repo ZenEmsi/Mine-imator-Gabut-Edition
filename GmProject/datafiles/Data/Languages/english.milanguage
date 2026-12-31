@@ -56,7 +56,8 @@
 		"rz": "Rotation Z",
 		"bx": "Bend X",
 		"by": "Bend Y",
-		"bz": "Bend Z"
+		"bz": "Bend Z",
+		"pendulum": "Pendulum swing"
 	},
 	"file/": {
 		"language": "English",

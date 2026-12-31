@@ -41,7 +41,27 @@ void jump_test() {
     check(low < -10 && high > 10 && bendPeak > 5);
     check(std::abs(rotation.x)<.01 && std::abs(bend.x)<.01);
 }
+void pendulum_test() {
+    Axis p, normal;
+    double swing=0, baseline=0;
+    for(int frame=0;frame<400;++frame) {
+        const double input=frame==1 ? 18. : 0.;
+        auto next=[&](int part){return CppProject::motion_axis(part,p.x,p.v,input,24,90,12,1,1,.25,35);};
+        const double angle=next(3);
+        p.v=next(4);
+        p.x=angle;
+        normal.advance(input);
+        check(std::isfinite(p.x) && std::abs(p.x)<=35);
+        if(frame==0) check(p.x==0 && p.v==0);
+        if(frame==1) check(p.x<0);
+        swing=std::fmax(swing,p.x);
+        baseline=std::fmax(baseline,normal.x);
+    }
+    check(swing>baseline && std::abs(p.x)<.001 && std::abs(p.v)<.001);
+    std::printf("Pendulum: rebound %.2f vs %.2f degrees, then rest\n",swing,baseline);
+}
 int main() {
+    pendulum_test();
     jump_test();
     Axis moving;
     for(int n=0;n<180;++n) moving.advance(1.5);

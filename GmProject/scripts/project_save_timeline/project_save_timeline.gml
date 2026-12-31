@@ -9,7 +9,7 @@ function project_save_timeline()
 
 		json_save_var("id", save_id)
 		json_save_var("type", tl_type_name_list[|type])
-		if (ph_mode != 0 || ph_has_bake || ph_params[1] != 7)
+		if (ph_mode != 0 || ph_has_bake || ph_params[1] != 7 || ph_params[19])
 		{
 			json_save_var("secondary_mode", ph_params[0])
 			json_save_var("secondary_preset", ph_params[1])
@@ -30,6 +30,7 @@ function project_save_timeline()
 			json_save_var("secondary_bx", ph_params[16])
 			json_save_var("secondary_by", ph_params[17])
 			json_save_var("secondary_bz", ph_params[18])
+			json_save_var("secondary_pendulum", ph_params[19])
 			json_save_var("secondary_source", json_string_encode(ph_signature))
 		}
 		json_save_var("name", json_string_encode(name))

@@ -32,7 +32,7 @@ function physics_parameters(index, nval, add, callback)
 					for (var j = 2; j <= 12; j++)
 						params[j] = presets[nval][j - 2]
 				}
-				else if (index >= 2)
+				else if (index >= 2 && index != 19)
 					params[1] = 7
 				with (hobj)
 					history_save_var(other.id, other.ph_params, params)
@@ -138,6 +138,11 @@ function action_ph_by(nval)
 function action_ph_bz(nval)
 {
 	physics_parameters(18, nval, 0, action_ph_bz)
+}
+
+function action_ph_pendulum(nval)
+{
+	physics_parameters(19, nval, 0, action_ph_pendulum)
 }
 
 function action_ph_first(nval, add)

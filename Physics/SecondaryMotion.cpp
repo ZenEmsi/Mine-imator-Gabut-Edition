@@ -16,7 +16,10 @@ double motion_axis(double component, double offset, double velocity, double chan
     const double dt = std::clamp(response, .05, 4.) / std::max(1.,fps);
     const int steps = std::max(1, int(std::ceil(dt * 240.)));
     const double h = dt / steps;
-    const double drag = .62 * damping / (1. + overshoot);
+    // Components 3/4 return the angle/speed of the optional driven
+    // pendulum. Its restoring torque follows sin(theta) instead of theta.
+    const bool pendulum = component == 3 || component == 4;
+    const double drag = (pendulum ? .40 : .62) * damping / (1. + overshoot);
     const double drive = std::remainder(change,360.) * inertia / steps;
     // Damping acts on velocity relative to the moving attachment.
     // Keep absolute angular velocity between frames, including reversals.
@@ -25,7 +28,12 @@ double motion_axis(double component, double offset, double velocity, double chan
     for (int i=0; i<steps; ++i) {
         // Progressively stiffen near the stop without snapping small swings.
         const double nearStop = std::max(0., std::abs(offset) / limit - .5) * 2.;
-        const double spring = stiffness * (1. + 4. * nearStop * nearStop);
+        double restoring = 1.;
+        if (pendulum) {
+            const double radians = std::min(std::abs(offset), 90.) * .017453292519943295;
+            if (radians > 1e-6) restoring = std::sin(radians) / radians;
+        }
+        const double spring = stiffness * (restoring + 4. * nearStop * nearStop);
         velocity = (velocity - h * spring * offset) /
                    (1. + h * drag + h * h * spring);
         offset += h * velocity;
@@ -34,6 +42,6 @@ double motion_axis(double component, double offset, double velocity, double chan
             if (offset * velocity > 0) velocity = 0;
         }
     }
-    return component == 0 ? offset : velocity + anchorSpeed;
+    return (component == 0 || component == 3) ? offset : velocity + anchorSpeed;
 }
 }

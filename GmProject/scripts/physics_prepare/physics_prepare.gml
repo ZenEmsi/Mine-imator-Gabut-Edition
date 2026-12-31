@@ -107,6 +107,28 @@ function physics_integrate()
 		ph_velocity = array_create(6, 0)
 		ph_offset = array_create(6, 0)
 		ph_delay = vec3(0)
+		if (ph_params[19])
+		{
+			// Inspired by Reforged's staggered ragdoll. Only count enabled
+			// links, so a long static rig hierarchy adds no latency.
+			ph_cursor = 0
+			ph_lag = 0
+			var link = parent;
+			var hops = 0;
+			while (link != app && link != null && instance_exists(link) && hops < 256 && ph_lag < 8)
+			{
+				if (link.ph_mode > 0 && link.ph_params[19])
+					ph_lag += 2
+				link = link.parent
+				hops++
+			}
+			// Stable sub-frame stagger for siblings. Never use the scene RNG.
+			ph_phase = 0
+			for (var c = 1; c <= string_length(save_id); c++)
+				ph_phase = (ph_phase * 31 + ord(string_char_at(save_id, c))) mod 97
+			ph_phase /= 97
+			ph_drive_history = array_create(60, 0)
+		}
 		ph_seed = true
 	}
 	else
@@ -126,6 +148,9 @@ function physics_integrate()
 		delta[X] += radtodeg(arctan2(travel[Z], 20))
 		delta[X] += radtodeg(arctan2(travel[Y], 8))
 		delta[Y] -= radtodeg(arctan2(travel[X], 8))
+		var pendulum = ph_params[19];
+		if (pendulum)
+			ph_cursor = (ph_cursor + 1) mod 10
 		var motionfps = max(1, app.project_tempo);
 		for (var channel = 0; channel < 6; channel++)
 		{
@@ -149,11 +174,21 @@ function physics_integrate()
 				cap = ph_params[10]
 				weight *= ph_params[12] * 0.01
 			}
+			// Delay the input, not the pose. The pendulum keeps its momentum
+			// even after the parent stops. Ten slots cover 8 ticks + interpolation.
+			if (pendulum)
+			{
+				var slot = channel * 10;
+				ph_drive_history[slot + ph_cursor] = drive
+				var recent = (ph_cursor + 10 - ph_lag) mod 10;
+				var older = (recent + 9) mod 10;
+				drive = lerp(ph_drive_history[slot + recent], ph_drive_history[slot + older], ph_phase)
+			}
 			var prevpos = ph_position[channel];
 			var prevvel = ph_velocity[channel];
 			var inertia = ph_params[2] * ph_params[5] * 0.0001;
-			ph_position[channel] = motion_axis(0, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
-			ph_velocity[channel] = motion_axis(1, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
+			ph_position[channel] = motion_axis(pendulum ? 3 : 0, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
+			ph_velocity[channel] = motion_axis(pendulum ? 4 : 1, prevpos, prevvel, drive, motionfps, ph_params[3], ph_params[4], inertia, ph_params[6] * 0.01, ph_params[7] * 0.01, cap)
 			var vid = (bending ? e_value.BEND_ANGLE_X : e_value.ROT_X) + axis;
 			var goal = tl_value_clamp_constraint(vid, value[vid] + ph_position[channel] * weight);
 			if (bending)
@@ -190,7 +225,7 @@ function physics_source()
 	while (node != app && node != null && instance_exists(node) && depth < 256)
 	{
 		source += "|" + string(node.save_id)
-		for (var j = 0; j < array_length(node.ph_params); j++)
+		for (var j = 0; j < (node.ph_params[19] ? 20 : 19); j++)
 			source += "," + string(node.ph_params[j])
 		for (var k = -1; k < ds_list_size(node.keyframe_list); k++)
 		{
