@@ -6,7 +6,8 @@ function rig_collect_pose(rootid)
 		with (tree_list[|i])
 			if (rig_index >= 0)
 			{
-				blender_pose(rootid, rig_index, matrix, rig_solver, rig_stretch)
+				blender_pose(rootid, rig_index, matrix, rig_solver)
+				blender_stretch(rootid, rig_index, rig_stretch)
 				rig_collect_pose(rootid)
 			}
 }
