@@ -98,6 +98,39 @@ namespace CppProject
 		return QJsonDocument(info).toJson(QJsonDocument::Compact);
 	}
 
+	void bluds_gpu_profile_enable(BoolType enabled, BoolType reset)
+	{
+	#if OS_WINDOWS
+		auto& profiler = GpuProfiler::Get();
+		if (reset)
+			profiler.ResetMeasurements();
+		profiler.enabled = enabled && IS_D3D11;
+	#else
+		(void)enabled;
+		(void)reset;
+	#endif
+	}
+
+	StringType bluds_gpu_profile_status()
+	{
+		QJsonObject info;
+		info["supported"] = false;
+		info["enabled"] = false;
+		info["sample_count"] = 0;
+		info["last_frame_ms"] = -1.0;
+		info["average_frame_ms"] = -1.0;
+	#if OS_WINDOWS
+		auto& profiler = GpuProfiler::Get();
+		info["supported"] = IS_D3D11;
+		info["enabled"] = profiler.enabled;
+		info["sample_count"] = static_cast<double>(profiler.measuredFrameCount);
+		info["last_frame_ms"] = profiler.lastFrameMilliseconds;
+		if (profiler.measuredFrameCount > 0)
+			info["average_frame_ms"] = profiler.totalFrameMilliseconds / profiler.measuredFrameCount;
+	#endif
+		return QJsonDocument(info).toJson(QJsonDocument::Compact);
+	}
+
 	void gpu_profile_frame(BoolType start)
 	{
 	#if OS_WINDOWS

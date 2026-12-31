@@ -14,6 +14,10 @@ Rendering algorithms and presets adapted from [YogaindoCR / Mine-imator Simply U
 
 The implementation uses the 2.1 linear depth, normal and emissive buffers, shadow cascades, screen-space tracing, material response and HDR pipeline. It preserves native 2.1 controls, uses a bounded ray budget and converts performance settings to 2.1 units. Rendering can differ from 2.0.2. The AA option follows SU's single-pass contrast and directional smoothing algorithm. The preset files change Realistic settings without replacing project assets or global color grading.
 
+## BLUDS hardware information and viewport timing
+
+The Realistic renderer's BLUDS panel reports the graphics API and device, CPU information exposed by the platform, and system memory. On Windows with Direct3D 11 it also queries the current local-memory budget and usage through DXGI. Values the active backend cannot report are shown as unavailable. The optional five-second measurement samples the current viewport workload using asynchronous D3D11 timestamp queries; it does not raise scene complexity or stress hardware. It is scene- and resolution-dependent, and does not yet drive an automatic preset recommendation. OpenGL GPU timing is not currently exposed by this panel.
+
 ## Visual regression checks
 
 1. Open a project saved before the update. Check Outer, Inner and Color on a frame with outlines. Switch to SU, change color, save, reopen and switch back. The original color and widths should remain unchanged.

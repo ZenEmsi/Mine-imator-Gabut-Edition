@@ -1,5 +1,7 @@
 function app_event_step()
 {
+	bluds_assessment_update()
+
 	if (debug_mode && !is_cpp()) // Debug windows in GM
 	{
 		if (keyboard_check_pressed(vk_f1))

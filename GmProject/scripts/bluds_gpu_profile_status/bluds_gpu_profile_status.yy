@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"bluds_gpu_profile_status",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"bluds_gpu_profile_status",
+  "parent":{
+    "name":"Utility",
+    "path":"folders/Scripts/Utility.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

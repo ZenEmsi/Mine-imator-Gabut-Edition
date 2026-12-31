@@ -35,6 +35,13 @@ namespace CppProject
 		// Drains pending captures after rendering has stopped.
 		void Finish();
 
+		// Clears the measurements collected during the current assessment.
+		void ResetMeasurements();
+
+		double lastFrameMilliseconds = -1.0;
+		double totalFrameMilliseconds = 0.0;
+		UINT64 measuredFrameCount = 0;
+
 		bool enabled = false;
 
 	private:
@@ -60,7 +67,7 @@ namespace CppProject
 		};
 
 		// Reports the capture once its timestamps are ready.
-		static bool TryReport(const Capture& capture);
+		bool TryReport(const Capture& capture);
 
 		Capture current;
 		std::deque<Capture> pending;

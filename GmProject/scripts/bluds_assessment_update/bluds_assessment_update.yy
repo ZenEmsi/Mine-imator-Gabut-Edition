@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"bluds_assessment_update",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"bluds_assessment_update",
+  "parent":{
+    "name":"Utility",
+    "path":"folders/Scripts/Utility.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

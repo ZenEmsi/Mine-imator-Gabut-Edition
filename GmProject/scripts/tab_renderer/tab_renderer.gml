@@ -102,6 +102,26 @@ function tab_renderer()
 				draw_button_label("render/bluds_hardware/refresh", dx, dy, dw, null, e_button.NORMAL, action_bluds_hardware_refresh)
 				tab_next()
 
+				var profilemap = json_decode(bluds_gpu_profile_status());
+				var profiletext, profilebutton;
+				profilebutton = (bluds_assessment_running ? "render/bluds_hardware/stop_measurement" : "render/bluds_hardware/start_measurement")
+				tab_control(38)
+				draw_button_label(profilebutton, dx, dy, dw, null, e_button.NORMAL, action_bluds_assessment_toggle, e_anchor.LEFT, !profilemap[?"supported"])
+				tab_next()
+
+				if (bluds_assessment_running)
+					profiletext = text_get("render/bluds_hardware/measuring")
+				else if (profilemap[?"sample_count"] > 0)
+					profiletext = text_get("render/bluds_hardware/measurement_result") + ": " + string_format(profilemap[?"average_frame_ms"], 0, 2) + " ms, " + string(profilemap[?"sample_count"]) + " " + text_get("render/bluds_hardware/samples")
+				else if (profilemap[?"supported"])
+					profiletext = text_get("render/bluds_hardware/no_measurement")
+				else
+					profiletext = text_get("render/bluds_hardware/gpu_timing_unavailable")
+
+				tab_control(18)
+				draw_label(profiletext, dx, dy + 9, fa_left, fa_middle, c_text_secondary, a_text_secondary, font_label)
+				tab_next()
+
 				var gpumemorytext, ramtext;
 				gpumemorytext = (bluds_hardware_info_map[?"gpu_memory_available"]
 					? string_format(bluds_hardware_info_map[?"gpu_available_gb"], 0, 1) + " GB free / " + string_format(bluds_hardware_info_map[?"gpu_budget_gb"], 0, 1) + " GB budget"
@@ -120,7 +140,7 @@ function tab_renderer()
 					text_get("render/bluds_hardware/cpu") + ": " + bluds_hardware_info_map[?"cpu_model"] + " (" + string(bluds_hardware_info_map[?"logical_threads"]) + " threads)",
 					text_get("render/bluds_hardware/ram") + ": " + ramtext,
 					text_get("render/bluds_hardware/os") + ": " + bluds_hardware_info_map[?"os"] + " / " + bluds_hardware_info_map[?"architecture"],
-				text_get("render/bluds_hardware/assessment")
+					text_get("render/bluds_hardware/assessment")
 				]
 				for (var i = 0; i < array_length(hardwarelines); i++)
 				{

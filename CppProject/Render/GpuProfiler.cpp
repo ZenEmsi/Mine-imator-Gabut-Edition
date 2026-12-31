@@ -17,6 +17,13 @@ namespace CppProject
 			capture.Clear();
 	}
 
+	void GpuProfiler::ResetMeasurements()
+	{
+		lastFrameMilliseconds = -1.0;
+		totalFrameMilliseconds = 0.0;
+		measuredFrameCount = 0;
+	}
+
 	void GpuProfiler::Capture::Clear()
 	{
 		for (Span& span : spans)
@@ -133,7 +140,12 @@ namespace CppProject
 		}
 		
 		if (first)
-			totals["TOTAL"] = (last - first) * 1000.0 / data.Frequency;
+		{
+			lastFrameMilliseconds = (last - first) * 1000.0 / data.Frequency;
+			totalFrameMilliseconds += lastFrameMilliseconds;
+			measuredFrameCount++;
+			totals["TOTAL"] = lastFrameMilliseconds;
+		}
 		
 		for (auto it = totals.constBegin(); it != totals.constEnd(); ++it)
 			DEBUG("GPU_PROFILE," + QString::number(capture.frame) + "," + it.key() + "," + QString::number(it.value(), 'f', 6));

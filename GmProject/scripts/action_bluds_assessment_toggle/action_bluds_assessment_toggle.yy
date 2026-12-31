@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"action_bluds_assessment_toggle",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"action_bluds_assessment_toggle",
+  "parent":{
+    "name":"Actions",
+    "path":"folders/Scripts/App/Actions.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

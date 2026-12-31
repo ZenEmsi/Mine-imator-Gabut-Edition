@@ -36,6 +36,9 @@ function render_startup()
 	globalvar render_pass_surf, render_pass_surfs;
 	globalvar bluds_hardware_info_map;
 	bluds_hardware_info_map = null
+	globalvar bluds_assessment_running, bluds_assessment_start_time;
+	bluds_assessment_running = false
+	bluds_assessment_start_time = 0
 	
 	log("Render init")
 	
