@@ -252,12 +252,7 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
         materials.append(dict(name=slot.name, images=images,
                               group=(material_groups or {}).get((obj.name, len(materials)), 0)))
     samples = [cage_sampler(obj, lat, indices) for lat in cages(obj, arm)]
-    rigid = indices.get(obj.parent_bone) if obj.parent == arm and obj.parent_type == "BONE" else None
-    # Ice Cube's detached Head mesh intentionally sits at the armature origin,
-    # but its rear vertices are unweighted. Keep those vertices with the Head
-    # bone so rotating the head cannot tear the mesh apart.
-    if rigid is None and obj.name == "Head":
-        rigid = indices.get("Head")
+    rigid = face_rigid_bone(obj, arm, indices, face_offset)
     cache = {}
     for vertex in mesh.vertices:
         weights = [(groups[g.group],g.weight) for g in vertex.groups if g.group in groups and g.weight>0]
@@ -300,6 +295,15 @@ def wire_control(pose):
         matrix = pose.bone.matrix_local.inverted() @ pose.custom_shape_transform.bone.matrix_local @ matrix
     points = [tuple(round(v*16,5) for v in matrix @ vert.co) for vert in shape.data.vertices]
     return [v for edge in shape.data.edges for i in edge.vertices for v in points[i]]
+
+
+def face_rigid_bone(obj, arm, indices, face_offset=None):
+    """Return the fallback deform bone for detached Ice Cube face meshes."""
+    if obj.parent == arm and obj.parent_type == "BONE" and obj.parent_bone in indices:
+        return indices[obj.parent_bone]
+    if obj.name == "Head" or face_offset is not None:
+        return indices.get("Head")
+    return None
 
 
 def control_profile(arm, bones, tracks, used, has_face=False):
@@ -349,7 +353,9 @@ def control_profile(arm, bones, tracks, used, has_face=False):
                                if p.name.startswith(prefix) for c in p.constraints))),
                            ik=bool(arm[key]), spline=spline))
         visible.update([upper,lower,end,twist])
-        # Keep both mode shapes in the export; mode flags hide inactive wires.
+        # Export both mode controllers even when this limb starts in FK.
+        # Visibility flags hide the inactive mode, but its wires must exist so
+        # switching to IK can actually reveal the target and pole.
         visible.update([target,pole,roll])
     for i,b in enumerate(bones):
         pose = arm.pose.bones[b.name]
@@ -479,11 +485,12 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
         used = set()
         rig_material_textures = []
         root = timeline(arm.name, "root", number, template, arm.matrix_world if transforms else Matrix.Identity(4))
+        # Minecraft skin maps use transparent pixels for empty UV regions.
+        # The app's project-wide alpha default may treat those as opaque black,
+        # so Blender rig instances use the explicit blend alpha mode.
+        root["alpha_mode"] = 0
         if transforms and arm.matrix_world.to_3x3().determinant() < 0:
             warnings.add("Mirrored armature axes may reverse rotation handles.")
-        # Minecraft skin maps use transparent pixels for empty UV regions.
-        # Force the rig instance to honor alpha even if the project default is opaque.
-        root["alpha_mode"] = 0
         root["rig_index"] = -1
         tracks.append(root)
         bones = list(arm.data.bones)
@@ -585,5 +592,4 @@ if __name__ == "__main__":
     except Exception as exc:
         Path(folder, "error.txt").write_text(str(exc), "utf8")
         raise
-
 

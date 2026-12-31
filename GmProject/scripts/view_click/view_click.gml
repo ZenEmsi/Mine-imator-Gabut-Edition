@@ -27,7 +27,8 @@ function view_click(view, cam, ctrl = false)
 	
 	if (view.gizmos && setting_overlay_view_shapes)
 	{
-		var bestwire = 6;
+		// Match the gizmo hover/pick tolerance so thin pole wires are easy to grab.
+		var bestwire = 12;
 		var pickx = mouse_x - content_x;
 		var picky = mouse_y - content_y;
 		with (obj_timeline)

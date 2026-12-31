@@ -174,6 +174,9 @@ def check_ik_wires_in_fk_mode():
     bpy.ops.object.mode_set(mode="EDIT")
     arm.data.edit_bones[0].name = "Mouth"
     arm.data.edit_bones["Mouth"].tail = (0, 0, 0.1)
+    head = arm.data.edit_bones.new("Head")
+    head.head = (0, 0, 2)
+    head.tail = (0, 0, 3)
     for i, name in enumerate(("Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower",
                               "Left Eye", "Right Eye", "Left Eyebrow", "Right Eyebrow"), 1):
         bone = arm.data.edit_bones.new(name)
@@ -193,6 +196,8 @@ def check_ik_wires_in_fk_mode():
         "Head Faceless", "Head", "Eyewhites", "Eyes", "Eyebrows",
         "Mouth opening", "Upper teeth", "Lower teeth", "Tongue")}
     objects["Head Faceless"].location.z = 2.8
+    head_index = next(i for i,b in enumerate(arm.data.bones) if b.name == "Head")
+    assert processor["face_rigid_bone"](objects["Eyes"], arm, {"Head": head_index}, Matrix.Identity(4)) == head_index
     for name, obj in objects.items():
         if name != "Head Faceless":
             obj.hide_render = True
@@ -235,4 +240,3 @@ with tempfile.TemporaryDirectory() as folder:
     assert all(not json.loads(r["rig_metadata"])["meshes"] for r in roots)
     assert all(t["parent"] in [r["id"] for r in roots] for t in flat["timelines"] if t["rig_index"] >= 0)
     print("PASS options, rest, hierarchy and all 34 single-bone rotations")
-

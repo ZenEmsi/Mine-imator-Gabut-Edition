@@ -4,7 +4,8 @@
 // Draw and hit-test exactly the same projected Blender control segments
 function rig_wire_lines(track, picking, mx, my)
 {
-	var bestdist = 6;
+	// Keep picking generous enough for thin Blender pole controls at normal zoom.
+	var bestdist = 12;
 	var wire = track.rig_wire;
 	var basis = track.matrix;
 	var roottrack = rig_root_for(track);
@@ -84,7 +85,8 @@ function view_update_gizmos(view, cam)
 					with (app)
 					{
 						var tl = other.id;
-						// Hide sibling rig controls during a drag so the posed mesh stays readable.
+						// While dragging one rig control, clear its sibling controls so
+						// the posed character remains visible. Restore them on mouse-up.
 						if (window_busy = "render/control" && tl.rig_index >= 0 &&
 							tl != tl_edit && rig_root_for(tl) = rig_root_for(tl_edit))
 							continue
@@ -98,6 +100,29 @@ function view_update_gizmos(view, cam)
 					
 						if (tl.rig_helper || (rig_detail_hidden(tl) && !tl.selected))
                             continue
+                        // Draw a relationship guide from the pole controller to
+                        // its IK target so the pole is easy to identify in a pose.
+                        if (tl.rig_mode_role = 1 && string_pos(" IK Pole", tl.name) > 0 && tl.rig_mode_target != "")
+                        {
+                            var ownertrack = rig_root_for(tl);
+                            var targettrack = save_id_find(tl.rig_mode_target);
+                            if (ownertrack != null && targettrack != null && targettrack != noone)
+                            {
+                                var pole_matrix = blender_control_matrix(ownertrack, tl.rig_index, tl.matrix);
+                                var target_matrix = blender_control_matrix(ownertrack, targettrack.rig_index, targettrack.matrix);
+                                var pole_screen = view_shape_project(point3D_mul_matrix(point3D(0), pole_matrix));
+                                var pole_error = point3D_project_error;
+                                var target_screen = view_shape_project(point3D_mul_matrix(point3D(0), target_matrix));
+                                var target_error = point3D_project_error;
+                                if (!pole_error && !target_error)
+                                {
+                                    draw_set_color(tl.selected ? c_yellow : tl.rig_color)
+                                    draw_set_alpha(0.55)
+                                    view_shape_line_draw(pole_screen, target_screen)
+                                    draw_set_alpha(1)
+                                }
+                            }
+                        }
                         if (tl.rig_index >= 0 && (!tl.rig_control || tl.selected))
 						{
 							if (tl.selected)
@@ -212,7 +237,7 @@ function view_update_gizmos(view, cam)
                 !keyboard_check(vk_shift) && !keyboard_check(vk_control) &&
                 !setting_tool_scale && !setting_tool_select && !setting_separate_tool_modes)
             {
-                var nearest = null, distancewire = 6;
+                var nearest = null, distancewire = 12;
                 var pxwire = mouse_x - content_x, pywire = mouse_y - content_y;
                 with (obj_timeline)
                 {

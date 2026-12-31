@@ -32,6 +32,15 @@ int main()
     pose[2].translate(-1,0,0);
     rig.evaluate(pose,Mat());
     if (pose[8].map(V(1,0,0)).y()>-.86f) return 5;
+    // Moving only the pole must move the elbow bend plane while the IK target
+    // stays fixed. This catches a visible-but-disconnected pole controller.
+    pose.fill(Mat());
+    rig.evaluate(pose,Mat());
+    V elbowBefore=pose[8].map(V(1,0,0));
+    pose.fill(Mat());
+    pose[3].translate(0,0,4);
+    rig.evaluate(pose,Mat());
+    if ((pose[8].map(V(1,0,0))-elbowBefore).length()<0.1f) return 22;
     pose.fill(Mat());
     pose[2].translate(8,0,0);
     rig.evaluate(pose,Mat());

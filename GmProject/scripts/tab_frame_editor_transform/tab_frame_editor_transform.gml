@@ -48,7 +48,7 @@ function action_rig_mode(mode)
 	var mode_track = tl_edit;
 	if (tl_edit.rig_mode_target != "")
 		mode_track = save_id_find(tl_edit.rig_mode_target)
-	if (mode_track = null)
+	if (mode_track = null || mode_track = noone)
 		return 0
 
 	if (history_undo || history_redo)
@@ -121,7 +121,7 @@ function tab_frame_editor_transform()
 		var mode_track = tl_edit;
 		if (tl_edit.rig_mode_target != "")
 			mode_track = save_id_find(tl_edit.rig_mode_target)
-		if (mode_track != null && mode_track.rig_solver >= 0)
+		if (mode_track != null && mode_track != noone && mode_track.rig_solver >= 0)
 		{
 			dy += 24
 			var limb_ik = mode_track.rig_solver = 2 || (mode_track.rig_solver = 0 && mode_track.rig_ik_default)
