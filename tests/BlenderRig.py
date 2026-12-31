@@ -59,6 +59,7 @@ def matrix(seq):
 def check(folder):
     doc = json.loads((folder/"rig.json").read_text("utf8"))
     tracks = doc["timelines"]
+    assert all(root["alpha_mode"] == 0 for root in tracks if root["rig_index"] == -1)
     assert len(tracks) == 36
     for number, root in enumerate(t for t in tracks if t["rig_index"] == -1):
         obj = scene.objects[root["name"]]
@@ -120,6 +121,52 @@ def check_face_source_aliases():
     global scene
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
+
+
+def check_ik_wires_in_fk_mode():
+    global scene
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    bpy.ops.object.armature_add(enter_editmode=True)
+    arm = bpy.context.object
+    arm.name = "Test Rig"
+    arm["left_arm_ik"] = 0.0
+    edit = arm.data.edit_bones
+    edit[0].name = "Root"
+    names = ["Left Arm Upper FK", "Left Arm Lower FK", "Left Arm IK",
+             "Left Arm IK Pole", "Left Arm Wrist Control", "Left Arm Twist",
+             "Left Arm Upper Deform", "Left Arm Lower Deform", "Left Arm Spline"]
+    bones = {name: edit.new(name) for name in names}
+    bones["Left Arm Upper FK"].parent = edit["Root"]
+    bones["Left Arm Lower FK"].parent = bones["Left Arm Upper FK"]
+    bones["Left Arm Wrist Control"].parent = bones["Left Arm Lower FK"]
+    bones["Left Arm Twist"].parent = bones["Left Arm Wrist Control"]
+    bones["Left Arm Upper Deform"].parent = edit["Root"]
+    bones["Left Arm Lower Deform"].parent = bones["Left Arm Upper Deform"]
+    bones["Left Arm Spline"].parent = bones["Left Arm Upper Deform"]
+    for i, bone in enumerate(bones.values(), 1):
+        bone.head = (i * .1, 0, 0)
+        bone.tail = (i * .1, .2, 0)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    shape_mesh = bpy.data.meshes.new("Control shape")
+    shape_mesh.from_pydata([(0,0,0), (1,0,0)], [(0,1)], [])
+    shape = bpy.data.objects.new("Control shape", shape_mesh)
+    scene.collection.objects.link(shape)
+    for name in ("Left Arm IK", "Left Arm IK Pole"):
+        arm.pose.bones[name].custom_shape = shape
+    ordered = list(arm.data.bones)
+    tracks = [{"id": str(i)} for i in range(len(ordered))]
+    used = {next(i for i,b in enumerate(ordered) if b.name == "Left Arm Spline")}
+    chains = processor["control_profile"](arm, ordered, tracks, used)
+    assert len(chains["chains"]) == 1 and chains["chains"][0]["ik"] is False
+    target = next(i for i,b in enumerate(ordered) if b.name == "Left Arm IK")
+    pole = next(i for i,b in enumerate(ordered) if b.name == "Left Arm IK Pole")
+    assert tracks[target]["rig_wire"]
+    assert tracks[pole]["rig_wire"]
+    assert tracks[target]["rig_mode_gizmo_hidden"] is True
+    assert tracks[pole]["rig_mode_hidden"] is True
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
     bpy.ops.object.armature_add()
     arm = bpy.context.object
     arm["face_rig"] = True
@@ -172,6 +219,7 @@ def check_face_source_aliases():
 
 with tempfile.TemporaryDirectory() as folder:
     check_face_source_aliases()
+    check_ik_wires_in_fk_mode()
     create(2)
     create(32)
     path = sys.argv[sys.argv.index("--")+1] if "--" in sys.argv else str(Path(folder)/"fixture.blend")
