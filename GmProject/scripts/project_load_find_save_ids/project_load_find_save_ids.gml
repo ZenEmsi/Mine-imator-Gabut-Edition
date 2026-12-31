@@ -70,6 +70,11 @@ function project_load_find_save_ids(isproject = false)
 	with (obj_timeline)
 		if (loaded && !is_undefined(save_id_map[?load_id]))
 			save_id = save_id_map[?load_id]
+
+	// Preserve Blender limb-mode links when an imported rig's IDs are remapped.
+	with (obj_timeline)
+		if (loaded && rig_mode_target != "" && !is_undefined(save_id_map[?rig_mode_target]))
+			rig_mode_target = save_id_map[?rig_mode_target]
 	
 	// Set template IDs and references
 	with (obj_template)
