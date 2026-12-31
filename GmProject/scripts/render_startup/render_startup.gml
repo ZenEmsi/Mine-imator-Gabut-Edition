@@ -147,7 +147,9 @@ function render_startup()
 		"gt7_curve",
 		"pbr_neutral",
 		"agx",
-		"agx_punchy"
+		"agx_punchy",
+		"su_filmic",
+		"su_aces_approx"
 	]
 	
 	// Surfaces for rendering

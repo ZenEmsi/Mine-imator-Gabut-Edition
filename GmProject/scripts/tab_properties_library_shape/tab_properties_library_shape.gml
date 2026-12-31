@@ -139,10 +139,28 @@ function tab_properties_library_shape()
 		draw_checkbox("library/shape/smooth", dx, dy, temp_edit.shape_smooth, action_lib_shape_smooth)
 		tab_next()
 				
-		// Detail
-		tab_control_dragger()
-		draw_dragger("library/shape/detail", dx, dy, dragger_width, temp_edit.shape_detail, 0.25, temp_edit.type = e_temp_type.SPHERE ? 4 : 3, 256, 32, 1, tab.library.tbx_shape_detail, action_lib_shape_detail)
-		tab_next()
+		if (temp_edit.type = e_temp_type.SPHERE)
+		{
+			tab_control_checkbox()
+			draw_checkbox("library/shape/icosphere", dx, dy, temp_edit.shape_icosphere, action_lib_shape_icosphere)
+			tab_next()
+		}
+
+		if (temp_edit.type = e_temp_type.SPHERE && temp_edit.shape_icosphere)
+		{
+			tab_control_dragger()
+			draw_dragger("library/shape/subdivision", dx, dy, dragger_width, temp_edit.shape_subdivision, 0.05, 0, 5, 2, 1, tab.library.tbx_shape_subdivision, action_lib_shape_subdivision)
+			tab_next()
+			tab_control_dragger()
+			draw_dragger("library/shape/morph", dx, dy, dragger_width, temp_edit.shape_morph, 0.01, -1.9, 4, 0, 0.01, tab.library.tbx_shape_morph, action_lib_shape_morph)
+			tab_next()
+		}
+		else
+		{
+			tab_control_dragger()
+			draw_dragger("library/shape/detail", dx, dy, dragger_width, temp_edit.shape_detail, 0.25, temp_edit.type = e_temp_type.SPHERE ? 4 : 3, 256, 32, 1, tab.library.tbx_shape_detail, action_lib_shape_detail)
+			tab_next()
+		}
 	}
 	else if (temp_edit.type = e_temp_type.SURFACE)
 	{

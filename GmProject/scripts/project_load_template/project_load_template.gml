@@ -304,6 +304,9 @@ function project_load_template(map)
 				shape_invert = value_get_real(shapemap[?"invert"], shape_invert)
 				shape_smooth = value_get_real(shapemap[?"smooth"], shape_smooth)
 				shape_detail = value_get_real(shapemap[?"detail"], shape_detail)
+				shape_icosphere = value_get_real(shapemap[?"icosphere"], false)
+				shape_subdivision = clamp(round(value_get_real(shapemap[?"subdivision"], 2)), 0, 5)
+				shape_morph = clamp(value_get_real(shapemap[?"morph"], 0), -1.9, 4)
 				shape_face_camera = value_get_real(shapemap[?"face_camera"], shape_face_camera)
 				
 				// Bugfix for types that don't support tex mapping

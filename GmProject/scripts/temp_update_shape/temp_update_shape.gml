@@ -46,7 +46,10 @@ function temp_update_shape()
 			break
 		
 		case e_shape_type.SPHERE:
-			shape_vbuffer = vbuffer_create_sphere(rad, tex1, tex2, shape_detail, shape_smooth, shape_invert)
+			if (id != app.bench_settings && shape_icosphere)
+				shape_vbuffer = vbuffer_create_icosphere(rad, tex1, tex2, shape_subdivision, shape_smooth, shape_invert, shape_morph)
+			else
+				shape_vbuffer = vbuffer_create_sphere(rad, tex1, tex2, shape_detail, shape_smooth, shape_invert)
 			break
 	}
 }

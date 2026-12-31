@@ -4297,7 +4297,9 @@
 			"gt7_curve": "GT7 Curve",
 			"pbr_neutral": "PBR Neutral",
 			"agx": "AgX",
-			"agx_punchy": "AgX Punchy"
+			"agx_punchy": "AgX Punchy",
+			"su_filmic": "Filmic (SU)",
+			"su_aces_approx": "ACES Approximation (SU)"
 		},
 		"exposure": "Exposure",
 		"gamma": "Gamma",
@@ -4442,6 +4444,9 @@
 			"invert": "Invert",
 			"smooth": "Smooth",
 			"detail": "Detail",
+			"icosphere": "Icosphere",
+			"subdivision": "Subdivisions",
+			"morph": "Morph",
 			"face_camera": "Face camera"
 		},
 		"model": "Model",

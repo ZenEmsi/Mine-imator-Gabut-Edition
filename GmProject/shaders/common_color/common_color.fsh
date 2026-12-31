@@ -210,6 +210,19 @@ vec3 mapGT7Curve(vec3 color)
 	return 0.4 * min(mapped, vec3(2.5));
 }
 
+// Adapted from YogaindoCR's Simply Upscaled 1.0.14.1 shader_tonemap.
+vec3 mapSUFilmic(vec3 x)
+{
+	return ((x * (0.22 * x + 0.03) + 0.002) / (x * (0.22 * x + 0.30) + 0.06)) - 0.01 / 0.30;
+}
+
+vec3 mapSUApprox(vec3 x, float exposure)
+{
+	// SU scales the already exposed input again inside its approximation.
+	x *= exposure / 2.5;
+	return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
 vec3 applyToneMapper(vec3 col, int tonemapperId, float exposure, float gamma)
 {
 	// Exposure
@@ -233,6 +246,10 @@ vec3 applyToneMapper(vec3 col, int tonemapperId, float exposure, float gamma)
 		col = mapAgX(col, 0);
 	else if (tonemapperId == 9) // AgX Punchy
 		col = mapAgX(col, 1);
+	else if (tonemapperId == 10)
+		col = mapSUFilmic(col);
+	else if (tonemapperId == 11)
+		col = mapSUApprox(col, exposure);
 
 	// Gamma
 	return pow(max(col.rgb, vec3(0.0)), vec3(1.0/gamma));

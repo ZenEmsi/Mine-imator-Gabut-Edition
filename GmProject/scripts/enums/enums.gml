@@ -2014,7 +2014,9 @@ function enums()
 		GT7_CURVE,
 		PBR_NEUTRAL,
 		AGX,
-		AGX_PUNCHY
+		AGX_PUNCHY,
+		SU_FILMIC,
+		SU_ACES_APPROX
 	}
 	
 	// Window

@@ -106,6 +106,9 @@ function temp_event_create()
 	shape_invert = false
 	shape_smooth = true
 	shape_detail = 32
+	shape_icosphere = false
+	shape_subdivision = 2
+	shape_morph = 0
 	shape_face_camera = false
 	
 	text_font = project_pack_res
