@@ -257,3 +257,4 @@ with tempfile.TemporaryDirectory() as folder:
     assert all(not json.loads(r["rig_metadata"])["meshes"] for r in roots)
     assert all(t["parent"] in [r["id"] for r in roots] for t in flat["timelines"] if t["rig_index"] >= 0)
     print("PASS options, rest, hierarchy and all 34 single-bone rotations")
+
