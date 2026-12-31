@@ -124,25 +124,23 @@ BANDS = ("Teeth Upper", "Teeth Lower", "Tongue Bendy")
 
 
 def face_sources(arm):
-    """Recognize Ice Cube with hidden driver-controlled facial surfaces."""
+    """Recognize visible render meshes for Ice Cube's optional face rig."""
     if not arm.get("face_rig") or bpy.context.scene.objects.get("Head Faceless") is None:
         return {}
     # Ice Cube releases use different names for the same facial surfaces
     # (for example, "Mouth opening" and separate "Upper/Lower teeth"). Requiring
-    # one exact name set made the whole face path silently fall back to the
-    # hidden faceless shell, which leaves the detached head surface unexported.
-    bone_names = ("Mouth", "Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower",
-                  "Left Eye", "Right Eye", "Left Eyebrow", "Right Eyebrow")
-    if not all(name in arm.data.bones for name in bone_names):
-        return {}
-
+    # one exact name set made the optional face path silently fall back to the
+    # visible faceless shell on releases that use different labels.
     scene = bpy.context.scene
     names = ("Head", "Eyewhites", "Eyes", "Eyebrows", "Mouth Inside",
              "Mouth opening", "Teeth", "Upper teeth", "Lower teeth", "Tongue")
     sources = []
     for name in names:
         obj = scene.objects.get(name)
-        if obj and obj.type == "MESH" and obj.find_armature() == arm:
+        # The add-on keeps internal driver meshes such as "Head" hidden at
+        # the armature origin. Substituting one for the visible Head Faceless
+        # shell exports that helper geometry in the wrong place.
+        if obj and obj.type == "MESH" and obj.find_armature() == arm and not obj.hide_render:
             sources.append(obj)
     if any(obj.name == "Head" for obj in sources) and any(
             obj.name in {"Mouth Inside", "Mouth opening"} for obj in sources):
@@ -503,7 +501,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
             if arm.animation_data or any(p.constraints for p in arm.pose.bones):
                 warnings.add("Actions and constraints are omitted. Bones start at rest.")
             profile = control_profile(arm, bones, tracks[-len(bones):], used,
-                                      bool(sources and materials and textures)) if hierarchy else {}
+                                      bool(arm.get("face_rig"))) if hierarchy else {}
             root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, meshes=associated, controls=profile),
                                               ensure_ascii=False, allow_nan=False)
             root["rig_material_textures"] = rig_material_textures

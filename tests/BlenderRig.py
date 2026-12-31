@@ -125,9 +125,12 @@ def check_face_source_aliases():
     arm["face_rig"] = True
     bpy.ops.object.mode_set(mode="EDIT")
     arm.data.edit_bones[0].name = "Mouth"
-    for name in ("Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower",
-                 "Left Eye", "Right Eye", "Left Eyebrow", "Right Eyebrow"):
-        arm.data.edit_bones.new(name)
+    arm.data.edit_bones["Mouth"].tail = (0, 0, 0.1)
+    for i, name in enumerate(("Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower",
+                              "Left Eye", "Right Eye", "Left Eyebrow", "Right Eyebrow"), 1):
+        bone = arm.data.edit_bones.new(name)
+        bone.head = (0, i, 0)
+        bone.tail = (0, i, 0.1)
     bpy.ops.object.mode_set(mode="OBJECT")
 
     def mesh(name):
@@ -138,13 +141,22 @@ def check_face_source_aliases():
         obj.modifiers.new("Armature", "ARMATURE").object = arm
         return obj
 
-    for name in ("Head Faceless", "Head", "Eyewhites", "Eyes", "Eyebrows",
-                 "Mouth opening", "Upper teeth", "Lower teeth", "Tongue"):
-        mesh(name)
+    objects = {name: mesh(name) for name in (
+        "Head Faceless", "Head", "Eyewhites", "Eyes", "Eyebrows",
+        "Mouth opening", "Upper teeth", "Lower teeth", "Tongue")}
+    for name, obj in objects.items():
+        if name != "Head Faceless":
+            obj.hide_render = True
+    assert processor["face_sources"](arm) == {}
+
+    for obj in objects.values():
+        obj.hide_render = False
     sources = processor["face_sources"](arm)
     assert {obj.name for obj in sources} == {
         "Head", "Eyewhites", "Eyes", "Eyebrows", "Mouth opening",
         "Upper teeth", "Lower teeth", "Tongue"}
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
 
 
 with tempfile.TemporaryDirectory() as folder:
