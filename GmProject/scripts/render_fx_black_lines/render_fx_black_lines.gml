@@ -2,7 +2,10 @@ function render_fx_black_lines(prevsurf)
 {
 	var resultsurf = render_high_get_apply_surface();
 	var size = render_width * 3;
-	var half_thickness = (render_camera_effects[e_value.CAM_FX_BLACK_LINES_SIZE] + ((render_post_kernel - 1) / (render_height / 5))) * render_height;
+	// Size is the combined fraction of the frame covered by both bars. At 100%
+	// each bar reaches the center, so no strip of the image remains visible.
+	var bar_thickness = clamp(render_camera_effects[e_value.CAM_FX_BLACK_LINES_SIZE], 0, 1) * render_height * 0.5;
+	var half_thickness = bar_thickness * 0.5 + ((render_post_kernel - 1) / (render_height / 5));
 	var center_x = render_width * 0.5;
 	var center_y = render_height * 0.5 + render_camera_effects[e_value.CAM_FX_BLACK_LINES_OFFSET_Y] * render_height;
 	var angle = render_camera_effects[e_value.CAM_FX_BLACK_LINES_ROTATION];
@@ -17,7 +20,7 @@ function render_fx_black_lines(prevsurf)
 		draw_set_color(col)
 		for (var side = -1; side <= 1; side += 2)
 		{
-			var y = side * render_height;
+			var y = side * (render_height * 0.5 - bar_thickness * 0.5);
 			var x1 = -size, y1 = y - half_thickness;
 			var x2 = size, y2 = y - half_thickness;
 			var x3 = size, y3 = y + half_thickness;

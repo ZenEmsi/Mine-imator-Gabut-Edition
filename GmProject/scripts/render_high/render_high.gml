@@ -170,7 +170,7 @@ function render_high()
 	// Camera effects can wait for the last sample, timeline playback always shows them
 	effectsnow = (
 		!render_use_samples || render_samples_done || render_samples >= app.project_render_samples || app.timeline_playing ||
-		(!app.project_render_effects_last && render_active = null))
+		(render_active = null || !app.project_render_effects_last))
 	
 	// Glow lens dirt is collected from every sample, so bloom stays in the sample loop with it
 	deferbloom = (hdrsamples && render_camera_bloom && !render_camera_lens_dirt_glow)

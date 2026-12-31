@@ -247,10 +247,26 @@ function render_setup(target, camera, owner, wid, hei)
 		render_height = hei
 	}
 
+	// Interactive Realistic previews use one half-resolution sample while the
+	// user drags the camera or a transform gizmo. Export rendering is unaffected.
+	render_interaction_preview = (
+		renderer_current = e_renderer.REALISTIC &&
+		(owner = app.view_main || owner = app.view_second) &&
+		(window_busy = "view/rotate_camera" || window_busy = "view/move_camera" || window_busy = "view/pan_camera" ||
+		window_busy = "render/control" || window_busy = "render/control_click")
+	)
+	if (render_interaction_preview)
+		render_samples = -1
+
 	// Keep the requested output size separate from the BLUDS supersampled buffers.
 	render_output_width = render_width
 	render_output_height = render_height
-	render_ave_scale = (render_ave_x ? render_ave_settings.ave_supersampling : 1)
+	render_ave_scale = (render_ave_x && !render_interaction_preview ? render_ave_settings.ave_supersampling : 1)
+	if (render_interaction_preview)
+	{
+		render_width = max(1, round(render_width * 0.5))
+		render_height = max(1, round(render_height * 0.5))
+	}
 	if (render_ave_scale > 1)
 	{
 		var maxscale = min(surface_get_max_size() / render_width, surface_get_max_size() / render_height);

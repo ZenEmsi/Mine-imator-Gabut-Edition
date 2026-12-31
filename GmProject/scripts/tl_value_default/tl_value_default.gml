@@ -231,7 +231,7 @@ function tl_value_default(valueid)
 		case e_value.CAM_FX_HEAT_DISTORTION_SPEED: return 1
 		case e_value.CAM_FX_HEAT_DISTORTION_SCALE: return 1
 		case e_value.CAM_FX_VERTEX_SNAP_AMOUNT: return 16
-		case e_value.CAM_FX_BLACK_LINES_SIZE: return 0.1
+		case e_value.CAM_FX_BLACK_LINES_SIZE: return 0.7
 		case e_value.CAM_FX_BLACK_LINES_ROTATION:
 		case e_value.CAM_FX_BLACK_LINES_OFFSET_Y: return 0
 		case e_value.CAM_FX_BLACK_LINES_COLOR: return c_black

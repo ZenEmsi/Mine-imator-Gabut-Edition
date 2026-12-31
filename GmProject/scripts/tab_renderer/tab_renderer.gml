@@ -46,7 +46,8 @@ function tab_renderer()
 		tab_control_togglebutton()
 		togglebutton_add("render/engine/vanilla", null, false, !rendererset.ave_x, action_project_render_ave_x)
 		togglebutton_add("render/engine/ave_x", null, true, rendererset.ave_x, action_project_render_ave_x)
-		draw_togglebutton("render/engine", dx, dy, false, false)
+		// Keep the variant names visible; this is a separate two-way mode switch.
+		draw_togglebutton("render/engine/variant", dx, dy, true, false)
 		tab_next()
 	}
 

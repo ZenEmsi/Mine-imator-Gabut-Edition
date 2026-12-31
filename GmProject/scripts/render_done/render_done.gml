@@ -1,5 +1,24 @@
 function render_done()
 {
+	// Bilinear upscale makes the deliberately low-resolution interaction preview
+	// soft while preserving the normal viewport dimensions.
+	if (render_interaction_preview && surface_exists(render_target))
+	{
+		var previewindex = (render_target = render_surface[3] ? 4 : 3);
+		var preview = surface_require(render_surface[previewindex], render_output_width, render_output_height, false, surface_rgba8unorm);
+		var previousfilter = gpu_get_tex_filter();
+		gpu_set_tex_filter(true)
+		surface_set_target(preview)
+		{
+			draw_clear_alpha(c_black, 0)
+			draw_surface_ext(render_target, 0, 0, render_output_width / render_width, render_output_height / render_height, 0, c_white, 1)
+		}
+		surface_reset_target()
+		gpu_set_tex_filter(previousfilter)
+		render_surface[previewindex] = preview
+		render_target = preview
+	}
+
 	// Resolve BLUDS supersampling to the requested output size with a box filter.
 	if (render_ave_scale > 1 && surface_exists(render_target))
 	{

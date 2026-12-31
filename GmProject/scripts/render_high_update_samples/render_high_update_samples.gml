@@ -37,7 +37,8 @@ function render_high_update_samples(timespan)
 	{
 		render_samples++
 		
-		if (render_samples > app.project_render_samples)
+		var samplelimit = (render_interaction_preview ? 1 : app.project_render_samples);
+		if (render_samples > samplelimit)
 		{
 			render_samples_done = true
 			render_samples--

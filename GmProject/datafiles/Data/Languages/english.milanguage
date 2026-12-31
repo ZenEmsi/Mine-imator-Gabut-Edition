@@ -5355,12 +5355,12 @@
 				"speed": "Speed",
 				"scale": "Scale"
 			},
-			"vertex_snap": "Vertex snap",
+			"vertex_snap": "Pixelation (coarse)",
 			"vertex_snap/": {
-				"tip": "Pixelates the final image into a coarse grid for a retro 3D look.",
-				"amount": "Snap amount"
+				"tip": "Applies coarse screen pixelation for a retro 3D look.",
+				"amount": "Pixel size"
 			},
-			"black_lines": "Black lines",
+			"black_lines": "Black Bar",
 			"black_lines/": {
 				"tip": "Adds adjustable cinematic bars across the top and bottom of the image.",
 				"size": "Size",
