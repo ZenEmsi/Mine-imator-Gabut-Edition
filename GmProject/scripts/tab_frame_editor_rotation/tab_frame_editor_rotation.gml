@@ -46,6 +46,19 @@ function tab_frame_editor_rotation()
 	tab_control_textfield_group()
 	draw_textfield_group("frame_editor/rotation", dx, dy, dw, 0.1, -no_limit, no_limit, snapval, false, true, 1)
 	tab_next()
+
+	tab_control_togglebutton()
+	togglebutton_add("frame_editor/rotation/interpolation/euler", null, e_rotation_interpolation.EULER, tl_edit.value[e_value.ROT_INTERPOLATION] = e_rotation_interpolation.EULER, action_tl_frame_rot_interpolation)
+	togglebutton_add("frame_editor/rotation/interpolation/quaternion", null, e_rotation_interpolation.QUATERNION, tl_edit.value[e_value.ROT_INTERPOLATION] = e_rotation_interpolation.QUATERNION, action_tl_frame_rot_interpolation)
+	draw_togglebutton("frame_editor/rotation/interpolation", dx, dy, true, true, "frame_editor/rotation/interpolation_tip")
+	tab_next()
+
+	tab_control_togglebutton()
+	togglebutton_add("frame_editor/rotation/next/object", null, e_rotation_next_interpolation.OBJECT, tl_edit.value[e_value.ROT_NEXT_INTERPOLATION] = e_rotation_next_interpolation.OBJECT, action_tl_frame_rot_next_interpolation)
+	togglebutton_add("frame_editor/rotation/next/euler", null, e_rotation_next_interpolation.EULER, tl_edit.value[e_value.ROT_NEXT_INTERPOLATION] = e_rotation_next_interpolation.EULER, action_tl_frame_rot_next_interpolation)
+	togglebutton_add("frame_editor/rotation/next/quaternion", null, e_rotation_next_interpolation.QUATERNION, tl_edit.value[e_value.ROT_NEXT_INTERPOLATION] = e_rotation_next_interpolation.QUATERNION, action_tl_frame_rot_next_interpolation)
+	draw_togglebutton("frame_editor/rotation/next", dx, dy, true, true, "frame_editor/rotation/next_tip")
+	tab_next()
 	
 	context_menu_group_temp = null
 }

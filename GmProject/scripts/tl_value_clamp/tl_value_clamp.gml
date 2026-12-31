@@ -162,6 +162,8 @@ function tl_value_clamp(vid, val)
 		case e_value.CAM_FX_EXPOSURE: return max(0, val)
 		case e_value.CAM_FX_ISO: return clamp(val, 25, 25600)
 		case e_value.CAM_FX_SHUTTER_SPEED: return clamp(val, 1, 1000)
+		case e_value.ROT_INTERPOLATION: return clamp(round(val), e_rotation_interpolation.EULER, e_rotation_interpolation.QUATERNION)
+		case e_value.ROT_NEXT_INTERPOLATION: return clamp(round(val), e_rotation_next_interpolation.OBJECT, e_rotation_next_interpolation.QUATERNION)
 		case e_value.CAM_FX_BLOOM_THRESHOLD:
 		case e_value.CAM_FX_BLOOM_TRANSITION:
 		case e_value.CAM_FX_GAMMA:

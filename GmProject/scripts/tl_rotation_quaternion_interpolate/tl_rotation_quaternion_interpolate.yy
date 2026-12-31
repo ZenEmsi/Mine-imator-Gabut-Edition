@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"tl_rotation_quaternion_interpolate",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"tl_rotation_quaternion_interpolate",
+  "parent":{
+    "name":"Timeline",
+    "path":"folders/Scripts/Timeline.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

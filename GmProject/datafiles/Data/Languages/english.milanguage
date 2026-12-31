@@ -5520,7 +5520,20 @@
 		"rotation/": {
 			"x": "X",
 			"y": "Y",
-			"z": "Z"
+			"z": "Z",
+			"interpolation": "Rotation interpolation",
+			"interpolation_tip": "Choose whether this object's rotation uses per-axis Euler or smooth Quaternion interpolation.",
+			"interpolation/": {
+				"euler": "Euler",
+				"quaternion": "Quaternion"
+			},
+			"next": "To the next keyframe",
+			"next_tip": "Choose the interpolation for the segment from this keyframe to the next.",
+			"next/": {
+				"object": "Object's",
+				"euler": "Euler",
+				"quaternion": "Quaternion"
+			}
 		},
 		"scale": "Scale",
 		"scale/": {

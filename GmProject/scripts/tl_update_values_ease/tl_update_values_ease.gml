@@ -16,6 +16,22 @@ function tl_update_values_ease(vid, cachechannel = false)
 
 		if (curval = nextval)
 			val = curval
+		else if (vid >= e_value.ROT_X && vid <= e_value.ROT_Z)
+		{
+			var rotmode = keyframe_current.value[e_value.ROT_NEXT_INTERPOLATION];
+			if (rotmode = e_rotation_next_interpolation.OBJECT)
+				rotmode = (keyframe_current.value[e_value.ROT_INTERPOLATION] = e_rotation_interpolation.QUATERNION) ? e_rotation_next_interpolation.QUATERNION : e_rotation_next_interpolation.EULER
+
+			if (rotmode = e_rotation_next_interpolation.QUATERNION)
+			{
+				var startrot = [keyframe_current.value[e_value.ROT_X], keyframe_current.value[e_value.ROT_Y], keyframe_current.value[e_value.ROT_Z]];
+				var endrot = [keyframe_next.value[e_value.ROT_X], keyframe_next.value[e_value.ROT_Y], keyframe_next.value[e_value.ROT_Z]];
+				var interpolatedrot = tl_rotation_quaternion_interpolate(keyframe_progress_ease, startrot, endrot);
+				val = interpolatedrot[vid - e_value.ROT_X]
+			}
+			else
+				val = tl_value_interpolate(vid, keyframe_progress_ease, curval, nextval)
+		}
 		else
 			val = tl_value_interpolate(vid, keyframe_progress_ease, curval, nextval)
 	}

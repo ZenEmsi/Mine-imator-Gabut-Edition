@@ -563,6 +563,8 @@ function enums()
 		CAM_FX_COLOR_INVERT_STRENGTH,
 		CAM_FX_ISO,
 		CAM_FX_SHUTTER_SPEED,
+		ROT_INTERPOLATION,
+		ROT_NEXT_INTERPOLATION,
 		amount
 	} // Update app_startup_lists() when adding values
 
@@ -571,6 +573,19 @@ function enums()
 		LINEAR,
 		SMOOTH,
 		INSTANT
+	}
+
+	enum e_rotation_interpolation
+	{
+		EULER,
+		QUATERNION
+	}
+
+	enum e_rotation_next_interpolation
+	{
+		OBJECT,
+		EULER,
+		QUATERNION
 	}
 
 	enum e_fog_phase_model

@@ -423,7 +423,9 @@ function app_startup_lists()
 		"CAM_FX_COLOR_INVERT",
 		"CAM_FX_COLOR_INVERT_STRENGTH",
 		"CAM_FX_ISO",
-		"CAM_FX_SHUTTER_SPEED"
+		"CAM_FX_SHUTTER_SPEED",
+		"ROT_INTERPOLATION",
+		"ROT_NEXT_INTERPOLATION"
 	)
 	
 	// Camera values
