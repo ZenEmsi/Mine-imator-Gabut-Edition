@@ -5355,10 +5355,10 @@
 				"speed": "Speed",
 				"scale": "Scale"
 			},
-			"vertex_snap": "Pixelation (coarse)",
+			"vertex_snap": "Vertex snap",
 			"vertex_snap/": {
-				"tip": "Applies coarse screen pixelation for a retro 3D look.",
-				"amount": "Pixel size"
+				"tip": "Legacy pixelation effect retained for existing projects.",
+				"amount": "Snap amount"
 			},
 			"black_lines": "Black Bar",
 			"black_lines/": {
@@ -5375,10 +5375,12 @@
 				"blade_angle": "Blade angle",
 				"blade_stretch": "Blade stretch"
 			},
-			"light_management": "Light management",
+			"light_management": "Camera exposure",
 			"light_management/": {
-				"tip": "Applies a tonemap and exposure or gamma settings to the image.",
+				"tip": "Adjust camera ISO, shutter speed, exposure, tonemapping and gamma.",
 				"exposure": "Exposure",
+				"iso": "ISO",
+				"shutter_speed": "Shutter speed",
 				"gamma": "Gamma"
 			},
 			"color_correction": "Color correction",

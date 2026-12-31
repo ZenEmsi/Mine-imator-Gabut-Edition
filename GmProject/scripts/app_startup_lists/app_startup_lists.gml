@@ -421,7 +421,9 @@ function app_startup_lists()
 		"CAM_FX_BLACK_LINES_COLOR",
 		"CAM_FX_COLOR_HUE",
 		"CAM_FX_COLOR_INVERT",
-		"CAM_FX_COLOR_INVERT_STRENGTH"
+		"CAM_FX_COLOR_INVERT_STRENGTH",
+		"CAM_FX_ISO",
+		"CAM_FX_SHUTTER_SPEED"
 	)
 	
 	// Camera values
@@ -498,6 +500,9 @@ function app_startup_lists()
 	camera_effect_extra_value_range_list[|e_cam_fx.COLOR_CORRECTION] = [
 		[ e_value.CAM_FX_COLOR_HUE, e_value.CAM_FX_COLOR_HUE ],
 		[ e_value.CAM_FX_COLOR_INVERT, e_value.CAM_FX_COLOR_INVERT_STRENGTH ]
+	]
+	camera_effect_extra_value_range_list[|e_cam_fx.LIGHT_MANAGEMENT] = [
+		[ e_value.CAM_FX_ISO, e_value.CAM_FX_SHUTTER_SPEED ]
 	]
 	
 	camera_effect_legacy_name_list = ds_list_create()

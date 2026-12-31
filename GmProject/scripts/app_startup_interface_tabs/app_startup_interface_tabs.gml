@@ -958,6 +958,9 @@ function app_startup_interface_tabs()
 			tbx_blade_stretch = new_textbox_integer()
 			tbx_blade_stretch.suffix = "%"
 			tbx_exposure = new_textbox_decimals()
+			tbx_iso = new_textbox_integer()
+			tbx_shutter_speed = new_textbox_decimals()
+			tbx_shutter_speed.suffix = " ms"
 			tbx_gamma = new_textbox_decimals()
 			tbx_contrast = new_textbox_integer()
 			tbx_contrast.suffix = "%"

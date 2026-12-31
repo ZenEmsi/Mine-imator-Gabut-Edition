@@ -202,7 +202,9 @@ function render_setup(target, camera, owner, wid, hei)
 		if (render_camera_effect_enabled[e_cam_fx.LIGHT_MANAGEMENT])
 		{
 			render_tonemapper = render_camera_effects[e_value.CAM_FX_TONEMAPPER]
-			render_exposure = render_camera_effects[e_value.CAM_FX_EXPOSURE]
+			var iso_exposure = render_camera_effects[e_value.CAM_FX_ISO] / 100
+			var shutter_exposure = render_camera_effects[e_value.CAM_FX_SHUTTER_SPEED] / (1000 / 60)
+			render_exposure = render_camera_effects[e_value.CAM_FX_EXPOSURE] * iso_exposure * shutter_exposure
 			render_gamma = render_camera_effects[e_value.CAM_FX_GAMMA]
 		}
 

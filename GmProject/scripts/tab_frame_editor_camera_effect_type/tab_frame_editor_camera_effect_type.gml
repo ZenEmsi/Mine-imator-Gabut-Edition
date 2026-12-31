@@ -542,6 +542,14 @@ function tab_frame_editor_camera_effect_type(fxtype)
 				tab_control_dragger()
 				draw_dragger(nameprefix + "light_management/exposure", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_EXPOSURE], 0.01, 0, no_limit, 1, 0.01, tab.camera_effects.tbx_exposure, action_tl_frame_cam_fx_exposure)
 				tab_next()
+
+				tab_control_dragger()
+				draw_dragger(nameprefix + "light_management/iso", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_ISO], 1, 25, 25600, 100, 25, tab.camera_effects.tbx_iso, action_tl_frame_cam_fx_iso)
+				tab_next()
+
+				tab_control_dragger()
+				draw_dragger(nameprefix + "light_management/shutter_speed", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_SHUTTER_SPEED], 0.1, 1, 1000, 1000 / 60, 0.1, tab.camera_effects.tbx_shutter_speed, action_tl_frame_cam_fx_shutter)
+				tab_next()
 				
 				tab_control_dragger()
 				draw_dragger(nameprefix + "light_management/gamma", dx, dy, dragger_width, tl_edit.value[e_value.CAM_FX_GAMMA], 0.01, 0, no_limit, default_gamma, 0.01, tab.camera_effects.tbx_gamma, action_tl_frame_cam_fx_gamma)

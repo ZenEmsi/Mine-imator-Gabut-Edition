@@ -561,6 +561,8 @@ function enums()
 		CAM_FX_COLOR_HUE,
 		CAM_FX_COLOR_INVERT,
 		CAM_FX_COLOR_INVERT_STRENGTH,
+		CAM_FX_ISO,
+		CAM_FX_SHUTTER_SPEED,
 		amount
 	} // Update app_startup_lists() when adding values
 

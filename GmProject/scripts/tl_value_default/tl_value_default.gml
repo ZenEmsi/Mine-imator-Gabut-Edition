@@ -151,6 +151,8 @@ function tl_value_default(valueid)
 		case e_value.CAM_FX_TONEMAPPER: return default_tonemapper
 		case e_value.CAM_FX_EXPOSURE: return 1
 		case e_value.CAM_FX_GAMMA: return default_gamma
+		case e_value.CAM_FX_ISO: return 100
+		case e_value.CAM_FX_SHUTTER_SPEED: return (1000 / 60)
 		case e_value.CAM_FX_BLADE_AMOUNT:
 		case e_value.CAM_FX_BLADE_ANGLE:
 		case e_value.CAM_FX_BLADE_STRETCH: return 0
