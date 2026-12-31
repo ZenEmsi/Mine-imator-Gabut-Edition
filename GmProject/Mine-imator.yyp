@@ -2106,6 +2106,8 @@
     {"id":{"name":"get_primitive_triangles","path":"scripts/get_primitive_triangles/get_primitive_triangles.yy",},},
     {"id":{"name":"get_vbuffer_render_calls","path":"scripts/get_vbuffer_render_calls/get_vbuffer_render_calls.yy",},},
     {"id":{"name":"get_vbuffer_triangles","path":"scripts/get_vbuffer_triangles/get_vbuffer_triangles.yy",},},
+    {"id":{"name":"action_bluds_hardware_refresh","path":"scripts/action_bluds_hardware_refresh/action_bluds_hardware_refresh.yy",},},
+    {"id":{"name":"bluds_hardware_collect","path":"scripts/bluds_hardware_collect/bluds_hardware_collect.yy",},},
     {"id":{"name":"gpu_profile_collect","path":"scripts/gpu_profile_collect/gpu_profile_collect.yy",},},
     {"id":{"name":"gpu_profile_frame","path":"scripts/gpu_profile_frame/gpu_profile_frame.yy",},},
     {"id":{"name":"gpu_set_opaque_pass","path":"scripts/gpu_set_opaque_pass/gpu_set_opaque_pass.yy",},},

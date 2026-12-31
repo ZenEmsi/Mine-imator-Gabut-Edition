@@ -90,6 +90,48 @@ function tab_renderer()
 		if (rendererset.ave_x)
 		{
 			tab_control_switch()
+			draw_button_collapse("render/bluds_hardware", collapse_map[?"render/bluds_hardware"], null, true, "render/bluds_hardware")
+			tab_next()
+			if (collapse_map[?"render/bluds_hardware"])
+			{
+				tab_collapse_start()
+				if (!ds_map_valid(bluds_hardware_info_map))
+					action_bluds_hardware_refresh()
+
+				tab_control(38)
+				draw_button_label("render/bluds_hardware/refresh", dx, dy, dw, null, e_button.NORMAL, action_bluds_hardware_refresh)
+				tab_next()
+
+				var gpumemorytext, ramtext;
+				gpumemorytext = (bluds_hardware_info_map[?"gpu_memory_available"]
+					? string_format(bluds_hardware_info_map[?"gpu_available_gb"], 0, 1) + " GB free / " + string_format(bluds_hardware_info_map[?"gpu_budget_gb"], 0, 1) + " GB budget"
+					: text_get("render/bluds_hardware/unavailable"))
+				ramtext = (bluds_hardware_info_map[?"ram_available"]
+					? string_format(bluds_hardware_info_map[?"ram_available_gb"], 0, 1) + " GB free / " + string_format(bluds_hardware_info_map[?"ram_total_gb"], 0, 1) + " GB"
+					: (bluds_hardware_info_map[?"ram_total_gb"] > 0
+						? text_get("render/bluds_hardware/free_unavailable") + " / " + string_format(bluds_hardware_info_map[?"ram_total_gb"], 0, 1) + " GB total"
+						: text_get("render/bluds_hardware/unavailable")))
+
+				var hardwarelines = [
+					text_get("render/bluds_hardware/gpu") + ": " + bluds_hardware_info_map[?"gpu_name"],
+					text_get("render/bluds_hardware/vendor") + ": " + bluds_hardware_info_map[?"gpu_vendor"],
+					text_get("render/bluds_hardware/api") + ": " + bluds_hardware_info_map[?"api"] + " / " + bluds_hardware_info_map[?"shader_version"],
+					text_get("render/bluds_hardware/gpu_memory") + ": " + gpumemorytext,
+					text_get("render/bluds_hardware/cpu") + ": " + bluds_hardware_info_map[?"cpu_model"] + " (" + string(bluds_hardware_info_map[?"logical_threads"]) + " threads)",
+					text_get("render/bluds_hardware/ram") + ": " + ramtext,
+					text_get("render/bluds_hardware/os") + ": " + bluds_hardware_info_map[?"os"] + " / " + bluds_hardware_info_map[?"architecture"],
+				text_get("render/bluds_hardware/assessment")
+				]
+				for (var i = 0; i < array_length(hardwarelines); i++)
+				{
+					tab_control(18)
+					draw_label(hardwarelines[i], dx, dy + 9, fa_left, fa_middle, c_text_secondary, a_text_secondary, font_label)
+					tab_next()
+				}
+				tab_collapse_end()
+			}
+
+			tab_control_switch()
 			draw_button_collapse("render/ave_performance", collapse_map[?"render/ave_performance"], action_project_render_ave_fast, rendererset.ave_fast, "render/ave_fast", "render/ave_fast_tip")
 			tab_next()
 			if (rendererset.ave_fast && collapse_map[?"render/ave_performance"])

@@ -90,6 +90,24 @@ namespace CppProject
 			
 			DXGI_ADAPTER_DESC adapterDesc;
 			dxgiAdapter->GetDesc(&adapterDesc);
+			gpuName = QString::fromStdWString(adapterDesc.Description).trimmed();
+			switch (adapterDesc.VendorId)
+			{
+			case 0x10DE: gpuVendor = "NVIDIA"; break;
+			case 0x1002:
+			case 0x1022: gpuVendor = "AMD"; break;
+			case 0x8086: gpuVendor = "Intel"; break;
+			case 0x1414: gpuVendor = "Microsoft"; break;
+			default: gpuVendor = QString("PCI 0x%1").arg(adapterDesc.VendorId, 4, 16, QChar('0')).toUpper(); break;
+			}
+			gpuApiVersion = "Direct3D 11";
+			switch (d3dDevice->GetFeatureLevel())
+			{
+			case D3D_FEATURE_LEVEL_11_0: gpuShaderVersion = "Feature Level 11_0"; break;
+			case D3D_FEATURE_LEVEL_10_1: gpuShaderVersion = "Feature Level 10_1"; break;
+			case D3D_FEATURE_LEVEL_10_0: gpuShaderVersion = "Feature Level 10_0"; break;
+			default: gpuShaderVersion = "Unavailable"; break;
+			}
 			DEBUG("Graphics device: " + QString::fromStdWString(adapterDesc.Description));
 			D3DCheckError(dxgiAdapter->GetParent(__uuidof(IDXGIFactory), (void**)&dxgiFactory));
 			dxgiAdapter->Release();
@@ -226,6 +244,10 @@ namespace CppProject
 			
 			DEBUG("GL_RENDERER: " + QString((char*)glGetString(GL_RENDERER)));
 			DEBUG("GL_VENDOR: " + QString((char*)glGetString(GL_VENDOR)));
+			gpuName = QString((char*)glGetString(GL_RENDERER));
+			gpuVendor = QString((char*)glGetString(GL_VENDOR));
+			gpuApiVersion = "OpenGL " + glVersion;
+			gpuShaderVersion = QString((char*)glGetString(GL_SHADING_LANGUAGE_VERSION));
 
 			glEnable(GL_BLEND);
 			glFrontFace(GL_CW);

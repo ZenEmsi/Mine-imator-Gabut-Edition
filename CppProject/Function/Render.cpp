@@ -6,8 +6,98 @@
 #include "Render/GraphicsApiHandler.hpp"
 #include "Render/GpuProfiler.hpp"
 
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSysInfo>
+#include <QThread>
+
+#if OS_WINDOWS
+#include <QSettings>
+#include <dxgi1_4.h>
+#include <windows.h>
+#elif defined(__linux__)
+#include <sys/sysinfo.h>
+#elif OS_MAC
+#include <sys/sysctl.h>
+#endif
+
 namespace CppProject
 {
+	StringType bluds_hardware_collect()
+	{
+		QJsonObject info;
+		info["api"] = GFX->gpuApiVersion;
+		info["gpu_vendor"] = GFX->gpuVendor;
+		info["gpu_name"] = GFX->gpuName;
+		info["shader_version"] = GFX->gpuShaderVersion;
+		info["os"] = QSysInfo::prettyProductName();
+		info["architecture"] = QSysInfo::currentCpuArchitecture();
+		info["logical_threads"] = QThread::idealThreadCount();
+		info["cpu_model"] = "Unavailable";
+		info["ram_total_gb"] = 0.0;
+		info["ram_available_gb"] = 0.0;
+		info["ram_available"] = false;
+		info["gpu_budget_gb"] = 0.0;
+		info["gpu_usage_gb"] = 0.0;
+		info["gpu_available_gb"] = 0.0;
+		info["gpu_memory_available"] = false;
+
+	#if OS_WINDOWS
+		QSettings cpuInfo("HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", QSettings::NativeFormat);
+		QString cpuModel = cpuInfo.value("ProcessorNameString").toString().trimmed();
+		if (!cpuModel.isEmpty())
+			info["cpu_model"] = cpuModel;
+
+		MEMORYSTATUSEX memory = {};
+		memory.dwLength = sizeof(memory);
+		if (GlobalMemoryStatusEx(&memory))
+		{
+			info["ram_total_gb"] = memory.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
+			info["ram_available_gb"] = memory.ullAvailPhys / (1024.0 * 1024.0 * 1024.0);
+			info["ram_available"] = true;
+		}
+
+		IDXGIDevice* dxgiDevice = nullptr;
+		IDXGIAdapter* adapter = nullptr;
+		IDXGIAdapter3* adapter3 = nullptr;
+		if (GFX->d3dDevice && SUCCEEDED(GFX->d3dDevice->QueryInterface(__uuidof(IDXGIDevice), (void**)&dxgiDevice)))
+		{
+			if (SUCCEEDED(dxgiDevice->GetAdapter(&adapter)) && adapter &&
+				SUCCEEDED(adapter->QueryInterface(__uuidof(IDXGIAdapter3), (void**)&adapter3)) && adapter3)
+			{
+				DXGI_QUERY_VIDEO_MEMORY_INFO videoMemory = {};
+				if (SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &videoMemory)) && videoMemory.Budget > 0)
+				{
+					info["gpu_budget_gb"] = videoMemory.Budget / (1024.0 * 1024.0 * 1024.0);
+					info["gpu_usage_gb"] = videoMemory.CurrentUsage / (1024.0 * 1024.0 * 1024.0);
+					info["gpu_available_gb"] = std::max<UINT64>(videoMemory.Budget - std::min(videoMemory.Budget, videoMemory.CurrentUsage), 0) / (1024.0 * 1024.0 * 1024.0);
+					info["gpu_memory_available"] = true;
+				}
+				adapter3->Release();
+			}
+			if (adapter)
+				adapter->Release();
+			dxgiDevice->Release();
+		}
+	#elif defined(__linux__)
+		struct sysinfo memory = {};
+		if (sysinfo(&memory) == 0)
+		{
+			const double unit = static_cast<double>(memory.mem_unit) / (1024.0 * 1024.0 * 1024.0);
+			info["ram_total_gb"] = memory.totalram * unit;
+			info["ram_available_gb"] = memory.freeram * unit;
+			info["ram_available"] = true;
+		}
+	#elif OS_MAC
+		uint64_t totalMemory = 0;
+		size_t size = sizeof(totalMemory);
+		if (sysctlbyname("hw.memsize", &totalMemory, &size, nullptr, 0) == 0)
+			info["ram_total_gb"] = totalMemory / (1024.0 * 1024.0 * 1024.0);
+	#endif
+
+		return QJsonDocument(info).toJson(QJsonDocument::Compact);
+	}
+
 	void gpu_profile_frame(BoolType start)
 	{
 	#if OS_WINDOWS

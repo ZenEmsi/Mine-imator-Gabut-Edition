@@ -247,6 +247,10 @@ namespace CppProject
 		GLuint glHeadlessVboId = 0;
 		GLuint glCurrentVboId = 0;
 		QString glVersion = "";
+		QString gpuVendor = "Unavailable";
+		QString gpuName = "Unavailable";
+		QString gpuApiVersion = "Unavailable";
+		QString gpuShaderVersion = "Unavailable";
 		QHash<IntType, IntType> glBlendMap;
 		IntType glMrtCount = 0;
 		static bool glEnableLogger;

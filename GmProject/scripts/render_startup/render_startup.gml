@@ -34,6 +34,8 @@ function render_startup()
 			  shader_uniform_glow_color, shader_uniform_wind_strength, shader_uniform_wind_directional_strength;
 	
 	globalvar render_pass_surf, render_pass_surfs;
+	globalvar bluds_hardware_info_map;
+	bluds_hardware_info_map = null
 	
 	log("Render init")
 	

@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"bluds_hardware_collect",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"bluds_hardware_collect",
+  "parent":{
+    "name":"Utility",
+    "path":"folders/Scripts/Utility.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

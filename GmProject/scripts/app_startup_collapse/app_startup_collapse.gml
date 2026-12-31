@@ -18,6 +18,7 @@ function app_startup_collapse()
 	
 	
 	collapse_register("render/ave_performance")
+	collapse_register("render/bluds_hardware")
 	collapse_register("render/ssao")
 	collapse_register("render/shadows")
 	collapse_register("render/subsurface")
