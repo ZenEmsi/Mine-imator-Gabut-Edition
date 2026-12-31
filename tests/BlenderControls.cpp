@@ -3,8 +3,7 @@
 
 int main()
 {
-    auto fail=[](int code) { std::printf("FAIL %d
-",code); return code; };
+    auto fail=[](int code) { std::printf("FAIL %d\n",code); return code; };
     using Rig = CppProject::BlenderControls;
     using V = Rig::V;
     using Mat = Rig::Mat;
