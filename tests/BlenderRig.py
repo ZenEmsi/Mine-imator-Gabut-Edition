@@ -36,6 +36,9 @@ def create(count):
         mesh.from_pydata([(0,0,0),(1,0,0),(0,1,0)],[],[(0,1,2)])
         ob = bpy.data.objects.new("fin", mesh)
         scene.collection.objects.link(ob)
+        material = bpy.data.materials.new(f"fin material {j}")
+        material.diffuse_color = (0.2 + 0.6*j, 0.4, 0.8 - 0.6*j, 1)
+        ob.data.materials.append(material)
         ob.location = (j, 2, 1)
         ob.scale = (.7, .9, .8)
         ob.modifiers.new("skin", "ARMATURE").object = obj
@@ -64,14 +67,14 @@ def check(folder):
         local = [matrix(json.loads(t["rig_rest"])) for t in tracks[tracks.index(root)+1:][:len(bones)]]
         ids = {root["id"]: Matrix.Identity(4)}
         with (folder/f"{number}.bin").open("rb") as f:
-            assert struct.unpack("<4sI", f.read(8)) == (b"MIR1",len(bones))
+            assert struct.unpack("<4sI", f.read(8)) == (b"MIR2",len(bones))
             binds = [matrix(struct.unpack("<16f",f.read(64))) for b in bones]
             corners = []
             for _ in range(6):
-                *a,n = struct.unpack("<8fI",f.read(36))
+                *a,material,n = struct.unpack("<8fII",f.read(40))
                 weights = [struct.unpack("<If",f.read(8)) for j in range(n)]
                 assert not n or abs(sum(w for i,w in weights)-1)<1e-5
-                corners.append((Vector(a[:3]),weights))
+                corners.append((Vector(a[:3]),weights,material))
             assert not f.read()
         obj.data.pose_position = "POSE"
         for b in obj.pose.bones:
@@ -94,12 +97,17 @@ def check(folder):
             for j, mesh in enumerate(metadata["meshes"]):
                 evaluated = scene.objects[mesh["name"]].evaluated_get(deps)
                 for k,v in enumerate(evaluated.data.vertices):
-                    pos,weights = corners[3*j+k]
+                    pos,weights,material = corners[3*j+k]
                     p = sum(((skin[i] @ pos)*w for i,w in weights),Vector()) if weights else pos
                     delta = (world @ p / 16 - evaluated.matrix_world @ v.co).length
                     assert delta < .0002, (selected,j,k,delta)
             if selected>=0:
                 obj.pose.bones[selected].rotation_euler.x = 0
+        assert len(root["rig_material_textures"]) == 3
+        assert {corner[2] for corner in corners} == {1, 2}
+        assert len({r["id"] for r in doc["resources"]}) == len(doc["resources"])
+        assert len({r["filename"] for r in doc["resources"]}) == len(doc["resources"])
+        assert all((folder / resource["filename"]).is_file() for resource in doc["resources"])
 
 
 with tempfile.TemporaryDirectory() as folder:

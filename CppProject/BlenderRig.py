@@ -147,61 +147,36 @@ def material_image(mat):
     return None
 
 
-def face_atlas(sources):
-    """Pack every facial image and source material color into one rig texture."""
-    images, swatches, slots = [], {}, {}
-    colors = []
-    for obj in sources.values():
-        for i, slot in enumerate(obj.material_slots):
-            mat = slot.material
-            image = material_image(mat)
-            if image:
-                if image.as_pointer() not in [item.as_pointer() for item in images]:
-                    images.append(image)
-                slots[(obj.name, i)] = ("image", image.as_pointer())
-            else:
-                color = tuple(mat.diffuse_color) if mat else (1, 1, 1, 1)
-                try:
-                    color = tuple(next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value)
-                except (AttributeError, StopIteration, KeyError):
-                    pass
-                key = tuple(round(v, 4) for v in color)
-                if key not in colors:
-                    colors.append(key)
-                slots[(obj.name, i)] = ("color", colors.index(key))
-    if len(colors) > 64:
-        raise ValueError("Ice Cube face has more than 64 distinct procedural material colors.")
-    height = 64 * (len(images) + 1)
-    atlas = bpy.data.images.new("Ice Cube face atlas", 64, height, alpha=True, float_buffer=True)
-    pixels = [0.0] * (64 * height * 4)
-    tiles = {image.as_pointer(): i for i, image in enumerate(images)}
-    for image in images:
-        tile = tiles[image.as_pointer()]
-        source = list(image.pixels[:])
-        w, h = image.size
-        for y in range(64):
-            sy = min(h - 1, y * h // 64)
-            for x in range(64):
-                sx = min(w - 1, x * w // 64)
-                src = 4 * (sx + w * sy)
-                dst = 4 * (x + 64 * (tile * 64 + y))
-                pixels[dst:dst+4] = source[src:src+4]
-    for i, color in enumerate(colors):
-        x0, y0 = (i % 8) * 8, len(images) * 64 + (i // 8) * 8
-        for y in range(y0, y0 + 8):
-            for x in range(x0, x0 + 8):
-                dst = 4 * (x + 64 * y)
-                pixels[dst:dst+4] = color
-    atlas.pixels[:] = pixels
-    for key, (kind, value) in slots.items():
-        if kind == "image":
-            swatches[key] = ("image", tiles[value])
-        else:
-            swatches[key] = ("color", value)
-    return atlas, swatches, len(images)
+def material_color(mat):
+    color = tuple(mat.diffuse_color) if mat else (1, 1, 1, 1)
+    try:
+        color = tuple(next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value)
+    except (AttributeError, StopIteration, KeyError):
+        pass
+    return color
 
 
-def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, atlas=None):
+def save_material_texture(mat, path):
+    """Write one texture per material; never combine face materials into an atlas."""
+    image = material_image(mat)
+    if image:
+        save_skin(image, path)
+        return image.name
+    image = bpy.data.images.new("MI material color", 1, 1, alpha=True, float_buffer=False)
+    image.pixels[:] = material_color(mat)
+    save_skin(image, path)
+    bpy.data.images.remove(image)
+    return ""
+
+
+def save_white_texture(path):
+    image = bpy.data.images.new("MI untextured white", 1, 1, alpha=True, float_buffer=False)
+    image.pixels[:] = (1, 1, 1, 1)
+    save_skin(image, path)
+    bpy.data.images.remove(image)
+
+
+def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None):
     mesh = obj.data
     mesh.calc_loop_triangles()
     if hasattr(mesh, "calc_normals_split"):
@@ -215,7 +190,8 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, atlas=N
         mat = slot.material
         images = [bpy.path.abspath(n.image.filepath) for n in mat.node_tree.nodes
                   if n.type == "TEX_IMAGE" and n.image] if textures and mat and mat.use_nodes else []
-        materials.append(dict(name=slot.name, images=images))
+        materials.append(dict(name=slot.name, images=images,
+                              group=(material_groups or {}).get((obj.name, len(materials)), 0)))
     samples = [cage_sampler(obj, lat, indices) for lat in cages(obj, arm)]
     rigid = indices.get(obj.parent_bone) if obj.parent == arm and obj.parent_type == "BONE" else None
     cache = {}
@@ -230,24 +206,16 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, atlas=N
     faces = []
     for tri in mesh.loop_triangles:
         faces.append(tri.material_index)
-        mapping = atlas.get((obj.name, tri.material_index)) if atlas else None
+        material_group = material_groups.get((obj.name, tri.material_index), 0) if material_groups else 0
         for i in tri.loops:
             loop = mesh.loops[i]
             vertex = mesh.vertices[loop.vertex_index]
             pos = (relative @ vertex.co) * 16
             normal = (normals @ loop.normal).normalized()
             u, v = uv.data[i].uv if uv else (0, 0)
-            if mapping:
-                if mapping[0] == "image":
-                    scale = 64 / atlas["height"]
-                    v = 1 - ((mapping[1] + 1) * 64) / atlas["height"] + (1-v) * scale
-                else:
-                    material = mapping[1]
-                    u = ((material % 8) * 8 + 4) / 64
-                    v = 1 - (atlas["image_count"] * 64 + (material // 8) * 8 + 4) / atlas["height"]
             weights = cache[vertex.index]
             total = sum(w for _, w in weights)
-            stream.write(struct.pack("<8fI", *pos, *normal, u, v if mapping else 1-v, len(weights)))
+            stream.write(struct.pack("<8fII", *pos, *normal, u, 1-v, material_group, len(weights)))
             for bone, weight in weights:
                 used.add(bone)
                 stream.write(struct.pack("<If", bone, weight/total))
@@ -443,7 +411,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
     for number, arm in enumerate(arms):
         template = uid()
         used = set()
-        skin = None
+        rig_material_textures = []
         root = timeline(arm.name, "root", number, template, arm.matrix_world if transforms else Matrix.Identity(4))
         if transforms and arm.matrix_world.to_3x3().determinant() < 0:
             warnings.add("Mirrored armature axes may reverse rotation handles.")
@@ -454,7 +422,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
         indices = {}
         metadata = []
         with (folder / f"{number}.bin").open("wb") as stream:
-            stream.write(struct.pack("<4sI", b"MIR1", len(bones)))
+            stream.write(struct.pack("<4sI", b"MIR2", len(bones)))
             for i, b in enumerate(bones):
                 rest = b.matrix_local
                 local = b.parent.matrix_local.inverted() @ rest if hierarchy and b.parent else rest
@@ -490,44 +458,41 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 sources = face_sources(arm) if hierarchy and materials and textures else {}
                 if sources:
                     objects = [o for o in objects if o.name != "Head Faceless" and o not in sources.values()] + list(sources.values())
-                    skin, mappings, image_count = face_atlas(sources)
-                    mappings.update(height=skin.size[1], image_count=image_count)
-                else:
-                    mappings = None
+                material_groups = {}
+                if materials and textures and any(obj.material_slots for obj in objects):
+                    tex_id = uid()
+                    tex_filename = "rig_" + tex_id + ".png"
+                    save_white_texture(folder / tex_filename)
+                    resources.append(dict(id=tex_id, type="texture", filename=tex_filename))
+                    rig_material_textures.append(tex_id)
                 for obj in objects:
                     if any(cages(obj,arm)):
                         warnings.add("Lattice weights are projected to bones. Spline constraints and corrective cages are approximated.")
-                    image = diffuse_image(obj) if materials and textures else None
-                    if image:
-                        if mappings:
-                            pass
-                        elif skin and skin != image:
-                            warnings.add("Only one diffuse texture per armature is supported.")
-                        else:
-                            skin = image
+                    for slot_index, slot in enumerate(obj.material_slots if materials and textures else []):
+                        group = len(rig_material_textures)
+                        material_groups[(obj.name, slot_index)] = group
+                        tex_id = uid()
+                        tex_filename = "rig_" + tex_id + ".png"
+                        save_material_texture(slot.material, folder / tex_filename)
+                        resources.append(dict(id=tex_id, type="texture", filename=tex_filename))
+                        rig_material_textures.append(tex_id)
                     if any(m.type != "ARMATURE" or m.use_deform_preserve_volume or
                            m.use_bone_envelopes or m.vertex_group for m in obj.modifiers):
                         warnings.add("Modifiers, masks, envelopes and preserve volume are not evaluated.")
                     if obj.data.shape_keys:
                         warnings.add("Only base geometry is imported for shape keys.")
-                    associated.append(mesh_data(obj, arm, indices, stream, materials, textures, used, mappings))
-                    if obj.material_slots and not image:
-                        warnings.add("Procedural materials use native shape shading.")
-                if sources and skin:
-                    warnings.add("Ice Cube native facial meshes and packed face textures are imported; Blender drivers and constraints are approximated.")
+                    associated.append(mesh_data(obj, arm, indices, stream, materials, textures, used, material_groups))
+                if sources:
+                    warnings.add("Ice Cube facial materials are exported as separate textures; Blender drivers and constraints are approximated.")
             if arm.animation_data or any(p.constraints for p in arm.pose.bones):
                 warnings.add("Actions and constraints are omitted. Bones start at rest.")
-            profile = control_profile(arm, bones, tracks[-len(bones):], used, bool(sources and skin)) if hierarchy else {}
+            profile = control_profile(arm, bones, tracks[-len(bones):], used,
+                                      bool(sources and materials and textures)) if hierarchy else {}
             root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, meshes=associated, controls=profile),
                                               ensure_ascii=False, allow_nan=False)
-        tex = "null"
-        if skin:
-            tex = uid()
-            filename = "rig_" + tex + ".png"
-            save_skin(skin, folder / filename)
-            resources.append(dict(id=tex,type="texture",filename=filename))
+            root["rig_material_textures"] = rig_material_textures
         templates.append(dict(id=template, type="cube", name=arm.name, shape=dict(
-            tex=tex, tex_material="null", tex_normal="null", closed=True,
+            tex="null", tex_material="null", tex_normal="null", closed=True,
             tex_hrepeat=1, tex_vrepeat=1, detail=32)))
     package = dict(format=38, rig_version=1, timelines=tracks, warnings=sorted(warnings),
                    templates=templates, resources=resources)

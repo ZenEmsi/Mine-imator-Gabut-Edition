@@ -405,7 +405,7 @@
         "blender_begin": { "return": "bool", "args": ["int","string","string"] },
         "blender_control_matrix": { "return": "matrix", "args": ["int","int","matrix"] },
         "blender_pose": { "return": "void", "args": ["int","int","matrix","int"] },
-        "blender_buffer": { "return": "int", "args": ["int","matrix"] },
+        "blender_buffer": { "return": "int", "args": ["int","matrix","int"] },
         "blender_release": { "return": "void", "args": ["int"] },
         "file_exists": { "return": "bool", "args": [ "string" ] },
         "file_find_close": { "return": "void", "args": [] },

@@ -14,6 +14,7 @@
 #include "Generated/Scripts.hpp"
 #include "BlenderPose.hpp"
 #include <QMatrix4x4>
+#include <QMap>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QProgressDialog>
@@ -26,7 +27,7 @@ namespace {
 struct Corner {
     QVector3D position, normal;
     float u, v;
-    int first, count;
+    int material, first, count;
 };
 struct Skin {
     BlenderControls controls;
@@ -35,12 +36,12 @@ struct Skin {
     QVector<QMatrix3x3> normals;
     QVector<Corner> corners;
     QVector<QPair<int,float>> weights;
-    IntType buffer = 0;
+    QMap<int,IntType> buffers;
     bool dirty = true;
 
     bool load(const QByteArray& bytes)
     {
-        if (!bytes.startsWith("MIR1")) return false;
+        if (!bytes.startsWith("MIR2")) return false;
         QDataStream in(bytes);
         in.setByteOrder(QDataStream::LittleEndian);
         in.setFloatingPointPrecision(QDataStream::SinglePrecision);
@@ -65,10 +66,11 @@ struct Skin {
                 in >> f;
                 if (!std::isfinite(f)) return false;
             }
-            quint32 n = 0;
+            quint32 material = 0, n = 0;
+            in >> material;
             in >> n;
             if (n>count || in.status()!=QDataStream::Ok) return false;
-            corners.append(Corner{{a[0],a[1],a[2]}, {a[3],a[4],a[5]}, a[6],a[7],weights.size(),int(n)});
+            corners.append(Corner{{a[0],a[1],a[2]}, {a[3],a[4],a[5]}, a[6],a[7],int(material),weights.size(),int(n)});
             float total = 0;
             for (quint32 j=0; j<n; ++j) {
                 quint32 i=0;
@@ -305,7 +307,7 @@ void blender_release(IntType id)
 {
     auto it=skins.find(id);
     if (it==skins.end()) return;
-    if (it->second.buffer) vertex_delete_buffer(it->second.buffer);
+    for (auto buffer : it->second.buffers) vertex_delete_buffer(buffer);
     skins.erase(it);
 }
 
@@ -349,11 +351,11 @@ void blender_pose(IntType id, IntType index, MatrixType matrix, IntType mode)
     }
 }
 
-IntType blender_buffer(IntType id, MatrixType root)
+IntType blender_buffer(IntType id, MatrixType root, IntType material)
 {
     auto& skin=skins.at(id);
     auto world=toQt(root);
-    if (!skin.dirty && skin.world==world) return skin.buffer;
+    if (!skin.dirty && skin.world==world) return skin.buffers.value(int(material),0);
     skin.world=world;
     auto inverse=world.inverted();
     for (int i=0; i<skin.pose.size(); ++i)
@@ -361,9 +363,14 @@ IntType blender_buffer(IntType id, MatrixType root)
     skin.controls.evaluate(skin.palette,world);
     for (int i=0; i<skin.palette.size(); ++i)
         skin.normals[i]=skin.palette[i].normalMatrix();
-    if (skin.buffer) vertex_delete_buffer(skin.buffer);
-    auto buffer=skin.buffer=vertex_create_buffer();
-    for (const Corner& c : qAsConst(skin.corners)) {
+    for (auto buffer : skin.buffers) vertex_delete_buffer(buffer);
+    skin.buffers.clear();
+    QMap<int,QVector<const Corner*>> groups;
+    for (const Corner& c : qAsConst(skin.corners)) groups[c.material].append(&c);
+    for (auto group=groups.cbegin(); group!=groups.cend(); ++group) {
+    auto buffer=vertex_create_buffer();
+    for (const Corner* corner : group.value()) {
+        const Corner& c=*corner;
         QVector3D p,n;
         if (!c.count) { p=c.position; n=c.normal; }
         for (int j=c.first; j<c.first+c.count; ++j) {
@@ -394,7 +401,9 @@ IntType blender_buffer(IntType id, MatrixType root)
         vertex_float4(buffer,0,0,0,0);
     }
     vertex_end(buffer);
+    skin.buffers[group.key()]=buffer;
+    }
     skin.dirty=false;
-    return buffer;
+    return skin.buffers.value(int(material),0);
 }
 }

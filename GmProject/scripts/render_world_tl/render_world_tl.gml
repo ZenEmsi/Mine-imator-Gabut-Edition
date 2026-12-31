@@ -19,7 +19,18 @@ function rig_render_shape(textures)
 		{
 			rig_collect_pose(id)
 			matrix_set(matrix_world, matrix)
-			render_world_shape(temp.type, blender_buffer(id, matrix), false, textures)
+			if (is_array(rig_material_textures) && array_length(rig_material_textures) > 0)
+			{
+				for (var material = 0; material < array_length(rig_material_textures); material++)
+				{
+					var texture_resource = res_eval(rig_material_textures[material])
+					var material_buffer = blender_buffer(id, matrix, material)
+					if (material_buffer != 0)
+						render_world_shape(temp.type, material_buffer, false, [ texture_resource.texture, 0, 0 ])
+				}
+			}
+			else
+				render_world_shape(temp.type, blender_buffer(id, matrix, 0), false, textures)
 		}
 	}
 	else
