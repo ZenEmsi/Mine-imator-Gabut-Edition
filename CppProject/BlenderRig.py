@@ -375,7 +375,8 @@ def control_profile(arm, bones, tracks, used, has_face=False):
             tracks[i]["rig_mode_target"] = tracks[target]["id"]
             tracks[i]["rig_mode_role"] = role
             tracks[i]["rig_mode_hidden"] = bool(arm[key]) != (role == 1)
-        chains.append(dict(tip=index.get(prefix+" Tweak 6",-1), upper=upper, lower=lower, target=target, pole=pole, end=end,
+        chains.append(dict(tip=index.get(prefix+" Tweak 6",-1), upper=upper, lower=lower, target=target, pole=pole,
+                           pole_parent=index.get(bones[pole].parent.name,-1) if bones[pole].parent else -1, end=end,
                            twist=twist, base=base, root=index["Root"], roll=roll,
                            stretch=bool(arm.get(key.replace("_ik", "_stretch"), any(
                                c.type == "IK" and c.use_stretch for p in arm.pose.bones
@@ -456,13 +457,18 @@ def control_profile(arm, bones, tracks, used, has_face=False):
                             mouth_segments.append(segment)
                         break
         facial_sources = {"Left Eye Blink", "Right Eye Blink", "Eyelid Upper Control",
-                          "Eyelid Lower Control", "Mouth Left", "Mouth Right", "Eyebrows"}
+                          "Eyelid Lower Control", "Mouth Control", "Mouth Left", "Mouth Right", "Eyebrows"}
         for pose in arm.pose.bones:
             target_index = index[pose.name]
             for constraint in pose.constraints:
                 if (constraint.type != "TRANSFORM" or constraint.target != arm or
                         constraint.subtarget not in facial_sources or constraint.subtarget not in drivers or
                         constraint.map_from != "LOCATION" or constraint.map_to != "LOCATION"):
+                    continue
+                # The six mouth-segment bones on each side are serialized in
+                # mouth_segments with their round-control blend. Do not also
+                # apply the same Mouth Control constraints as generic mappings.
+                if constraint.subtarget == "Mouth Control" and pose.name.startswith(("Left Mouth ", "Right Mouth ")):
                     continue
                 source_index = drivers[constraint.subtarget]
                 source_parent = index.get(bones[source_index].parent.name, -1) if bones[source_index].parent else -1
@@ -621,4 +627,5 @@ if __name__ == "__main__":
     except Exception as exc:
         Path(folder, "error.txt").write_text(str(exc), "utf8")
         raise
+
 
