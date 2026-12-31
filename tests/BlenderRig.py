@@ -222,6 +222,12 @@ def check_ik_wires_in_fk_mode():
     objects["Head"].hide_render = True
     mouth_group = objects["Head"].vertex_groups.new(name="Mouth Upper")
     mouth_group.add([0, 1, 2], 1.0, "REPLACE")
+    # The hidden source mouth mesh has a parent-inverse-canceled placement.
+    # Export must use matrix_world for it, not the stale matrix_basis offset.
+    internal_head = objects["Head"]
+    internal_head.parent = arm
+    internal_head.location = (0, 0, 2.8)
+    internal_head.matrix_parent_inverse = internal_head.matrix_basis.inverted()
     assert "Head" in {obj.name for obj in processor["face_sources"](arm)}
     with tempfile.TemporaryDirectory() as folder:
         processor["export"](Path(folder))
@@ -230,6 +236,7 @@ def check_ik_wires_in_fk_mode():
         meshes = json.loads(root["rig_metadata"])["meshes"]
         by_name = {mesh["name"]: mesh for mesh in meshes}
         assert "Head" in by_name and by_name["Head"]["triangles"] == 1
+        assert abs(matrix(by_name["Head"]["transform"])[2][3]) < 1e-5
         assert "Head Faceless" in by_name and "Eyes" in by_name
         assert abs(matrix(by_name["Head Faceless"]["transform"])[2][3] - 44.8) < 1e-5
         eye_transform = matrix(by_name["Eyes"]["transform"])
