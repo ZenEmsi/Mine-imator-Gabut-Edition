@@ -150,8 +150,17 @@ def face_sources(arm):
 def material_image(mat):
     if mat and mat.use_nodes:
         for node in mat.node_tree.nodes:
-            if node.type == "TEX_IMAGE" and node.image and node.image.size[0]:
+            if node.type == "TEX_IMAGE" and node.image and node.image.size[0] and node.image.has_data:
                 return node.image
+    return None
+
+
+def missing_material_image(mat):
+    if mat and mat.use_nodes:
+        for node in mat.node_tree.nodes:
+            image = node.image if node.type == "TEX_IMAGE" else None
+            if image and image.source == "FILE" and (not image.has_data or not image.size[0]):
+                return image
     return None
 
 
@@ -168,8 +177,11 @@ def save_material_texture(mat, path):
     """Write one texture per material; never combine face materials into an atlas."""
     image = material_image(mat)
     if image:
-        save_skin(image, path)
-        return image.name
+        try:
+            save_skin(image, path)
+            return image.name
+        except Exception:
+            pass
     image = bpy.data.images.new("MI material color", 1, 1, alpha=True, float_buffer=False)
     image.pixels[:] = material_color(mat)
     save_skin(image, path)
@@ -419,6 +431,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
         arm.data.pose_position = "REST"
     bpy.context.view_layer.update()
     templates, resources = [], []
+    texture_issues = []
     tracks = []
     warnings = set()
     for number, arm in enumerate(arms):
@@ -486,8 +499,12 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         material_groups[(obj.name, slot_index)] = group
                         tex_id = uid()
                         tex_filename = "rig_" + tex_id + ".png"
+                        missing_image = missing_material_image(slot.material)
                         save_material_texture(slot.material, folder / tex_filename)
                         resources.append(dict(id=tex_id, type="texture", filename=tex_filename))
+                        if missing_image:
+                            texture_issues.append(dict(filename=tex_filename, object=obj.name,
+                                material=slot.name, source=bpy.path.abspath(missing_image.filepath)))
                         rig_material_textures.append(tex_id)
                     if any(m.type != "ARMATURE" or m.use_deform_preserve_volume or
                            m.use_bone_envelopes or m.vertex_group for m in obj.modifiers):
@@ -508,7 +525,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
             tex="null", tex_material="null", tex_normal="null", closed=True,
             tex_hrepeat=1, tex_vrepeat=1, detail=32)))
     package = dict(format=38, rig_version=1, timelines=tracks, warnings=sorted(warnings),
-                   templates=templates, resources=resources)
+                   templates=templates, resources=resources, texture_issues=texture_issues)
     (folder / "rig.json").write_text(json.dumps(package, ensure_ascii=False, allow_nan=False), "utf8")
 
 
