@@ -15,7 +15,7 @@ struct BlenderControls
     using Mat = QMatrix4x4;
     using V = QVector3D;
     struct Limb {
-        int upper, lower, target, pole, end, twist, base, root, roll, tip;
+        int upper, lower, target, pole, poleParent, end, twist, base, root, roll, tip;
         bool ik, stretch;
         QVector<int> spline;
     };
@@ -47,7 +47,7 @@ struct BlenderControls
         };
         for (auto value : profile["chains"].toArray()) {
             auto c=value.toObject();
-            Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),
+            Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),index(c["pole_parent"]),
                       index(c["end"]),index(c["twist"]),index(c["base"]),index(c["root"]),
                       index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{}};
             if (limb.upper<0 || limb.lower<0 || limb.target<0 || limb.pole<0 ||
@@ -190,9 +190,12 @@ struct BlenderControls
             V axis=tip-start;
             float a=(mid-start).length(), b=(tip-mid).length();
             if (a<0.001f || b<0.001f || axis.lengthSquared()<0.001f) continue;
-            Mat base=raw[c.base], upper=raw[c.upper], lower=raw[c.lower];
+            Mat base=raw[c.base], invBase=base.inverted(), upper=raw[c.upper], lower=raw[c.lower];
             Mat goal=raw[c.root]*raw[c.target];
             Mat pole=raw[c.root]*raw[c.pole];
+            // Ice Cube's pole is a child of its IK target. Carry it through
+            // the target pose so the pole plane remains attached to the hand.
+            if (c.poleParent==c.target) pole=goal*raw[c.pole];
             Mat foot;
             if (c.roll>=0) foot=raw[c.target].inverted()*raw[c.roll];
             bool fkEdited=changed(base.inverted()*upper) || changed(upper.inverted()*lower);
@@ -284,7 +287,6 @@ struct BlenderControls
             show(c.end,extremity);
             show(c.twist,extremity*turn);
             V forward=axis.normalized();
-            Mat invBase=base.inverted();
             for (int i : c.spline) {
                 // Retain the source cage weights and any keyed spline adjustments
                 float along=V::dotProduct(pivot(i)-start,forward);
@@ -342,10 +344,6 @@ struct BlenderControls
                 show(i,palette[i]);
             };
             int top=drivers["Mouth Upper"], bottom=drivers["Mouth Lower"];
-            shift(top,0,.32f*open+.8f*lift);
-            shift(bottom,0,-2.4f*open+.8f*lift);
-            shift(drivers["Mouth Left"],width,-.88f*open+.48f*lift);
-            shift(drivers["Mouth Right"],-width,-.88f*open+.48f*lift);
             for (const MouthSegment& segment : mouthSegments) {
                 V input=drag;
                 V delta;
@@ -362,20 +360,6 @@ struct BlenderControls
                 palette[segment.bone]=basis*move*basis.inverted()*raw[segment.bone];
                 show(segment.bone,palette[segment.bone]);
             }
-            auto localY=[&](int i){return inv.map(palette[i].map(pivot(i))).y();};
-            float high=localY(top), low=localY(bottom);
-            float gap=qMax(0.f,high-low);
-            float upper=qBound(0.f,.56f*open-offset(drivers["Teeth Upper M"],head).y(),gap*.45f);
-            float lower=qBound(0.f,.24f*open+offset(drivers["Teeth Lower M"],head).y(),gap*.45f);
-            float tongue=qBound(0.f,.64f*open+offset(drivers["Tongue Bendy Tail"],mouth).y(),gap-upper-lower);
-            auto band=[&](int i,int lip,float delta) {
-                Mat move;
-                move.translate(0,delta,0);
-                palette[i]=base*move*inv*palette[lip];
-            };
-            band(drivers["Teeth Upper"],top,-upper);
-            band(drivers["Teeth Lower"],bottom,lower);
-            band(drivers["Tongue Bendy"],bottom,lower+tongue);
             QHash<int,V> movements;
             for (const FacialMapping& mapping : facialMappings) {
                 int parent=mapping.parent>=0 ? mapping.parent : panel;
@@ -392,6 +376,27 @@ struct BlenderControls
                 palette[i]=basis*move*basis.inverted()*raw[i];
                 show(i,palette[i]);
             }
+            // Older profiles without exported Blender constraints still use
+            // the original compact approximation for the four main mouth
+            // controls. Current Ice Cube profiles map these bones directly.
+            if (!movements.contains(top)) shift(top,0,.32f*open+.8f*lift);
+            if (!movements.contains(bottom)) shift(bottom,0,-2.4f*open+.8f*lift);
+            if (!movements.contains(drivers["Mouth Left"])) shift(drivers["Mouth Left"],width,-.88f*open+.48f*lift);
+            if (!movements.contains(drivers["Mouth Right"])) shift(drivers["Mouth Right"],-width,-.88f*open+.48f*lift);
+            auto localY=[&](int i){return inv.map(palette[i].map(pivot(i))).y();};
+            float high=localY(top), low=localY(bottom);
+            float gap=qMax(0.f,high-low);
+            float upper=qBound(0.f,.56f*open-offset(drivers["Teeth Upper M"],head).y(),gap*.45f);
+            float lower=qBound(0.f,.24f*open+offset(drivers["Teeth Lower M"],head).y(),gap*.45f);
+            float tongue=qBound(0.f,.64f*open+offset(drivers["Tongue Bendy Tail"],mouth).y(),gap-upper-lower);
+            auto band=[&](int i,int lip,float delta) {
+                Mat move;
+                move.translate(0,delta,0);
+                palette[i]=base*move*inv*palette[lip];
+            };
+            band(drivers["Teeth Upper"],top,-upper);
+            band(drivers["Teeth Lower"],bottom,lower);
+            band(drivers["Tongue Bendy"],bottom,lower+tongue);
         }
 
         if (head>=0 && squish>=0) {
@@ -416,4 +421,5 @@ struct BlenderControls
     }
 };
 }
+
 
