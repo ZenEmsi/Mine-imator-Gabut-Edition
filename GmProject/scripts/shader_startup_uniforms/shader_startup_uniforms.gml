@@ -134,6 +134,7 @@ function shader_startup_uniforms()
 		"uNear",
 		"uNoise",
 		"uNoiseSize",
+		"uNoisePhase",
 		"uNormalStrength",
 		"uOnlyRenderGlow",
 		"uOutlineSize",

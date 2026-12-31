@@ -26,14 +26,14 @@ function tl_update_values_ease(vid, cachechannel = false)
 			{
 				var startrot = [keyframe_current.value[e_value.ROT_X], keyframe_current.value[e_value.ROT_Y], keyframe_current.value[e_value.ROT_Z]];
 				var endrot = [keyframe_next.value[e_value.ROT_X], keyframe_next.value[e_value.ROT_Y], keyframe_next.value[e_value.ROT_Z]];
-				var interpolatedrot = tl_rotation_quaternion_interpolate(keyframe_progress_ease, startrot, endrot);
+				var interpolatedrot = tl_rotation_quaternion_interpolate(keyframe_auto ? keyframe_progress : keyframe_progress_ease, startrot, endrot);
 				val = interpolatedrot[vid - e_value.ROT_X]
 			}
 			else
-				val = tl_value_interpolate(vid, keyframe_progress_ease, curval, nextval)
+				val = tl_value_interpolate(vid, keyframe_auto ? tl_update_values_auto_progress(vid) : keyframe_progress_ease, curval, nextval)
 		}
 		else
-			val = tl_value_interpolate(vid, keyframe_progress_ease, curval, nextval)
+			val = tl_value_interpolate(vid, keyframe_auto ? tl_update_values_auto_progress(vid) : keyframe_progress_ease, curval, nextval)
 	}
 	else if (keyframe_next)
 		val = keyframe_next.value[vid]

@@ -2,7 +2,7 @@ name: Build MISU 2.1
 
 on:
   push:
-    branches: ['2.1-Misu', 'ik-stretch', 'outline', 'lighting', 'ave-x-su-outline', 'port/ave-x-full', 'physics-jolt', 'physics-native']
+    branches: ['2.1-Misu', 'ik-stretch', 'outline', 'lighting', 'ave-x-su-outline', 'port/ave-x-full', 'physics-jolt', 'physics-native', 'integration/official-21-5388693']
   workflow_dispatch:
 
 jobs:
@@ -22,14 +22,16 @@ jobs:
             C:\Dev\Qt\5.15.19\install
             C:\Dev\Qt\5.15.19\qt5\qtbase\src\3rdparty\freetype\include
           key: qt-5.15.19-x64-${{ hashFiles('Setup.ps1') }}
+          restore-keys: |
+            qt-5.15.19-x64-
 
       - name: Build Qt (lama, hanya jika belum ada di cache)
-        if: steps.qt.outputs.cache-hit != 'true'
+        if: steps.qt.outputs.cache-matched-key == ''
         shell: powershell
         run: .\Setup.ps1 Qt x64
 
       - name: Simpan Qt ke cache
-        if: steps.qt.outputs.cache-hit != 'true'
+        if: steps.qt.outputs.cache-matched-key == ''
         uses: actions/cache/save@v5
         with:
           path: |
@@ -38,13 +40,14 @@ jobs:
           key: ${{ steps.qt.outputs.cache-primary-key }}
 
       - name: Ekstrak source library (saat Qt dari cache)
-        if: steps.qt.outputs.cache-hit == 'true'
+        if: steps.qt.outputs.cache-matched-key != ''
         shell: powershell
         run: |
           $archives = @{
             FFmpeg = "ffmpeg-5.1.10.tar.xz"
             Libzip = "libzip-1.11.4.tar.gz"
             OpenAL = "openal-soft-1.24.3.tar.bz2"
+            Assimp = "assimp-6.0.6-src.tar.gz"
             Zstd   = "zstd-1.5.7.tar.gz"
           }
           foreach ($name in $archives.Keys) {
@@ -56,7 +59,7 @@ jobs:
           }
 
       - name: Sesuaikan path di Qt dari cache
-        if: steps.qt.outputs.cache-hit == 'true'
+        if: steps.qt.outputs.cache-matched-key != ''
         shell: powershell
         run: |
           # Qt menyimpan path absolut ke OpenSSL, yang berubah jika repo diganti nama
