@@ -538,3 +538,4 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
 }
 }
 
+
