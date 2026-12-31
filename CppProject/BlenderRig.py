@@ -3,6 +3,7 @@ import bpy
 import json
 import sys
 import struct
+import tempfile
 import uuid
 from pathlib import Path
 from mathutils import Matrix
@@ -151,12 +152,47 @@ def face_sources(arm):
 def material_image(mat):
     if mat and mat.use_nodes:
         for node in mat.node_tree.nodes:
-            if node.type == "TEX_IMAGE" and node.image and node.image.size[0] and node.image.has_data:
-                return node.image
+            image = node.image if node.type == "TEX_IMAGE" else None
+            if not image:
+                continue
+            if image.size[0] and image.has_data:
+                return image
+            # Blender can leave a packed FILE image without decoded pixel
+            # data after opening another add-on's .blend. Re-load its packed
+            # bytes from a temporary file instead of treating it as missing.
+            packed = image.packed_file
+            if packed and packed.size:
+                path = None
+                try:
+                    with tempfile.NamedTemporaryFile(suffix=Path(image.filepath).suffix or ".png", delete=False) as handle:
+                        path = Path(handle.name)
+                        handle.write(packed.data)
+                    loaded = bpy.data.images.load(str(path), check_existing=False)
+                    node.image = loaded
+                    return loaded
+                except Exception:
+                    pass
+                finally:
+                    if path:
+                        path.unlink(missing_ok=True)
+            # Add-on .blend files can retain absolute texture paths from the
+            # author's machine. Resolve same-named bundled images beside the
+            # project before reporting them missing.
+            if image.source == "FILE" and bpy.data.filepath:
+                candidate = Path(bpy.data.filepath).parent / Path(bpy.path.basename(image.filepath))
+                if candidate.is_file():
+                    try:
+                        image = bpy.data.images.load(str(candidate), check_existing=False)
+                        node.image = image
+                    except Exception:
+                        pass
+                    if image.size[0] and image.has_data:
+                        return image
     return None
 
 
 def missing_material_image(mat):
+    material_image(mat)
     if mat and mat.use_nodes:
         for node in mat.node_tree.nodes:
             image = node.image if node.type == "TEX_IMAGE" else None
@@ -485,8 +521,11 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
             if meshes:
                 objects = list(associated_meshes(scene, arm, warnings))
                 sources = face_sources(arm) if hierarchy and materials and textures else {}
+                # The internal Head is a hidden Blender driver cube at the
+                # origin. Exporting it creates the large black block around
+                # the real visible Head Faceless shell.
                 if sources:
-                    objects = [o for o in objects if o not in sources] + sources
+                    objects = [o for o in objects if o not in sources and o.name != "Head"] + sources
                 head_shell = scene.objects.get("Head Faceless") if sources else None
                 face_offset = arm.matrix_world.inverted() @ head_shell.matrix_world if head_shell else None
                 material_groups = {}
