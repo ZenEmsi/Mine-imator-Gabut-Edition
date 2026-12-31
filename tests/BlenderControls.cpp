@@ -43,6 +43,17 @@ int main()
     pose[3].translate(0,-4,0);
     rig.evaluate(pose,Mat());
     if ((pose[8].map(V(1,0,0))-elbowBefore).length()<0.1f) return 22;
+    // Ice Cube's arm pole is a child of the IK target. Its local offset must
+    // rotate with the hand target before selecting the elbow bend plane.
+    auto linkedPole=limb;
+    linkedPole.insert("pole_parent",2);
+    Rig linked;
+    linked.load(QJsonObject{{"chains",QJsonArray{linkedPole}}},bind);
+    pose.fill(Mat());
+    pose[2].translate(1.5f,-2.f,0);
+    pose[2].rotate(90,0,0,1);
+    linked.evaluate(pose,Mat());
+    if (linked.display.value(1).map(V()).y()>-.5f) return 25;
     pose.fill(Mat());
     pose[2].translate(8,0,0);
     rig.evaluate(pose,Mat());
@@ -157,4 +168,5 @@ int main()
     std::puts("PASS limb IK/FK, face mappings, independent blink and mouth panel under rotation");
     return 0;
 }
+
 
