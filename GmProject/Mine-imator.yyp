@@ -1289,6 +1289,7 @@
     {"id":{"name":"action_tl_frame_custom_item_slot","path":"scripts/action_tl_frame_custom_item_slot/action_tl_frame_custom_item_slot.yy",},},
     {"id":{"name":"action_tl_frame_custom_seed","path":"scripts/action_tl_frame_custom_seed/action_tl_frame_custom_seed.yy",},},
     {"id":{"name":"action_tl_frame_ease_all","path":"scripts/action_tl_frame_ease_all/action_tl_frame_ease_all.yy",},},
+    {"id":{"name":"action_tl_auto_ease","path":"scripts/action_tl_auto_ease/action_tl_auto_ease.yy",},},
     {"id":{"name":"action_tl_frame_ease_in_x","path":"scripts/action_tl_frame_ease_in_x/action_tl_frame_ease_in_x.yy",},},
     {"id":{"name":"action_tl_frame_ease_in_y","path":"scripts/action_tl_frame_ease_in_y/action_tl_frame_ease_in_y.yy",},},
     {"id":{"name":"action_tl_frame_ease_in","path":"scripts/action_tl_frame_ease_in/action_tl_frame_ease_in.yy",},},

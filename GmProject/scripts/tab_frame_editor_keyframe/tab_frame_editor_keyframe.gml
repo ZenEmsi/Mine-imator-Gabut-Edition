@@ -94,6 +94,9 @@ function tab_frame_editor_keyframe()
 		
 		// Draw curve editor
 		draw_bezier_graph(dx + dw/2, dy, dw/2, tab_control_h, [ tl_edit.value[e_value.EASE_IN_X], tl_edit.value[e_value.EASE_IN_Y], tl_edit.value[e_value.EASE_OUT_X], tl_edit.value[e_value.EASE_OUT_Y] ], tab.keyframe.ease_link)
+		dy += tab_control_h + 8
+		draw_button_label("frame_editor/auto_ease", dx + dw/2, dy, dw/2, icons.EASE_CUSTOM, e_button.NORMAL, action_tl_auto_ease, e_anchor.CENTER)
+		tab_next()
 		
 		context_menu_group_temp = null
 		

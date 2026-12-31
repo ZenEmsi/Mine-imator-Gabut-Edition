@@ -49,8 +49,10 @@ namespace CppProject
 
 	RealType ease_bezier_curve(VecType p1, VecType p2, VecType p3, VecType p4, RealType t)
 	{
-		if (t == 0.0 || t == 1.0)
-			return t;
+		if (t <= 0.0)
+			return 0.0;
+		if (t >= 1.0)
+			return 1.0;
 
 		// Evaluate one axis without allocating intermediate point arrays
 		auto curve = [](RealType a, RealType b, RealType c, RealType d, RealType progress)
@@ -64,22 +66,23 @@ namespace CppProject
 			return abc + (bcd - abc) * progress;
 		};
 
-		// Keep the GML search tolerance and iteration limit
-		RealType lower = 0.0, upper = 1.0, progress = 0.5;
-		RealType x = curve(p1.x, p2.x, p3.x, p4.x, progress);
+		// Keep the time axis monotonic even if serialized or edited handles are invalid
+		RealType p2x = std::clamp(p2.x, p1.x, p4.x);
+		RealType p3x = std::clamp(p3.x, p2x, p4.x);
 
-		for (IntType i = 0; i < 10 && std::abs(t - x) >= 0.001; i++)
+		// Bisection is stable for flat tangents and converges to subpixel precision
+		RealType lower = 0.0, upper = 1.0, progress = 0.5;
+		for (IntType i = 0; i < 24; i++)
 		{
+			progress = (upper + lower) / 2.0;
+			RealType x = curve(p1.x, p2x, p3x, p4.x, progress);
 			if (t > x)
 				lower = progress;
 			else
 				upper = progress;
-
-			progress = (upper + lower) / 2.0;
-			x = curve(p1.x, p2.x, p3.x, p4.x, progress);
 		}
 
-		return curve(p1.y, p2.y, p3.y, p4.y, progress);
+		return curve(p1.y, p2.y, p3.y, p4.y, (upper + lower) / 2.0);
 	}
 
 	ArrType point_lerp(const VarType& start, const VarType& end, RealType amount)

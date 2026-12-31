@@ -5890,6 +5890,7 @@
 		"ease_out": "Ease out",
 		"ease_out_x": "X",
 		"ease_out_y": "Y",
+		"auto_ease": "Auto Ease",
 		"visible": "Visible",
 		"hidden": "The selected object is marked as hidden.",
 		"hidden_multiple": "The selected objects are marked as hidden.",
