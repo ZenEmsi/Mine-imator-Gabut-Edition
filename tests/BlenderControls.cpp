@@ -3,6 +3,8 @@
 
 int main()
 {
+    auto fail=[](int code) { std::printf("FAIL %d
+",code); return code; };
     using Rig = CppProject::BlenderControls;
     using V = Rig::V;
     using Mat = Rig::Mat;
@@ -18,20 +20,20 @@ int main()
                      {"spline",QJsonArray{8,9,10}}};
     Rig rig;
     rig.load(QJsonObject{{"chains",QJsonArray{limb}}},bind);
-    if (rig.limbs.size()!=1) return 1;
+    if (rig.limbs.size()!=1) return fail(1);
     QVector<Mat> pose(12);
     rig.evaluate(pose,Mat());
-    for (auto m : pose) if (Rig::changed(m)) return 2;
+    for (auto m : pose) if (Rig::changed(m)) return fail(2);
     pose[2].translate(-1,0,0);
     rig.evaluate(pose,Mat());
     V joint=pose[8].map(V(1,0,0));
-    if ((joint-V(.5f,.8660254f,0)).length()>.0001f) return 3;
-    if ((pose[9].map(V(2,0,0))-V(1,0,0)).length()>.0001f) return 4;
+    if ((joint-V(.5f,.8660254f,0)).length()>.0001f) return fail(3);
+    if ((pose[9].map(V(2,0,0))-V(1,0,0)).length()>.0001f) return fail(4);
     pose.fill(Mat());
     pose[3].translate(0,-4,0);
     pose[2].translate(-1,0,0);
     rig.evaluate(pose,Mat());
-    if (pose[8].map(V(1,0,0)).y()>-.86f) return 5;
+    if (pose[8].map(V(1,0,0)).y()>-.86f) return fail(5);
     // Moving only the pole must move the elbow bend plane while the IK target
     // stays fixed. This catches a visible-but-disconnected pole controller.
     pose.fill(Mat());
@@ -40,11 +42,11 @@ int main()
     pose.fill(Mat());
     pose[3].translate(0,-4,0);
     rig.evaluate(pose,Mat());
-    if ((pose[8].map(V(1,0,0))-elbowBefore).length()<0.1f) return 22;
+    if ((pose[8].map(V(1,0,0))-elbowBefore).length()<0.1f) return fail(22);
     pose.fill(Mat());
     pose[2].translate(8,0,0);
     rig.evaluate(pose,Mat());
-    if ((pose[9].map(V(2,0,0))-V(2,0,0)).length()>.0001f) return 6;
+    if ((pose[9].map(V(2,0,0))-V(2,0,0)).length()>.0001f) return fail(6);
     auto stretching=limb;
     stretching.insert("stretch",true);
     Rig stretchRig;
@@ -52,22 +54,22 @@ int main()
     pose.fill(Mat());
     pose[2].translate(8,0,0);
     stretchRig.evaluate(pose,Mat());
-    if ((pose[11].map(V(2,0,0))-V(10,0,0)).length()>.001f) return 20;
+    if ((pose[11].map(V(2,0,0))-V(10,0,0)).length()>.001f) return fail(20);
     pose.fill(Mat());
     pose[0].rotate(90,0,0,1);
     pose[1]=pose[0];
     rig.evaluate(pose,Mat());
-    if ((pose[9].map(V(2,0,0))-V(0,2,0)).length()>.0001f) return 7;
+    if ((pose[9].map(V(2,0,0))-V(0,2,0)).length()>.0001f) return fail(7);
     rig.modes[2]=2;
     pose.fill(Mat());
     pose[2].translate(-1,0,0);
     rig.evaluate(pose,Mat());
-    if ((pose[11].map(V(2,0,0))-V(1,0,0)).length()>.0001f) return 8;
+    if ((pose[11].map(V(2,0,0))-V(1,0,0)).length()>.0001f) return fail(8);
     rig.modes[2]=1;
     pose.fill(Mat());
     pose[2].translate(-1,0,0);
     rig.evaluate(pose,Mat());
-    if (Rig::changed(pose[11])) return 9;
+    if (Rig::changed(pose[11])) return fail(9);
     Rig facial;
     bind[6]=Mat();
     bind[7]=Mat();
@@ -78,7 +80,7 @@ int main()
     pose[7].translate(0,-1,0);
     pose[5].translate(0,.5f,0);
     facial.evaluate(pose,Mat());
-    if (std::abs(pose[5].map(V(0,1,0)).y()-.75f)>.0001f) return 10;
+    if (std::abs(pose[5].map(V(0,1,0)).y()-.75f)>.0001f) return fail(10);
     // A foot yaw must also turn the thigh and shin around their long axis.
     Rig leg;
     auto legProfile=limb;
@@ -89,7 +91,7 @@ int main()
     pose[3]=pose[11]=pose[2];
     leg.evaluate(pose,Mat());
     for (int i : {8,9,10})
-        if ((pose[i].mapVector(V(0,1,0))-V(0,0,1)).length()>.001f) return 14;
+        if ((pose[i].mapVector(V(0,1,0))-V(0,0,1)).length()>.001f) return fail(14);
     Rig body;
     Mat chest;
     chest.translate(0,6,0);
@@ -97,13 +99,13 @@ int main()
     chest.translate(0,-6,0);
     V end(0,10,0);
     body.bendSpine(Mat(),chest,V(),end);
-    if (body.spine.size()!=33 || Rig::changed(body.spine.front())) return 15;
-    if ((body.spine.back().map(end)-chest.map(end)).length()>.001f) return 16;
-    if (std::abs(body.spine[16].map(end*.5f).x())<.1f) return 17;
+    if (body.spine.size()!=33 || Rig::changed(body.spine.front())) return fail(15);
+    if ((body.spine.back().map(end)-chest.map(end)).length()>.001f) return fail(16);
+    if (std::abs(body.spine[16].map(end*.5f).x())<.1f) return fail(17);
     body.bendSpine(Mat(),Mat(),V(),end);
-    for (auto m : body.spine) if (Rig::changed(m)) return 18;
+    for (auto m : body.spine) if (Rig::changed(m)) return fail(18);
     Mat hinge=Rig::bendJoint(Mat(),chest,V(0,6,0),V(0,1,0),0,2);
-    if (std::abs(hinge.mapVector(V(1,0,0)).length()-1.f)>.001f) return 19;
+    if (std::abs(hinge.mapVector(V(1,0,0)).length()-1.f)>.001f) return fail(19);
     QJsonObject controls;
     int next=12;
     for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",
@@ -123,9 +125,9 @@ int main()
     bone("Mouth Control").translate(0,-4.8f,0);
     panel.evaluate(pose,Mat());
     auto y=[&](const char* name){return parent.inverted().map(bone(name).map(V())).y();};
-    if (std::abs(y("Left Iris")+.776f)>.001f || std::abs(y("Right Iris"))>.001f) return 11;
-    if (std::abs(y("Mouth Lower")+2.4f)>.001f || std::abs(y("Mouth Upper")-.32f)>.001f) return 12;
-    if (!(y("Teeth Upper")>y("Tongue Bendy") && y("Tongue Bendy")>y("Teeth Lower"))) return 13;
+    if (std::abs(y("Left Iris")+.776f)>.001f || std::abs(y("Right Iris"))>.001f) return fail(11);
+    if (std::abs(y("Mouth Lower")+2.4f)>.001f || std::abs(y("Mouth Upper")-.32f)>.001f) return fail(12);
+    if (!(y("Teeth Upper")>y("Tongue Bendy") && y("Tongue Bendy")>y("Teeth Lower"))) return fail(13);
     Rig mappedPanel;
     QJsonObject mapping{{"bone",controls.value("Left Eye").toInt()},
                         {"source",controls.value("Left Eye Blink").toInt()},
@@ -141,8 +143,8 @@ int main()
     mappedPanel.evaluate(pose,Mat());
     auto mappedY=[&](const char* name){return bone(name).map(V()).y();};
     if (std::abs(mappedY("Left Eye")+8.f)>.001f || std::abs(mappedY("Left Iris"))>.001f ||
-        std::abs(mappedY("Right Iris")+.776f)>.001f) return 21;
+        std::abs(mappedY("Right Iris")+.776f)>.001f) return fail(21);
     std::puts("PASS limb IK/FK, face mappings, independent blink and mouth panel under rotation");
-    return 0;
+    return fail(0);
 }
 
