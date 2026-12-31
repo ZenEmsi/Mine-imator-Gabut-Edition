@@ -2,7 +2,7 @@ function settings_startup()
 {
 	trial_startup()
 	
-	setting_advanced_mode = debug_advanced
+	setting_advanced_mode = true
 	
 	setting_minecraft_assets_version = minecraft_assets_version
 	setting_minecraft_assets_new_version = ""
@@ -198,6 +198,8 @@ function settings_startup()
 	
 	settings_load()
 
+	if (debug_advanced != -1)
+		setting_advanced_mode = (debug_advanced == 1)
 	if (trial_version)
 		setting_advanced_mode = false
 

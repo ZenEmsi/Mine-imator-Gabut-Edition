@@ -7,11 +7,12 @@ function debug_startup()
 	globalvar debug_check_assets, debug_realtime_views, debug_dark_theme;
 	globalvar debug_info, debug_info_corner, debug_indent, debug_timer;
 
+	// A launch flag overrides the saved mode only when explicitly provided.
+	debug_advanced = -1
 	if (debug_mode)
 	{
 		debug_project		 = file_directory_get() + "dev_project/dev_project.miproject"
 		debug_full			 = true
-		debug_advanced		 = true
 		debug_skip_blocks	 = false
 		debug_max_blocks	 = 10
 		debug_show_bones	 = false
@@ -28,7 +29,6 @@ function debug_startup()
 	{
 		debug_project		 = ""
 		debug_full			 = false
-		debug_advanced		 = false
 		debug_skip_blocks	 = false
 		debug_max_blocks	 = 0
 		debug_show_bones	 = false
@@ -113,8 +113,8 @@ function debug_startup()
 			case "--project":			debug_project = nextarg; a++; break
 			case "--full":				debug_full = true; break
 			case "--trial":				debug_full = false; break
-			case "--advanced":			debug_advanced = true; break
-			case "--simple":			debug_advanced = false; break
+			case "--advanced":			debug_advanced = 1; break
+			case "--simple":			debug_advanced = 0; break
 			case "--skip_blocks":		debug_skip_blocks = true; break
 			case "--no_skip_blocks":	debug_skip_blocks = false; break
 			case "--show_bones":		debug_show_bones = true; break

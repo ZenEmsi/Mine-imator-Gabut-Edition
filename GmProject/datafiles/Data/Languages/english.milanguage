@@ -5967,8 +5967,8 @@
 		"program": "PROGRAM",
 		"mode": "Program mode",
 		"mode/": {
-			"simple": "Simple",
-			"simple_tip": "Limited set of features, recommended for new users.",
+			"simple": "Simple mode",
+			"simple_tip": "Hide advanced controls for a simpler workspace. Turn this off to use Advanced mode (default).",
 			"advanced": "Advanced",
 			"advanced_tip": "Access to all available features, recommended for advanced users."
 		},

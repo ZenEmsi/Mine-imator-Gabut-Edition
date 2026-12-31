@@ -1,14 +1,11 @@
 function tab_settings_program()
 {
-	// Program mode
-	tab_control_togglebutton()
-	togglebutton_add("settings/mode/simple", null, false, !setting_advanced_mode, action_setting_program_mode)
-	togglebutton_add("settings/mode/advanced", null, true, setting_advanced_mode, action_setting_program_mode)
-	draw_togglebutton("settings/mode", dx, dy, true, true)
+	// The switch is the inverse of the existing Advanced mode preference.
+	tab_control_switch()
+	if (draw_switch("settings/mode/simple", dx, dy, !setting_advanced_mode, null, "settings/mode/simple_tip"))
+		action_setting_program_mode(!setting_advanced_mode)
 	tab_next()
-	
-	draw_tooltip_label(setting_advanced_mode ? "settings/mode/advanced_tip" : "settings/mode/simple_tip", icons.INFO, e_toast.INFO)
-	
+
 	// Minecraft assets version
 	tab_control_menu()
 	draw_button_menu("settings/minecraft_version", e_menu.LIST, dx, dy, dw, 24, setting_minecraft_assets_version, setting_minecraft_assets_version, action_setting_minecraft_assets_version, false, null, null, "", c_white, c_white)

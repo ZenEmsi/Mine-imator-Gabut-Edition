@@ -90,8 +90,7 @@ function settings_save()
 
 	json_save_object_start("program")
 		
-		if (setting_advanced_mode)
-			json_save_var("advanced_mode", setting_advanced_mode)
+		json_save_var_bool("advanced_mode", setting_advanced_mode)
 		
 		json_save_var("fps", game_get_speed(gamespeed_fps))
 		json_save_var("project_folder", json_string_encode(setting_project_folder))
