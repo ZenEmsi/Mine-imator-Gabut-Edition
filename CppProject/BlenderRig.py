@@ -124,27 +124,25 @@ BANDS = ("Teeth Upper", "Teeth Lower", "Tongue Bendy")
 
 
 def face_sources(arm):
-    """Recognize Ice Cube face meshes, including meshes hidden from Blender render."""
+    """Choose the active Ice Cube face meshes from the rig's visibility properties."""
     if not arm.get("face_rig") or bpy.context.scene.objects.get("Head Faceless") is None:
         return {}
-    # Ice Cube releases use different names for the same facial surfaces
-    # (for example, "Mouth opening" and separate "Upper/Lower teeth"). Requiring
-    # one exact name set made the optional face path silently fall back to the
-    # visible faceless shell on releases that use different labels.
+    # These visibility drivers select either the faceless shell or the deformable
+    # Head mesh. Exporting the raw hide_render flag misses their evaluated state.
+    names = ["Head", "Eyewhites", "Eyes", "Mouth Inside", "Mouth opening",
+             "Teeth", "Upper teeth", "Lower teeth"]
+    if arm.get("eye_toggle", True):
+        names.append("Eyebrows")
+    if arm.get("tongue", False):
+        names.append("Tongue")
     scene = bpy.context.scene
-    names = ("Head", "Eyewhites", "Eyes", "Eyebrows", "Mouth Inside",
-             "Mouth opening", "Teeth", "Upper teeth", "Lower teeth", "Tongue")
     sources = []
     for name in names:
         obj = scene.objects.get(name)
-        # The add-on marks face features hidden from Blender renders because
-        # its drivers manage their visibility. Mine-imator needs these meshes
-        # present so imported face controls have geometry to reveal/deform.
-        # "Head" itself is an internal driver mesh at the armature origin;
-        # Head Faceless remains the visible shell through associated_meshes().
-        if name != "Head" and obj and obj.type == "MESH" and obj.find_armature() == arm:
+        if obj and obj.type == "MESH" and obj.find_armature() == arm:
             sources.append(obj)
-    if any(obj.name in {"Mouth Inside", "Mouth opening"} for obj in sources):
+    if any(obj.name == "Head" for obj in sources) and any(
+            obj.name in {"Mouth Inside", "Mouth opening"} for obj in sources):
         return sources
     return {}
 
