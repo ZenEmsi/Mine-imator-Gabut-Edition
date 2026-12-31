@@ -349,7 +349,8 @@ def control_profile(arm, bones, tracks, used, has_face=False):
                                if p.name.startswith(prefix) for c in p.constraints))),
                            ik=bool(arm[key]), spline=spline))
         visible.update([upper,lower,end,twist])
-        visible.update([target,pole,roll] if arm[key] else [])
+        # Keep both mode shapes in the export; mode flags hide inactive wires.
+        visible.update([target,pole,roll])
     for i,b in enumerate(bones):
         pose = arm.pose.bones[b.name]
         show = not b.hide and (not b.collections or any(c.is_visible_effectively for c in b.collections))
@@ -480,6 +481,9 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
         root = timeline(arm.name, "root", number, template, arm.matrix_world if transforms else Matrix.Identity(4))
         if transforms and arm.matrix_world.to_3x3().determinant() < 0:
             warnings.add("Mirrored armature axes may reverse rotation handles.")
+        # Minecraft skin maps use transparent pixels for empty UV regions.
+        # Force the rig instance to honor alpha even if the project default is opaque.
+        root["alpha_mode"] = 0
         root["rig_index"] = -1
         tracks.append(root)
         bones = list(arm.data.bones)
