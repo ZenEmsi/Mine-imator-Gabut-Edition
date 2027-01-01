@@ -174,7 +174,7 @@ def shader_uvs(mesh):
         except (NotImplementedError, KeyError, StopIteration):
             continue  # Unknown node setup: keep the active UV map
         result[used == index] = baked[used == index, :2]
-    return [Vector(uv) for uv in result.tolist()]
+    return result
 
 
 def clamped(point, box):
@@ -192,14 +192,16 @@ def mouth_grid(arm):
                   if c.type == "TRANSFORM" and c.subtarget == "Mouth Control" and c.influence > 0
                   for end in ("from_min_", "from_max_")]
         low, high = min(limits, default=0), max(limits, default=0)
-        grid.append((low if low < 0 else -0.4, 0.0, high if high > 0 else 0.4))
+        low, high = low if low < 0 else -0.4, high if high > 0 else 0.4
+        # Skin coordinates are clamped, so they need samples between the limits
+        grid.append(tuple(low * (1 - i / 3) for i in range(3)) + tuple(high * i / 3 for i in range(4)))
     return grid
 
 
 def facial_shapes(arm, objects, control_name, grid):
-    """Let Blender deform the face for a 3x3 grid of control positions.
+    """Let Blender deform the face for a grid of control positions.
 
-    Returns the grid and, per object, two lists for the nine positions: vertex
+    Returns the grid and, per object, two lists for the sampled positions: vertex
     offsets from the neutral mouth (rest space, editor pixels) and offsets of
     each loop's texture coordinate, which UV Project modifiers recompute.
     """
@@ -211,7 +213,9 @@ def facial_shapes(arm, objects, control_name, grid):
         source = obj.evaluated_get(graph)
         mesh = source.to_mesh()
         matrix = arm.matrix_world.inverted() @ source.matrix_world
-        points = [matrix @ v.co for v in mesh.vertices]
+        points = np.empty((len(mesh.vertices), 3), dtype=np.float32)
+        mesh.vertices.foreach_get("co", points.ravel())
+        points = points @ np.asarray(matrix.to_3x3()).T + np.asarray(matrix.translation)
         uvs = shader_uvs(mesh)
         source.to_mesh_clear()
         return points, uvs
@@ -247,7 +251,10 @@ def facial_shapes(arm, objects, control_name, grid):
                     points, uvs = evaluated(obj)
                     if (len(points), len(uvs)) != rest[obj]:
                         changed.add(obj)
-                    shapes[obj].append(([clamped(to_rest @ p, boxes.get(obj)) * 16 for p in points], uvs))
+                    points = points @ np.asarray(to_rest.to_3x3()).T + np.asarray(to_rest.translation)
+                    if obj in boxes:
+                        points = np.clip(points, *boxes[obj])
+                    shapes[obj].append((points * 16, uvs))
         control.location = (0, 0, 0)
         return shapes, changed
 
@@ -270,9 +277,9 @@ def facial_shapes(arm, objects, control_name, grid):
         if obj in changed:
             del shapes[obj]
         else:
-            points, uvs = shapes[obj][4]
-            shapes[obj] = ([[p - n for p, n in zip(shape[0], points)] for shape in shapes[obj]],
-                           [[u - n for u, n in zip(shape[1], uvs)] for shape in shapes[obj]])
+            points, uvs = shapes[obj][len(shapes[obj]) // 2]
+            shapes[obj] = (np.stack([shape[0] for shape in shapes[obj]]) - points,
+                           np.stack([shape[1] for shape in shapes[obj]]) - uvs)
     return shapes, boxes
 
 
@@ -287,6 +294,13 @@ def facial_grids(arm, face):
             ("Left Eyebrow Bend", .12, ("Eyebrows",)),
             ("Right Eyebrow Bend", .12, ("Eyebrows",)),
             ("Eyebrows", .1, ("Eyebrows",)),
+            ("Mouth Left", .12, ("Head",)),
+            ("Mouth Right", .12, ("Head",)),
+            ("Mouth Upper", .12, ("Head",)),
+            ("Mouth Lower", .12, ("Head",)),
+            ("Eyelid Upper Control", .1, blink_parts),
+            ("Eyelid Lower Control", .1, blink_parts),
+            ("F_Emote", .1, ("Head", "Teeth", "Mouth Inside", "Tongue")),
             ("Left Eye Blink", .2, blink_parts),
             ("Right Eye Blink", .2, blink_parts)):
         control = arm.data.bones.get(name)
@@ -296,9 +310,15 @@ def facial_grids(arm, face):
         limits = mouth_grid(arm) if extent is None else [(-extent, 0., extent)] * 2
         shapes, bounds = facial_shapes(arm, objects, name, limits)
         boxes.update(bounds)
+        # These bones already move the skin through its weights. Blender then
+        # projects the skin texture again, so only record that correction
+        uv_only = name in UV_ONLY
+        if uv_only:
+            for offsets, _ in shapes.values():
+                offsets.fill(0)
         grid = dict(control=names.index(name), parent=names.index(control.parent.name) if control.parent else -1,
                     head=names.index("Head"), x=[v*16 for v in limits[0]], y=[v*16 for v in limits[1]],
-                    corners=[], slots=[], shapes=[[] for _ in range(9)], bones=set())
+                    corners=[], slots=[], uv_only=uv_only, shapes=[[] for _ in range(len(limits[0]) * len(limits[1]))], bones=set())
         grids.append((name, grid, shapes))
     return grids, boxes
 
@@ -393,6 +413,7 @@ PANEL = ("Face Panel", "Left Eye Blink", "Right Eye Blink", "Mouth Control",
          "Round Mouth Left", "Round Mouth Right", "F_Emote",
          "Teeth Upper M", "Teeth Lower M", "Tongue Bendy Tail")
 BANDS = ("Teeth Upper", "Teeth Lower", "Tongue Bendy")
+UV_ONLY = ("Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower")
 
 
 def material_image(mat):
@@ -560,29 +581,40 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
                 weights = sample(vertex.co)
         cache[vertex.index] = weights
     faces = []
-    active = [(grid, shapes[obj], {}, name == "Mouth Control")
-              for name, grid, shapes in grids if obj in shapes and
-              len(shapes[obj][0][4]) == len(mesh.vertices) and
-              len(shapes[obj][1][4]) in (0, len(mesh.loops))]
+    # Pack each loop once. Most of the subdivided head never moves, and a
+    # single loop can appear in several triangles and in multiple controls.
+    active = []
     mouth = {g.index for g in obj.vertex_groups if any(part in g.name for part in MOUTH_PARTS)}
-
-    def shape_slot(vertex, loop, morph, shape, slots, is_mouth):
-        """Index of this corner in the sampled shapes, or None if it never takes part."""
-        offsets, uvs = shape
-        values = []
-        for k in range(9):
-            u, v = uvs[k][loop] if uvs[k] else (0, 0)
-            # Texture V is flipped in the package
-            values.append(tuple(round(x, 4) for x in (*offsets[k][vertex.index], u, -v)))
-        if not (any(abs(x) > 0.001 for row in values for x in row) or
-                is_mouth and any(g.group in mouth and g.weight > 0 for g in vertex.groups)):
-            return None
-        key = tuple(values)
-        if key not in slots:
-            slots[key] = len(morph["shapes"][0]) // 5
-            for target, row in zip(morph["shapes"], values):
-                target.extend(row)
-        return slots[key]
+    for name, grid, shapes in grids:
+        if obj not in shapes:
+            continue
+        offsets, uvs = shapes[obj]
+        if offsets.shape[1] != len(mesh.vertices) or uvs.shape[1] not in (0, len(mesh.loops)):
+            continue
+        indices_by_loop = np.empty(len(mesh.loops), dtype=np.int32)
+        mesh.loops.foreach_get("vertex_index", indices_by_loop)
+        values = np.zeros((len(mesh.loops), len(offsets), 5))
+        values[:, :, :3] = offsets[:, indices_by_loop].transpose(1, 0, 2)
+        if uvs.shape[1]:
+            values[:, :, 3:] = uvs.transpose(1, 0, 2) * (1, -1)
+        values = np.rint(values * 10000).astype(np.int32)
+        moving = (np.abs(values) > 10).any(axis=(1, 2))
+        if name == "Mouth Control":
+            # Keep neutral vertices whose weights must still follow the head
+            attached = np.array([any(g.group in mouth and g.weight > 0 for g in v.groups)
+                                 for v in mesh.vertices], dtype=bool)
+            moving |= attached[indices_by_loop]
+        slots, loop_slots = {}, {}
+        for loop_index in np.flatnonzero(moving):
+            samples = values[loop_index]
+            key = samples.tobytes()
+            if key not in slots:
+                slots[key] = len(grid["shapes"][0]) // 5
+                for target, row in zip(grid["shapes"], (samples / 10000).tolist()):
+                    target.extend(row)
+            loop_slots[int(loop_index)] = slots[key]
+        if loop_slots:
+            active.append((grid, loop_slots))
 
     for tri in mesh.loop_triangles:
         faces.append(tri.material_index)
@@ -592,11 +624,11 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
             vertex = mesh.vertices[loop.vertex_index]
             pos = clamped(relative @ vertex.co, box) * 16
             normal = (normals @ loop.normal).normalized()
-            u, v = baked[i] if baked else uv.data[i].uv if uv else (0, 0)
+            u, v = baked[i] if len(baked) else uv.data[i].uv if uv else (0, 0)
             weights = cache[vertex.index]
             total = sum(w for _, w in weights)
-            for morph, shape, slots, is_mouth in active:
-                slot = shape_slot(vertex, i, morph, shape, slots, is_mouth)
+            for morph, loop_slots in active:
+                slot = loop_slots.get(i)
                 if slot is not None:
                     morph["bones"].update(bone for bone, _ in weights)
                     morph["corners"].append(first_corner)
@@ -879,6 +911,13 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 objects = list(associated_meshes(scene, arm, warnings))
                 if arm.get("face_rig"):
                     face = {o for o in objects if head_mesh(o, arm)}
+                # Blender clamps the skin coordinates per pixel but the editor
+                # can only do it per vertex, so give the head more vertices
+                for obj in face:
+                    for mod in obj.modifiers:
+                        if obj.name == "Head" and mod.type == "SUBSURF":
+                            mod.levels = max(mod.levels, min(mod.render_levels, 2))
+                bpy.context.view_layer.update()
                 if hierarchy and face:
                     grids, boxes = facial_grids(arm, sorted(face, key=lambda o: o.name))
                 first_corner = 0

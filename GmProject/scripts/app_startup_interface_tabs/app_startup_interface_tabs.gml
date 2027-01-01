@@ -739,6 +739,20 @@ function app_startup_interface_tabs()
 		transform = tab_add_category("frame_editor/transform", icons.TRANSFORM_SMALL, tab_frame_editor_transform, false)
 		with (transform)
 		{
+			// Blender rig face
+			show_face = true
+			tbx_face_mouth_open = new_textbox_ndecimals()
+			tbx_face_mouth_wide = new_textbox_ndecimals()
+			tbx_face_corner_left = new_textbox_ndecimals()
+			tbx_face_corner_right = new_textbox_ndecimals()
+			tbx_face_teeth_upper = new_textbox_ndecimals()
+			tbx_face_teeth_lower = new_textbox_ndecimals()
+			tbx_face_blink_left = new_textbox_ndecimals()
+			tbx_face_blink_right = new_textbox_ndecimals()
+			tbx_face_brow_height = new_textbox_ndecimals()
+			tbx_face_brow_left = new_textbox_ndecimals()
+			tbx_face_brow_right = new_textbox_ndecimals()
+
 			// Position
 			tbx_pos_x = new_textbox_ndecimals()
 			tbx_pos_y = new_textbox_ndecimals()

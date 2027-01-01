@@ -1,4 +1,15 @@
 {
+	"rigfacemouth_open": "Mouth opening (down to open)",
+	"rigfacemouth_wide": "Mouth: narrow / wide",
+	"rigfacecorner_left": "Left mouth corner",
+	"rigfacecorner_right": "Right mouth corner",
+	"rigfaceteeth_upper": "Upper teeth",
+	"rigfaceteeth_lower": "Lower teeth",
+	"rigfaceblink_left": "Left eye blink",
+	"rigfaceblink_right": "Right eye blink",
+	"rigfacebrow_height": "Brow height",
+	"rigfacebrow_left": "Left brow angle",
+	"rigfacebrow_right": "Right brow angle",
 	"file/": {
 		"language": "English",
 		"locale": "en-US",

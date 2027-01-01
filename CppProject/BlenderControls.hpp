@@ -41,10 +41,10 @@ struct BlenderControls
     int head=-1, squish=-1, chest=-1, torso=-1;
 
     struct MorphGrid {
-        // Facial shapes evaluated by Blender for a 3x3 grid of control
+        // Facial shapes evaluated by Blender for a grid of control
         // positions. Offsets are relative to the neutral pose, in rest space.
         int morphControl=-1, morphParent=-1, morphHead=-1;
-        float morphX[3]={}, morphY[3]={}, morphWeight[9]={};
+        QVector<float> morphX, morphY, morphWeight;
         QHash<int,int> morphCorners;
         QVector<QVector<V>> morphShapes, morphUvs; // UV offsets use x and y
         Mat morphRest;
@@ -56,11 +56,13 @@ struct BlenderControls
             auto x=morph["x"].toArray(), y=morph["y"].toArray(), shapes=morph["shapes"].toArray();
             auto corners=morph["corners"].toArray(), slotList=morph["slots"].toArray();
             if (control<0 || control>=bind.size() || parent>=bind.size() || owner<0 || owner>=bind.size() ||
-                x.size()!=3 || y.size()!=3 || shapes.size()!=9 || corners.size()!=slotList.size()) return;
-            for (int i=0; i<3; ++i) {
-                morphX[i]=float(x[i].toDouble());
-                morphY[i]=float(y[i].toDouble());
-            }
+                x.size()<2 || y.size()<2 || x.size()>17 || y.size()>17 ||
+                shapes.size()!=x.size()*y.size() || corners.size()!=slotList.size()) return;
+            morphX.clear();
+            morphY.clear();
+            for (auto value : x) morphX.append(float(value.toDouble()));
+            for (auto value : y) morphY.append(float(value.toDouble()));
+            morphWeight.fill(0,x.size()*y.size());
             const int size=shapes[0].toArray().size();
             for (auto value : shapes) {
                 auto flat=value.toArray();
@@ -88,25 +90,25 @@ struct BlenderControls
             morphRest=bind[control].inverted();
         }
 
-        // Bilinear weights of the nine shapes for the current control position
+        // Bilinear weights of the sampled shapes for the current control position
         void weighMorph(const QVector<Mat>& palette)
         {
             if (morphControl<0) return;
             V pivot=morphRest.column(3).toVector3D();
             Mat frame=(morphParent>=0 ? palette[morphParent] : Mat())*morphRest;
             V drag=frame.inverted().map(palette[morphControl].map(pivot));
-            auto axis=[](float value,const float* grid,float* weight) {
-                weight[0]=weight[1]=weight[2]=0;
-                int low=value<grid[1] ? 0 : 1;
+            auto axis=[](float value,const QVector<float>& grid) {
+                QVector<float> weight(grid.size(),0);
+                int low=0;
+                while (low<grid.size()-2 && value>=grid[low+1]) ++low;
                 float span=grid[low+1]-grid[low];
                 float t=std::abs(span)<.00001f ? 0.f : qBound(0.f,(value-grid[low])/span,1.f);
                 weight[low]=1-t;
                 weight[low+1]=t;
+                return weight;
             };
-            float x[3], y[3];
-            axis(drag.x(),morphX,x);
-            axis(drag.y(),morphY,y);
-            for (int i=0; i<9; ++i) morphWeight[i]=x[i%3]*y[i/3];
+            const auto x=axis(drag.x(),morphX), y=axis(drag.y(),morphY);
+            for (int i=0; i<morphWeight.size(); ++i) morphWeight[i]=x[i%x.size()]*y[i/x.size()];
         }
 
         // Call after evaluate: face bones outside the Head move rigidly with it
@@ -151,7 +153,8 @@ struct BlenderControls
             MorphGrid grid;
             grid.loadMorph(item.toObject(),bind);
             if (grid.morphControl<0 || grid.morphCorners.isEmpty()) continue;
-            sampled.insert(grid.morphControl,true);
+            // A texture-only grid does not replace the control's constraints
+            if (!item.toObject()["uv_only"].toBool()) sampled.insert(grid.morphControl,true);
             expressions.append(grid);
         }
         for (auto value : profile["chains"].toArray()) {

@@ -201,6 +201,30 @@ int main()
     if (blink.expressions.size()!=2 ||
         (blink.expressions[0].morphOffset(0)-V(0,0,-2)).length()>.001f ||
         blink.expressions[1].morphOffset(1).length()>.001f) return 34;
+    // The v2 mouth uses 49 samples. Exercise an intermediate cell on
+    // asymmetric axes, then clamp outside the range of the recorded shapes.
+    QJsonArray dense;
+    for (int row=0; row<7; ++row)
+        for (int col=0; col<7; ++col)
+            dense.append(QJsonArray{col,row,0,col * row,0});
+    QJsonObject detail{{"control",0},{"parent",-1},{"head",1},
+        {"x",QJsonArray{-6,-4,-2,0,2,4,6}},{"y",QJsonArray{-6,-4,-2,0,1,2,3}},
+        {"corners",QJsonArray{0}},{"slots",QJsonArray{0}},{"shapes",dense}};
+    Rig detailed;
+    detailed.load(QJsonObject{{"morph",detail}},mouthBind);
+    QVector<Mat> detailPose(2);
+    detailPose[0].translate(3,-1,0);
+    detailed.evaluate(detailPose,Mat());
+    if ((detailed.morphOffset(0)-V(4.5f,2.5f,0)).length()>.001f ||
+        std::abs(detailed.morphUv(0).x()-11.25f)>.001f) return 35;
+    detailPose[0].translate(10,10,0);
+    detailed.evaluate(detailPose,Mat());
+    if ((detailed.morphOffset(0)-V(6,6,0)).length()>.001f) return 36;
+    detail["uv_only"]=true;
+    Rig correction;
+    correction.load(QJsonObject{{"expressions",QJsonArray{detail}}},mouthBind);
+    if (correction.sampled.contains(0) || correction.expressions.size()!=1) return 37;
+    std::puts("PASS 7x7 mouth interpolation, clamping and UV-only facial controls");
     std::puts("PASS mouth position, UV and independent eye grids");
     return 0;
 }

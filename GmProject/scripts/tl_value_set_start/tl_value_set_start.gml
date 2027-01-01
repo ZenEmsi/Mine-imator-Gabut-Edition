@@ -1,11 +1,13 @@
-function rig_reset_target(track, roottrack)
+function rig_reset_target(track, roottrack, rigbones)
 {
+	if (rigbones != null)
+		return ds_map_exists(rigbones, track.id)
 	if (roottrack = 0)
 		return track.rig_index >= 0 && track.selected
 	return track.rig_index >= -1 && rig_root_for(track) = roottrack
 }
 
-function tl_value_set_start(script, combine, refreshscene = true, rigroot = -2)
+function tl_value_set_start(script, combine, refreshscene = true, rigroot = -2, rigbones = null)
 {
 	with (app)
 	{
@@ -25,7 +27,7 @@ function tl_value_set_start(script, combine, refreshscene = true, rigroot = -2)
 	{
 		if (!animated)
 			continue
-		if (rigroot != -2 ? !rig_reset_target(id, rigroot) : ((frame_inline_target != null ? id != frame_inline_target : !selected) || (frame_inline_target = null && keyframe_select != null)))
+		if (rigroot != -2 ? !rig_reset_target(id, rigroot, rigbones) : ((frame_inline_target != null ? id != frame_inline_target : !selected) || (frame_inline_target = null && keyframe_select != null)))
 			continue
 		
 		// If marker is on a keyframe, edit that, if not, add new keyframe
@@ -66,7 +68,7 @@ function tl_value_set_start(script, combine, refreshscene = true, rigroot = -2)
 
 		with (obj_timeline)
 		{
-			if (rigroot != -2 ? !rig_reset_target(id, rigroot) : (frame_inline_target != null ? id != frame_inline_target : !selected))
+			if (rigroot != -2 ? !rig_reset_target(id, rigroot, rigbones) : (frame_inline_target != null ? id != frame_inline_target : !selected))
 				continue
 
 			history_data.tl_set_save_id[history_data.tl_set_amount] = save_id

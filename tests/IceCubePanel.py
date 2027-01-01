@@ -33,6 +33,16 @@ with tempfile.TemporaryDirectory() as folder:
     visible = [pixels[i] for i in range(0, len(pixels), 4) if pixels[i+3] > .9]
     assert min(visible) < .05 and max(visible) > .9
     bpy.data.images.remove(image)
+    mouth = rig["controls"]["morph"]
+    assert len(mouth["x"]) == len(mouth["y"]) == 7
+    assert len(mouth["shapes"]) == 49 and not any(mouth["shapes"][24])
+    assert any(mouth["shapes"][3])
+    controls = {rig["bones"][g["control"]]["name"]: g for g in rig["controls"]["expressions"]}
+    for name in ("Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower"):
+        grid = controls[name]
+        assert grid["uv_only"] and any(any(row) for row in grid["shapes"])
+        assert all(not v for row in grid["shapes"] for i, v in enumerate(row) if i % 5 < 3)
+    assert {"Eyelid Upper Control", "Eyelid Lower Control", "F_Emote"} <= controls.keys()
     start = 0
     for mesh in rig["meshes"]:
         end = start + mesh["triangles"] * 3
