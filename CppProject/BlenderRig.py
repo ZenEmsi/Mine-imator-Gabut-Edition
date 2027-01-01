@@ -282,10 +282,16 @@ MOUTH_PARTS = ("Mouth", "Jaw", "Teeth", "Tongue")
 def mouth_grid(arm):
     """Mouth Control positions to sample: the limits its constraints respond to."""
     grid = []
+    bounds = next((c for c in arm.pose.bones["Mouth Control"].constraints if c.type == "LIMIT_LOCATION"), None)
     for axis in "xy":
         limits = [getattr(c, end + axis) for p in arm.pose.bones for c in p.constraints
                   if c.type == "TRANSFORM" and c.subtarget == "Mouth Control" and c.influence > 0
                   for end in ("from_min_", "from_max_")]
+        # Some constraints go on past their own range, up to where the control stops
+        if bounds and any(c.type == "TRANSFORM" and c.subtarget == "Mouth Control" and c.influence > 0 and
+                          c.map_from == c.map_to == "LOCATION" and c.use_motion_extrapolate
+                          for p in arm.pose.bones for c in p.constraints):
+            limits += [getattr(bounds, "min_" + axis), getattr(bounds, "max_" + axis)]
         low, high = min(limits, default=0), max(limits, default=0)
         low, high = low if low < 0 else -0.4, high if high > 0 else 0.4
         # Skin coordinates are clamped, so they need samples between the limits
@@ -293,7 +299,7 @@ def mouth_grid(arm):
     return grid
 
 
-def facial_shapes(arm, objects, control_name, grid, handles=None, closing=()):
+def facial_shapes(arm, objects, control_name, grid, handles=None, closing=(), turning=False):
     """Let Blender deform the face for a grid of control positions.
 
     Returns the grid and, per object, two lists for the sampled positions: vertex
@@ -301,6 +307,7 @@ def facial_shapes(arm, objects, control_name, grid, handles=None, closing=()):
     each loop's texture coordinate, which UV Project modifiers recompute.
     handles receives how far the other controls move along, in the same space.
     With closing blink controls, a second set of positions follows with shut eyes.
+    When turning, the grid holds angles around the depth axis instead of positions.
     """
     xs, ys = grid
     head = arm.data.bones["Head"]
@@ -345,7 +352,10 @@ def facial_shapes(arm, objects, control_name, grid, handles=None, closing=()):
             for name in closing:
                 arm.pose.bones[name].location = (0, -.2 if shut else 0, 0)
             for x, y in ((x, y) for y in ys for x in xs):
-                control.location = (x, y, 0)
+                if turning:
+                    control.matrix_basis = Matrix.Rotation(math.radians(x), 4, "Z")
+                else:
+                    control.location = (x, y, 0)
                 bpy.context.view_layer.update()
                 # Undo any scale or motion the pose gives the head itself
                 to_rest = (head.matrix_local @ arm.pose.bones["Head"].matrix.inverted())
@@ -359,7 +369,7 @@ def facial_shapes(arm, objects, control_name, grid, handles=None, closing=()):
                         points = np.clip(points, *boxes[obj])
                     shapes[obj].append((points * 16, uvs))
         for name in (control_name, *closing):
-            arm.pose.bones[name].location = (0, 0, 0)
+            arm.pose.bones[name].matrix_basis = Matrix.Identity(4)
         if handles is not None:
             handles.clear()
             size = len(xs) * len(ys)
@@ -413,7 +423,8 @@ def facial_grids(arm, face):
     blink_parts = ("Head", "Eyewhites", "Eyes", "Eyebrows") + tuple(
         obj.name for obj in face if obj.name.startswith("Eyelashes"))
     for name, extent, parts in (
-            ("Mouth Control", None, ("Head", "Mouth Inside", "Teeth", "Tongue", "Mouth opening", "Upper teeth", "Lower teeth")),
+            ("Mouth Control", None, ("Head", "Mouth Inside", "Teeth", "Tongue", "Mouth opening", "Upper teeth", "Lower teeth", "Cartoon Mouth")),
+            ("Mouth Control", "turn", ("Cartoon Mouth",)),
             ("Tongue Bendy Tail", .1, ("Tongue",)),
             ("Left Eyebrow Bend", .12, ("Eyebrows",)),
             ("Right Eyebrow Bend", .12, ("Eyebrows",)),
@@ -431,12 +442,14 @@ def facial_grids(arm, face):
         objects = [obj for obj in face if obj.name in parts]
         if not control or not objects:
             continue
-        limits = mouth_grid(arm) if extent is None else [(-extent, 0., extent)] * 2
+        turning = extent == "turn"
+        limits = (mouth_grid(arm) if extent is None else [tuple(range(-90, 91, 15)), (-1., 0., 1.)] if turning
+                  else [(-extent, 0., extent)] * 2)
         handles = {}
         # A blink pulls the lids to one line, whatever their own controls do
         blinks = [side + " Eye Blink" for side in ("Left", "Right")]
         closing = blinks if name.startswith("Eyelid ") and all(b in names and arm.data.bones[b].parent for b in blinks) else ()
-        shapes, bounds = facial_shapes(arm, [o for o in objects if o.name not in LASH_STYLES], name, limits, handles, closing)
+        shapes, bounds = facial_shapes(arm, [o for o in objects if o.name not in LASH_STYLES], name, limits, handles, closing, turning)
         # A lash style only has a mesh while it is the selected one
         chosen = arm.get("eyelashes")
         for obj in (o for o in objects if o.name in LASH_STYLES):
@@ -451,7 +464,8 @@ def facial_grids(arm, face):
         # Preserve direct bone motion and add the residual shape and UV correction
         uv_only = name in UV_ONLY
         grid = dict(control=names.index(name), parent=names.index(control.parent.name) if control.parent else -1,
-                    head=names.index("Head"), x=[v*16 for v in limits[0]], y=[v*16 for v in limits[1]],
+                    head=names.index("Head"), turning=turning,
+                    x=[v if turning else v*16 for v in limits[0]], y=[v*16 for v in limits[1]],
                     handles=[dict(bone=names.index(bone), path=path, side=int(arm.data.bones[bone].head_local.x < 0))
                              for bone, path in handles.items()],
                     corners=[], slots=[], sides=[], uv_only=uv_only, bones=set(),
@@ -550,40 +564,91 @@ def cages(obj, arm):
                 yield lat
 
 
-def cage_sampler(obj, lat, indices):
-    """Project cage weights onto mesh vertices in undeformed lattice space."""
-    from itertools import product
-    from math import floor
+def lattice_weights(lat, point):
+    """Lattice points that move a place in lattice space, with their share."""
     grid = lat.data
     dims = grid.points_u, grid.points_v, grid.points_w
     modes = grid.interpolation_type_u, grid.interpolation_type_v, grid.interpolation_type_w
-    start, end = grid.points[0].co.copy(), grid.points[-1].co.copy()
-    transform = lat.matrix_world.inverted() @ obj.matrix_world
-    groups = {g.index: indices[g.name] for g in lat.vertex_groups if g.name in indices}
-    table = []
-    for point in grid.points:
-        entries = [(groups[g.group], g.weight) for g in point.groups if g.group in groups and g.weight > 0]
-        total = sum(w for _, w in entries)
-        table.append([(i, w/total) for i,w in entries])
-
-    def axis(x, n, mode):
-        i = floor(x)
+    start, end = grid.points[0].co, grid.points[-1].co
+    axes = []
+    for k in range(3):
+        x = (point[k]-start[k])*(dims[k]-1)/(end[k]-start[k]) if end[k] != start[k] else 0
+        i = math.floor(x)
         t = x-i
-        if mode == 'KEY_BSPLINE':
+        if modes[k] == "KEY_BSPLINE":
             coeff = [(1-t)**3/6, (4-6*t*t+3*t**3)/6, (1+3*t+3*t*t-3*t**3)/6, t**3/6]
             i -= 1
         else:
             coeff = [1-t, t]
-        return [(max(0,min(n-1,i+j)), w) for j,w in enumerate(coeff) if w>0]
+        axes.append([(max(0, min(dims[k]-1, i+j)), w) for j, w in enumerate(coeff) if w > 0])
+    return [(x + dims[0]*(y + dims[1]*z), a*b*c) for z, c in axes[2] for y, b in axes[1] for x, a in axes[0]]
 
-    def sample(co):
-        p = transform @ co
-        coords = [(p[k]-start[k])*(dims[k]-1)/(end[k]-start[k]) if end[k]!=start[k] else 0 for k in range(3)]
-        result = {}
-        for (x,a),(y,b),(z,c) in product(*(axis(*v) for v in zip(coords,dims,modes))):
-            for i,w in table[x+dims[0]*(y+dims[1]*z)]:
-                result[i] = result.get(i,0) + a*b*c*w
-        return list(result.items())
+
+def bend_fix(lat):
+    """Lattice with a shape key that straightens the crease of a bent limb, that key and its strength."""
+    for mod in lat.modifiers:
+        if mod.type != "LATTICE" or not mod.object:
+            continue
+        keys = mod.object.data.shape_keys
+        # An armature modifier without groups does nothing
+        if keys and len(keys.key_blocks) == 2 and not mod.object.vertex_groups and all(
+                m.type == "ARMATURE" for m in mod.object.modifiers):
+            return mod.object, keys.key_blocks[1], mod.strength
+        found = bend_fix(mod.object)
+        if found:
+            return found
+    return None
+
+
+def cage_sampler(lat, arm, indices, torso=-1):
+    """Describe how the bones move points inside a lattice, exactly like Blender does.
+
+    Every lattice point moves from its own place, so a point of the mesh gets an
+    anchor per bone besides the weight. Returns a function for a place in armature
+    space that gives [(bone, weight, anchor, bend)], where bend is how the crease
+    correction of the limb moves the anchor. The torso bends along its length, so
+    each row of its lattice keeps an anchor of its own.
+    """
+    to_arm = arm.matrix_world.inverted() @ lat.matrix_world
+    to_lat = to_arm.inverted()
+
+    def group(name):
+        return lat.vertex_groups[name].index if name in lat.vertex_groups else None
+
+    # A second lattice takes over some of the points, the others follow bones themselves
+    inner = next((m for m in lat.modifiers if m.type == "LATTICE" and m.object and m.strength > 0 and m.vertex_group and
+                  any(n.type == "ARMATURE" and n.object == arm for n in m.object.modifiers)), None)
+    below = cage_sampler(inner.object, arm, indices, torso) if inner else None
+    mask = group(inner.vertex_group) if inner else None
+    names = {g.index: indices[g.name] for g in lat.vertex_groups if g.name in indices}
+    fix = bend_fix(lat) if not inner else None
+    points = []
+    for number, point in enumerate(lat.data.points):
+        place = to_arm @ point.co
+        if inner and any(g.group == mask and g.weight > .5 for g in point.groups):
+            points.append(below(place))
+            continue
+        bend = Vector((0, 0, 0))
+        if fix:
+            other, key, strength = fix
+            local = other.matrix_world.inverted() @ lat.matrix_world
+            moved = strength * sum((w*(key.data[i].co - key.relative_key.data[i].co)
+                         for i, w in lattice_weights(other, local @ point.co)), Vector((0, 0, 0)))
+            bend = (to_arm @ local.inverted()).to_3x3() @ moved
+        entries = [(names[g.group], g.weight) for g in point.groups if g.group in names and g.weight > 0]
+        total = sum(w for _, w in entries)
+        points.append([(i, w/total, place, bend) for i, w in entries])
+
+    def sample(place):
+        merged = {}
+        for number, share in lattice_weights(lat, to_lat @ place):
+            for bone, weight, anchor, bend in points[number]:
+                key = bone, round(anchor.z, 4) if bone == torso else 0
+                old = merged.setdefault(key, [0, Vector((0, 0, 0)), Vector((0, 0, 0))])
+                old[0] += share*weight
+                old[1] += share*weight*anchor
+                old[2] += share*weight*bend
+        return [(key[0], w, a/w, b/w) for key, (w, a, b) in merged.items() if w > 1e-6]
     return sample
 
 
@@ -858,20 +923,34 @@ def reshaped(obj):
     return "Fingers" in obj.name and any(m.type == "MASK" and m.show_viewport for m in obj.modifiers)
 
 
-BODY_SHAPES = ("hip", "breast_size", "breast_angle", "upper_body_width", "lower_body_width")
+BODY_SHAPES = {"hip": ("Hip size", 2.0), "breast_size": ("Breast size", 1.5), "breast_angle": ("Breast angle", 1.5),
+               "upper_body_width": ("Upper body width", 1.0), "lower_body_width": ("Lower body width", 1.0)}
 
 
-def body_shape_offsets(arm, objects):
-    """Vertex offsets that the Ice Cube body lattices add for hips and breasts.
+def squish_keys(arm):
+    """Shape keys that bulge the head and the body while they stretch, by their setting."""
+    found = {}
+    for shape_keys in bpy.data.shape_keys:
+        for curve in shape_keys.animation_data.drivers if shape_keys.animation_data else ():
+            for target in (t for v in curve.driver.variables for t in v.targets):
+                for name in ("head_squish", "body_squish"):
+                    if name in target.data_path and arm.get(name) and curve.data_path.startswith("key_blocks"):
+                        found[name] = curve, shape_keys.key_blocks[curve.data_path.split('"')[1]]
+    return found
+
+
+def body_shapes(arm, objects):
+    """Vertex offsets that the Ice Cube body lattices add for hips, breasts and widths.
 
     Body meshes are exported from their base vertices, so the lattice shape keys
-    these settings drive are evaluated separately: once as chosen, once at zero.
-    Returns {object name: offsets in armature space, editor pixels}.
+    these settings drive are evaluated separately. Returns the offsets of the
+    chosen settings per object, and for every setting how one unit more of it
+    moves the vertices, all in armature space and editor pixels.
     """
-    chosen = {key: arm[key] for key in BODY_SHAPES if key in arm}
+    chosen = {key: float(arm[key]) for key in BODY_SHAPES if key in arm}
     objects = [o for o in objects if any(m.type == "LATTICE" and m.object for m in o.modifiers)]
-    if not any(chosen.values()) or not objects:
-        return {}
+    if not chosen or not objects:
+        return {}, {}
     # Drivers stored as invalid in the file stay off until they are touched
     for shape_keys in bpy.data.shape_keys:
         for curve in shape_keys.animation_data.drivers if shape_keys.animation_data else ():
@@ -885,8 +964,8 @@ def body_shape_offsets(arm, objects):
     for modifier, visible in shown:
         modifier.show_viewport = visible and modifier.type == "LATTICE"
 
-    def evaluate(values):
-        for key, value in values.items():
+    def evaluate(**values):
+        for key, value in {**chosen, **values}.items():
             arm[key] = value
         arm.update_tag()
         bpy.context.view_layer.update()
@@ -896,24 +975,148 @@ def body_shape_offsets(arm, objects):
             source = obj.evaluated_get(graph)
             mesh = source.to_mesh()
             relative = arm.matrix_world.inverted() @ source.matrix_world
-            result[obj.name] = [relative @ v.co for v in mesh.vertices]
+            result[obj.name] = np.array([relative @ v.co for v in mesh.vertices]) * 16
             source.to_mesh_clear()
         return result
 
-    flat_body = evaluate(dict.fromkeys(chosen, 0.0))
-    shaped = evaluate(chosen)
+    def between(a, b, scale=1.0):
+        moved = {name: (a[name] - b[name]) * scale for name in a if a[name].shape == b[name].shape}
+        return {name: offsets for name, offsets in moved.items() if len(offsets) and np.abs(offsets).max() > 1e-4}
+
+    shaped = evaluate()
+    base = between(shaped, evaluate(**dict.fromkeys(chosen, 0.0)))
+    changes = {}
+    for key, value in chosen.items():
+        other = BODY_SHAPES[key][1] if value < BODY_SHAPES[key][1] / 2 else 0.0
+        changes[key] = between(evaluate(**{key: other}), shaped, 1 / (other - value))
+    evaluate()
+    squish = squish_keys(arm).get("body_squish")
+    if squish:
+        changes["body_squish"] = between(*squished(squish, evaluate))
     for modifier, visible in shown:
         modifier.show_viewport = visible
     bpy.context.view_layer.update()
-    offsets = {}
-    for name, points in shaped.items():
-        moved = [(a - b) * 16 for a, b in zip(points, flat_body[name])]
-        if len(points) == len(flat_body[name]) and any(v.length > 1e-4 for v in moved):
-            offsets[name] = moved
-    return offsets
+    return base, {key: moved for key, moved in changes.items() if moved}
 
 
-def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None, evaluated=False, grids=(), first_corner=0, box=None, projection=None, body_offsets=None):
+def squished(squish, evaluate):
+    """Results of a function with the full and without the given shape key."""
+    curve, key = squish
+    curve.mute = True
+    results = []
+    for value in (1.0, 0.0):
+        key.value = value
+        key.id_data.update_tag()
+        results.append(evaluate())
+    curve.mute = False
+    return results
+
+
+def head_shapes(arm, face):
+    """Vertex offsets that full head squish adds to the evaluated face meshes."""
+    squish = squish_keys(arm).get("head_squish")
+    if not squish:
+        return {}
+
+    def evaluate():
+        bpy.context.view_layer.update()
+        graph = bpy.context.evaluated_depsgraph_get()
+        result = {}
+        for obj in face:
+            source = obj.evaluated_get(graph)
+            mesh = source.to_mesh()
+            relative = arm.matrix_world.inverted() @ source.matrix_world
+            result[obj.name] = np.array([relative @ v.co for v in mesh.vertices]).reshape(-1, 3) * 16
+            source.to_mesh_clear()
+        return result
+
+    full, none = squished(squish, evaluate)
+    return {name: full[name] - none[name] for name in full if full[name].shape == none[name].shape and len(full[name])}
+
+
+def arm_shift(arm, bone):
+    """How far the arm type moves an arm sideways, and how far one unit of upper body width does."""
+    def offset(width):
+        arm["upper_body_width"] = width
+        arm.update_tag()
+        bpy.context.view_layer.update()
+        pose, parent = arm.pose.bones[bone.name], arm.pose.bones[bone.parent.name]
+        local = parent.matrix.inverted() @ pose.matrix
+        rest = bone.parent.matrix_local.inverted() @ bone.matrix_local
+        return bone.parent.matrix_local.to_3x3() @ (local.translation - rest.translation) * 16
+
+    if "upper_body_width" not in arm or not bone.parent:
+        return [0., 0., 0.], [0., 0., 0.]
+    width = arm["upper_body_width"]
+    arm.data.pose_position = "POSE"
+    still, wide = offset(0.0), offset(1.0)
+    offset(width)
+    arm.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    return list(still), list(wide - still)
+
+
+def record_folds(arm, chains, bones):
+    """Record how the bones along a limb really sit while its elbow or knee bends.
+
+    Curves and constraints round the joint in Blender. Every chain gets the
+    hinge axis and, for some angles, the movement of its spline bones relative
+    to the upper limb, in armature space and editor pixels.
+    """
+    limbs = []
+    for chain in chains:
+        prefix = bones[chain["upper"]].name[:-len(" Upper FK")]
+        names = [prefix + " Upper Deform", prefix + " Lower Deform", prefix + " Lower FK", prefix + " Lower IK"]
+        key = prefix.lower().replace(" ", "_") + "_ik"
+        if any(n not in arm.pose.bones for n in names) or key not in arm:
+            continue
+        solver = arm.pose.bones[names[3]]
+        axes = [k for k in range(3) if getattr(solver, "use_ik_limit_" + "xyz"[k])]
+        if len(axes) == 1:
+            limbs.append((chain, names, key, axes[0]))
+    if not limbs:
+        return
+    saved = [(p, p.matrix_basis.copy()) for p in arm.pose.bones]
+    for pose, _ in saved:
+        pose.matrix_basis = Matrix.Identity(4)
+    modes = {key: arm[key] for _, _, key, _ in limbs}
+    arm.data.pose_position = "POSE"
+    for key in modes:
+        arm[key] = type(modes[key])(0)
+    angles, fixes = list(range(-130, 131, 10)), {}
+    for chain, names, _, axis in limbs:
+        direction = bones[chain["lower"]].matrix_local.to_3x3().col[axis]
+        chain["fold"] = dict(axis=list(direction), angles=angles, places=[], fixes=[])
+        spline = {bones[i].name for i in chain["spline"]}
+        fixes[id(chain)] = next((found[0].data for found in (bend_fix(o) for o in bpy.data.objects if o.type == "LATTICE"
+                                 and any(g.name in spline for g in o.vertex_groups)) if found), None)
+    for angle in angles:
+        for _, names, _, axis in limbs:
+            arm.pose.bones[names[2]].matrix_basis = Matrix.Rotation(math.radians(angle), 4, "XYZ"[axis])
+        arm.update_tag()
+        bpy.context.view_layer.update()
+        graph = bpy.context.evaluated_depsgraph_get()
+        for chain, names, _, _ in limbs:
+            upper = arm.pose.bones[names[0]]
+            frame = (upper.matrix @ upper.bone.matrix_local.inverted()).inverted()
+            row = []
+            for i in chain["spline"]:
+                place = frame @ arm.pose.bones[bones[i].name].matrix @ bones[i].matrix_local.inverted()
+                row += [round(place[r][c] * (16 if c == 3 else 1), 5) + 0. for r in range(3) for c in range(4)]
+            chain["fold"]["places"].append(row)
+            fix = fixes[id(chain)]
+            value = fix.evaluated_get(graph).shape_keys.key_blocks[1].value if fix else 0
+            chain["fold"]["fixes"].append(round(value, 5))
+    for key, value in modes.items():
+        arm[key] = value
+    for pose, matrix in saved:
+        pose.matrix_basis = matrix
+    arm.data.pose_position = "REST"
+    arm.update_tag()
+    bpy.context.view_layer.update()
+
+
+def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None, evaluated=False, grids=(), first_corner=0, box=None, projection=None, body_offsets=None, changes=(), anchors=None, torso=-1):
     # Face meshes get their real shape from modifiers, shape keys and lattices,
     # so read them after evaluation. The armature is in rest position.
     final = evaluated or (arm.get("face_rig") and reshaped(obj))
@@ -945,16 +1148,28 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
                   if n.type == "TEX_IMAGE" and n.image] if textures and mat and mat.use_nodes else []
         materials.append(dict(name=slot.name, images=images,
                               group=(material_groups or {}).get((obj.name, len(materials)), 0)))
-    samples = [] if evaluated else [cage_sampler(obj, lat, indices) for lat in cages(obj, arm)]
+    samples = [] if evaluated else [cage_sampler(lat, arm, indices, torso) for lat in cages(obj, arm)]
     rigid = face_rigid_bone(obj, arm, indices, evaluated)
-    cache = {}
+    cache, held_by = {}, {}
     for vertex in mesh.vertices:
         weights = [(groups[g.group],g.weight) for g in vertex.groups if g.group in groups and g.weight>0]
         if not weights and rigid is not None:
             weights = [(rigid,1)]
+        place = relative @ vertex.co
+        if body_offsets is not None and not final and len(body_offsets) == len(mesh.vertices):
+            place = place + Vector(body_offsets[vertex.index]) / 16
         for sample in samples:
             if not weights:
-                weights = sample(vertex.co)
+                found = sample(place)
+                weights = [(bone, weight) for bone, weight, _, _ in found]
+                total = sum(w for _, w in weights)
+                if found and anchors is not None:
+                    held = [[(a - place) * 16, b * 16] for _, _, a, b in found]
+                    rest = -sum((w / total * a for (_, w), (a, _) in zip(weights, held)), Vector((0, 0, 0)))
+                    held_by[vertex.index] = len(anchors["places"])
+                    anchors["bones"].append([bone for bone, _ in weights])
+                    anchors["rests"].append([round(v, 5) + 0. for v in rest])
+                    anchors["places"].append([round(v, 5) + 0. for a, b in held for v in (*a, *b)])
         cache[vertex.index] = weights
     for index, weights in enumerate((evaluated and blended_weights(obj, indices, len(mesh.vertices))) or []):
         if weights:
@@ -988,7 +1203,7 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
             values[:, :, 3:] = uvs.transpose(1, 0, 2) * (1, -1)
         values = np.rint(values * 10000).astype(np.int32)
         moving = (np.abs(values) > 10).any(axis=(1, 2))
-        if name == "Mouth Control":
+        if name == "Mouth Control" and not grid["turning"]:
             # Keep neutral vertices whose weights must still follow the head
             attached = np.array([any(g.group in mouth and g.weight > 0 for g in v.groups)
                                  for v in mesh.vertices], dtype=bool)
@@ -1015,12 +1230,23 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
             loop = mesh.loops[i]
             vertex = mesh.vertices[loop.vertex_index]
             pos = clamped(relative @ vertex.co, box) * 16
-            if body_offsets and not final and len(body_offsets) == len(mesh.vertices):
-                pos = pos + body_offsets[vertex.index]
+            if body_offsets is not None and not final and len(body_offsets) == len(mesh.vertices):
+                pos = pos + Vector(body_offsets[vertex.index])
+            for shape, offsets in changes:
+                if len(offsets) != len(mesh.vertices):
+                    continue
+                offset = tuple(round(float(v), 4) + 0. for v in offsets[vertex.index])
+                if any(offset):
+                    slot = shape["known"].setdefault(offset, len(shape["known"]))
+                    shape["corners"].append(first_corner)
+                    shape["slots"].append(slot)
             normal = (normals @ loop.normal).normalized()
             u, v = baked[i] if len(baked) else uv.data[i].uv if uv else (0, 0)
             weights = cache[vertex.index]
             total = sum(w for _, w in weights)
+            if vertex.index in held_by:
+                anchors["corners"].append(first_corner)
+                anchors["slots"].append(held_by[vertex.index])
             for morph, loop_slots in active:
                 slot = loop_slots.get(i)
                 if slot is not None:
@@ -1109,13 +1335,11 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
             if p.name.startswith(prefix) for c in p.constraints)))
         tracks[target]["rig_mode_target"] = tracks[target]["id"]
         tracks[target]["rig_mode_role"] = 3
-        tracks[target]["rig_mode_gizmo_hidden"] = not bool(arm[key])
         for i, role in ((upper, 2), (lower, 2), (pole, 1), (roll, 1)):
             if i < 0:
                 continue
             tracks[i]["rig_mode_target"] = tracks[target]["id"]
             tracks[i]["rig_mode_role"] = role
-            tracks[i]["rig_mode_hidden"] = bool(arm[key]) != (role == 1)
         hand = [i for i,b in enumerate(bones) if prefix.endswith("Arm") and any(p.name == prefix+" Tweak 6" for p in b.parent_recursive)]
         # Closest reach comes from the rig's elbow or knee limit
         bend = math.pi
@@ -1333,9 +1557,16 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
                 teeth = dict(follow=constraint.influence, lip=automatic("Mouth Lower"), upper=automatic("Teeth Upper M"))
     return dict(chains=chains, face=face_bones, drivers=drivers, mouth_segments=mouth_segments, teeth=teeth,
                 facial_mappings=facial_mappings,
+                spine_ease=bendy_ease(arm),
                 head=index.get("Head",-1), squish=index.get("Head Squish",-1),
                 chest=index.get("Body Top Bend",-1), torso=index.get("Body Bendy",-1))
 
+
+
+def bendy_ease(arm):
+    """Strength of the torso curve at both ends, the handles of its bendy bone."""
+    pose = arm.pose.bones.get("Body Bendy")
+    return [pose.bone.bbone_easein + pose.bbone_easein, pose.bone.bbone_easeout + pose.bbone_easeout] if pose else []
 
 
 def live_bones(tracks, parents, used, profile, grids):
@@ -1717,8 +1948,8 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         objects += [o for o in arm.children_recursive
                                     if o.name in LASH_STYLES and o not in objects]
                     face = {o for o in objects if head_mesh(o, arm)}
-                shaped = (body_shape_offsets(arm, [o for o in objects if o not in face])
-                          if arm.get("face_rig") else {})
+                shaped, changes = (body_shapes(arm, [o for o in objects if o not in face])
+                                   if arm.get("face_rig") else ({}, {}))
                 # The viewport level leaves the lips polygonal
                 for obj in face:
                     for mod in obj.modifiers:
@@ -1733,6 +1964,10 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                     # changes how far the rig blinks
                     show_all_lashes(objects)
                     bpy.context.view_layer.update()
+                if hierarchy and arm.get("face_rig"):
+                    changes["head_squish"] = head_shapes(arm, face)
+                anchors = dict(corners=[], slots=[], bones=[], rests=[], places=[])
+                shapes = {key: dict(key=key, corners=[], slots=[], known={}) for key in changes}
                 first_corner = 0
                 material_groups, shared_textures = {}, {}
                 eye_groups, eye_count = [], 0
@@ -1785,7 +2020,11 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                     associated.append(mesh_data(obj, arm, indices, stream, materials, textures, used,
                                                 material_groups, obj in face,
                                                 grids, first_corner, boxes.get(obj), projection,
-                                                shaped.get(obj.name)))
+                                                shaped.get(obj.name),
+                                                [(shapes[key], moved[obj.name]) for key, moved in changes.items()
+                                                 if hierarchy and obj.name in moved],
+                                                anchors if hierarchy and arm.get("face_rig") else None,
+                                                indices.get("Body Bendy", -1)))
                     first_corner += associated[-1]["triangles"] * 3
                 if face:
                     warnings.add("Ice Cube facial materials are exported as separate textures; Blender drivers and constraints are approximated.")
@@ -1793,7 +2032,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 warnings.add("Actions and constraints are omitted. Bones start at rest.")
             profile = control_profile(arm, bones, tracks[-len(bones):], used,
                                       bool(arm.get("face_rig")), fingers) if hierarchy else {}
-            if fingers and profile:
+            if profile:
                 profile["constraints"] = fingers
                 names = [b.name for b in bones]
                 profile["parents"] = [names.index(b.parent.name) if b.parent else -1 for b in bones]
@@ -1819,6 +2058,33 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         start = end
                     styles["lashes"].update(ranges=ranges, default=int(arm.get("eyelashes", 0)))
                 profile["styles"] = styles
+            properties = []
+            if profile.get("chains"):
+                record_folds(arm, profile["chains"], bones)
+                for chain in profile["chains"]:
+                    prefix = bones[chain["upper"]].name[:-len(" Upper FK")]
+                    still, wide = arm_shift(arm, bones[chain["base"]]) if "Arm" in prefix else ([0.]*3, [0.]*3)
+                    chain.update(influence=len(properties), shift=still, shift_width=wide)
+                    value = min(max(float(arm[prefix.lower().replace(" ", "_") + "_ik"]), 0.), 1.)
+                    properties.append(dict(name=prefix + " IK influence", low=0, high=1, initial=value, step=.01,
+                                           target=tracks[len(tracks) - len(bones) + chain["target"]]["id"]))
+                if meshes and arm.get("face_rig"):
+                    owners = {i: number for number, chain in enumerate(profile["chains"])
+                              for i in (*chain["spline"], chain["tip"])}
+                    limbs = [next((owners[i] for i in slot if i in owners), -1) for slot in anchors.pop("bones")]
+                    profile["anchors"] = dict(anchors, limbs=limbs)
+                    profile["shapes"] = []
+                    for key, shape in shapes.items():
+                        if not shape["corners"] and key != "upper_body_width":
+                            continue
+                        offsets = [list(offset) for offset in shape.pop("known")]
+                        shape.update(offsets=offsets)
+                        if key in BODY_SHAPES:
+                            shape["property"] = len(properties)
+                            properties.append(dict(key=key, name=BODY_SHAPES[key][0], low=0, high=BODY_SHAPES[key][1],
+                                                   initial=float(arm[key]), step=.01))
+                        profile["shapes"].append(shape)
+                profile["properties"] = properties
             grids = [(name, grid) for name, grid, _ in grids if grid["corners"]]
             corners = stream.getvalue()
             if profile.get("chains"):
@@ -1834,13 +2100,23 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 if "parents" in profile:
                     profile["parents"] = [order.get(parents[i], -1) for i in kept]
                 bones, binds, metadata = ([items[i] for i in kept] for items in (bones, binds, metadata))
+            for i, value in enumerate(properties):
+                # The horizontal position of these tracks is the value
+                track = timeline(value["name"], root["id"], -1, template, Matrix.Identity(4))
+                keys = {"POS_X": value["initial"]} if value["initial"] else {}
+                if "target" in value:
+                    # Switching a limb takes effect at once unless the transition says otherwise
+                    keys["TRANSITION"] = "instant"
+                    track["rig_mode_target"] = value.pop("target")
+                track.update(rig_index=len(bones) + i, rig_length=0, rig_control=True, rig_mode_role=4, keyframes={"0": keys})
+                tracks.append(track)
             with (folder / f"{number}.bin").open("wb") as output:
                 output.write(struct.pack("<4sI", b"MIR2", len(bones)))
                 output.write(b"".join(binds))
                 output.write(corners)
             for name, grid in grids:
                 weighted = grid.pop("bones")
-                if name == "Mouth Control":
+                if name == "Mouth Control" and not grid["turning"]:
                     # Jaw bones are constrained to Head, outside its hierarchy.
                     grid["follow"] = sorted(i for i in weighted if bones[i].name != "Head"
                         and not any(p.name == "Head" for p in bones[i].parent_recursive))

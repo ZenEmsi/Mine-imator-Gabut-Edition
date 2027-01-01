@@ -153,6 +153,27 @@ int main()
     QJsonObject limb{{"upper",0},{"lower",1},{"target",2},{"pole",3},
                      {"end",4},{"tip",11},{"twist",5},{"base",6},{"root",7},{"ik",true},
                      {"spline",QJsonArray{8,9,10}}};
+    // New rigs use a keyable influence. Old rigs below keep their fixed mode.
+    {
+        Rig keyed;
+        auto chain=limb;
+        chain["influence"]=0;
+        QJsonObject prop{{"key","arm_ik"},{"low",0},{"high",1},{"initial",0},{"step",.01}};
+        keyed.load(QJsonObject{{"chains",QJsonArray{chain}},{"properties",QJsonArray{prop}}},bind);
+        if (!keyed.shown(0) || keyed.shown(2) || keyed.shown(3)) return 51;
+        keyed.setProperty(0,.5);
+        if (!keyed.shown(0) || !keyed.shown(2) || !keyed.shown(3)) return 52;
+        keyed.setProperty(0,1);
+        if (keyed.shown(0) || !keyed.shown(2) || !keyed.shown(3)) return 53;
+        QVector<Mat> positions(12);
+        positions[2].translate(-1,0,0);
+        keyed.evaluate(positions,Mat());
+        Mat upper,lower;
+        if (!keyed.limbPose(2,0,upper) || !keyed.limbPose(2,1,lower)) return 54;
+        const Mat fkLower=upper*bind[1].inverted()*lower*bind[1];
+        if ((fkLower.map(V(2,0,0))-V(1,0,0)).length()>.001f) return 55;
+        std::puts("PASS keyed IK/FK visibility and hand position after conversion to FK");
+    }
     Rig rig;
     rig.load(QJsonObject{{"chains",QJsonArray{limb}}},bind);
     if (rig.limbs.size()!=1) return 1;

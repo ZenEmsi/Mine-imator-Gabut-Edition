@@ -50,7 +50,8 @@ function app_update_tl_edit_select()
 		if (rigowner != null)
 		{
 			frame_editor.ice_panel.enabled = rig_find_bone(rigowner, "Face Panel") != null && rig_find_bone(rigowner, "Mouth Control") != null
-			frame_editor.rig_panel.enabled = rig_has_properties(rigowner)
+			// The Ice Cube panel has its own places for the properties
+			frame_editor.rig_panel.enabled = !frame_editor.ice_panel.enabled && rig_has_properties(rigowner)
 		}
 	}
 

@@ -188,8 +188,8 @@ def check_ik_wires_in_fk_mode():
     assert tracks[target]["rig_stretch"] is False
     assert tracks[target]["rig_wire"]
     assert tracks[pole]["rig_wire"]
-    assert tracks[target]["rig_mode_gizmo_hidden"] is True
-    assert tracks[pole]["rig_mode_hidden"] is True
+    # The influence of the limb decides at every frame which handles are drawn
+    assert not any("rig_mode_hidden" in t or "rig_mode_gizmo_hidden" in t for t in tracks)
     arm["left_arm_stretch"] = 1.0
     processor["control_profile"](arm, ordered, tracks, used)
     assert tracks[target]["rig_stretch"] is True

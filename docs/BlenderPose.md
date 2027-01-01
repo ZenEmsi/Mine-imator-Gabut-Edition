@@ -14,6 +14,16 @@ rig_skin and rig_metadata are base64 text. Data starting with MIZ1 is followed b
 
 BlenderSkin.hpp merges equal triangle corners when a rig is loaded. Each material remembers the bones, spine sections, facial shapes and styles it depends on and is only rebuilt when one of them changes relative to the rig. Moving the rig as a whole rebuilds nothing.
 
+## Ice Cube properties
+
+Ice Cube rigs have tracks with rig_mode_role 4 after their bones, whose horizontal position is a value. One per limb blends it from FK (0) to IK (1) and refers to the IK target with rig_mode_target, the others are body settings. rig_metadata lists them in controls.properties. The influence tracks start with the instant transition, so a limb changes at its keyframe. Earlier projects have no such tracks and keep the mode stored in rig_solver.
+
+blender_limb and blender_limb_pose give the controls of the other system and the channels that put them where the limb is, which action_rig_limb uses to switch a limb without moving it. A stretched leg with a turned foot, or a knee bent sideways, cannot be expressed by the other system exactly.
+
+- controls.shapes holds how much one unit of a body setting, or a fully stretched head or torso, moves mesh corners before skinning.
+- controls.anchors holds where every bone grips a point inside a lattice. Blender moves the lattice points, not the mesh, so each bone turns the point around a place of its own.
+- fold in every chain holds the places of the spline bones and the strength of the crease correction for angles of the elbow or knee, relative to a plain hinge.
+
 ## Rigs with their own controls
 
 Every armature that is not an Ice Cube rig is exported with what moves it and evaluated again in the editor. Armatures that only help an Ice Cube rig are left out.

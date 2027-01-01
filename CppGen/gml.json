@@ -411,6 +411,8 @@
         "blender_evaluate": { "return": "bool", "args": ["int","matrix"] },
         "blender_bone": { "return": "matrix", "args": ["int","int","int","matrix"] },
         "blender_property": { "return": "real", "args": ["int","int","int"] },
+        "blender_limb": { "return": "int", "args": ["int","int","int"] },
+        "blender_limb_pose": { "return": "matrix", "args": ["int","int","int"] },
         "blender_skin_material": { "return": "bool", "args": ["int","int"] },
         "blender_buffer": { "return": "int", "args": ["int","matrix","int"] },
         "blender_release": { "return": "void", "args": ["int"] },

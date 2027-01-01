@@ -24,13 +24,13 @@ struct BlenderSkin
         QVector<Vertex> vertices;   // Output of the last rebuild
         QVector<quint32> indices;   // Visible triangles of those vertices
 
-        struct Point { V position; int first, count; };
+        struct Point { V position; int first, count, shape, shapes, anchor; };
         struct Node { V normal; float u, v; int point, morph, morphs, plane; };
         struct Triangle { quint32 node[3]; int lash; };
         QVector<Point> points;
         QVector<Node> nodes;
         QVector<Triangle> triangles;
-        QVector<int> bones, grids;  // Everything that can move this material
+        QVector<int> bones, grids, shapes, limbs; // Everything that can move this material
         QVector<float> state;       // Values of the above at the last rebuild
         bool teeth=false, tongue=false, eyes=false, lashes=false, head=false, torso=false;
         int lash=-1;
@@ -67,7 +67,9 @@ struct BlenderSkin
     {
         BlenderSkin skin;
         if (bytes.startsWith("MIR3")) return skin.load(bytes,metadata) ? skin.bind.size() : 0;
-        return skin.read(bytes) ? skin.bind.size() : 0;
+        if (!skin.read(bytes)) return 0;
+        const auto profile=QJsonDocument::fromJson(metadata).object()["controls"].toObject();
+        return skin.bind.size()+profile["properties"].toArray().size();
     }
 
     bool load(const QByteArray& bytes, const QByteArray& metadata)
@@ -79,10 +81,16 @@ struct BlenderSkin
         const auto profile=doc["controls"].toObject();
         controls.load(profile,bind);
         findParts(doc["meshes"].toArray(),profile);
+        loadAnchors(profile["anchors"].toObject());
         build();
         // Only the shared vertices are needed from here on
         corners=QVector<Corner>();
+        anchorCorners.clear();
         controls.uvCorners.clear();
+        for (auto& shape : controls.shapes) {
+            shape.corners.clear();
+            shape.offsets.clear();
+        }
         controls.mouthGrid.morphCorners.clear();
         for (auto& grid : controls.expressions) grid.morphCorners.clear();
         valid=!groups.isEmpty();
@@ -164,8 +172,9 @@ struct BlenderSkin
     // Keyed value of a property. Returns whether it is a new one
     bool setProperty(int index, double value)
     {
+        if (!evaluated) return controls.setProperty(index-bind.size(),value);
         const int i=index-graph.bones.size();
-        if (!evaluated || i<0 || i>=graph.properties.size() || graph.propertyValues[i]==value) return false;
+        if (i<0 || i>=graph.properties.size() || graph.propertyValues[i]==value) return false;
         graph.propertyValues[i]=value;
         return true;
     }
@@ -223,10 +232,16 @@ private:
         int material, first, count;
     };
     struct Morph { int grid, slot; };
+    struct Change { int shape; V offset; };
+    // Where the bones hold a point that a lattice moves, relative to the point
+    struct Anchor { int limb; V rest; QVector<QPair<V,V>> places; };
+    QVector<Anchor> anchors;
+    QHash<int,int> anchorCorners;
     struct Blend { V position; float normal[9]; };
     QVector<Corner> corners;
     QVector<QPair<int,float>> weights;
     QVector<Morph> morphs;
+    QVector<Change> changes;
     QVector<Mat> palette;
     QVector<QMatrix3x3> normals;
     QVector<Blend> blends;
@@ -311,6 +326,28 @@ private:
                 if (teethGroups.contains(c.material)) teethBounds.include(c.position);
     }
 
+    void loadAnchors(const QJsonObject& data)
+    {
+        const auto limbs=data["limbs"].toArray(), rests=data["rests"].toArray(), places=data["places"].toArray();
+        const auto owners=data["corners"].toArray(), slots_=data["slots"].toArray();
+        if (limbs.size()!=places.size() || rests.size()!=places.size() || owners.size()!=slots_.size()) return;
+        for (int i=0; i<places.size(); ++i) {
+            const auto row=places[i].toArray();
+            const int limb=limbs[i].toInt(-1);
+            Anchor anchor{limb<controls.limbs.size() ? limb : -1,BlenderControls::vector3(rests[i]),{}};
+            for (int k=0; k+5<row.size(); k+=6) {
+                auto at=[&](int j) { return V(row[j].toDouble(),row[j+1].toDouble(),row[j+2].toDouble()); };
+                anchor.places.append(qMakePair(at(k),at(k+3)));
+            }
+            anchors.append(anchor);
+        }
+        for (int i=0; i<owners.size(); ++i) {
+            const int corner=owners[i].toInt(-1), slot=slots_[i].toInt(-1);
+            if (corner<0 || corner>=corners.size() || slot<0 || slot>=anchors.size()) continue;
+            if (anchors[slot].places.size()==corners[corner].count) anchorCorners.insert(corner,slot);
+        }
+    }
+
     // Merge equal corners and note what each material depends on
     void build()
     {
@@ -327,7 +364,7 @@ private:
             group.head=group.teeth || (group.tongue && controls.head>=0);
             groups.append(group);
         }
-        struct Lookup { QHash<QByteArray,int> points, nodes; QSet<int> bones, grids; };
+        struct Lookup { QHash<QByteArray,int> points, nodes; QSet<int> bones, grids, shapes, limbs; };
         QVector<Lookup> lookup(groups.size());
         auto put=[](QByteArray& key, const void* data, int size) {
             key.append(static_cast<const char*>(data),size);
@@ -347,11 +384,27 @@ private:
                     if (weights[j].first==controls.torso) group.torso=true;
                     seen.bones.insert(weights[j].first);
                 }
+                const int anchor=anchorCorners.value(i+k,-1);
+                if (anchor>=0) {
+                    const Anchor& held=anchors[anchor];
+                    put(key,&held.rest,sizeof(V));
+                    for (const auto& place : held.places) put(key,&place,sizeof(place));
+                    if (held.limb>=0) seen.limbs.insert(held.limb);
+                }
+                const int firstChange=changes.size();
+                for (int j=0; j<controls.shapes.size(); ++j) {
+                    const auto& shape=controls.shapes[j];
+                    const auto slot=shape.corners.constFind(i+k);
+                    if (slot==shape.corners.constEnd()) continue;
+                    changes.append(Change{j,shape.offsets[slot.value()]});
+                    put(key,&changes.last(),sizeof(Change));
+                    seen.shapes.insert(j);
+                }
                 auto point=seen.points.constFind(key);
                 if (point==seen.points.constEnd()) {
                     point=seen.points.insert(key,group.points.size());
-                    group.points.append(Group::Point{c.position,c.first,c.count});
-                }
+                    group.points.append(Group::Point{c.position,c.first,c.count,firstChange,changes.size()-firstChange,anchor});
+                } else changes.resize(firstChange);
                 int plane=-1;
                 if (!group.tongue && controls.head>=0) plane=controls.uvCorners.value(i+k,-1);
                 const int firstMorph=morphs.size();
@@ -387,6 +440,8 @@ private:
         for (int i=0; i<groups.size(); ++i) {
             Group& group=groups[i];
             for (int bone : qAsConst(lookup[i].bones)) group.bones.append(bone);
+            for (int shape : qAsConst(lookup[i].shapes)) group.shapes.append(shape);
+            for (int limb : qAsConst(lookup[i].limbs)) group.limbs.append(limb);
             for (int g : qAsConst(lookup[i].grids)) {
                 group.grids.append(g);
                 if (!group.bones.contains(grid(g).morphHead)) group.bones.append(grid(g).morphHead);
@@ -416,6 +471,8 @@ private:
                 state.append(grid(g).shut[0]);
                 state.append(grid(g).shut[1]);
             }
+        for (int shape : qAsConst(group.shapes)) state.append(controls.shapes[shape].value);
+        for (int limb : qAsConst(group.limbs)) state.append(controls.limbs[limb].crease);
         if (group.eyes) state.append(float(controls.eyeChoice.value));
         if (group.lashes) state.append(float(controls.shownLash()));
         // Unweighted materials have no dependencies but still need a first upload
@@ -446,8 +503,15 @@ private:
         const bool bend=group.torso && !controls.spine.isEmpty();
         for (int i=0; i<group.points.size(); ++i) {
             const auto& point=group.points[i];
+            V p=point.position;
+            for (int j=point.shape; j<point.shape+point.shapes; ++j)
+                p+=changes[j].offset*controls.shapes[changes[j].shape].value;
             float m[16]={}, n[9]={};
+            const Anchor* held=point.anchor>=0 ? &anchors[point.anchor] : nullptr;
+            const float crease=held && held->limb>=0 ? controls.limbs[held->limb].crease : 0.f;
+            V drawn=held ? held->rest : V(), place;
             auto mix=[&](const Mat& bone, const QMatrix3x3& normal, float weight) {
+                if (held) drawn+=bone.mapVector(place)*weight;
                 const float* a=bone.constData();
                 const float* b=normal.constData();
                 for (int k=0; k<16; ++k) m[k]+=a[k]*weight;
@@ -456,17 +520,17 @@ private:
             if (!point.count) mix(Mat(),QMatrix3x3(),1);
             for (int j=point.first; j<point.first+point.count; ++j) {
                 const auto& weight=weights[j];
+                if (held) place=held->places[j-point.first].first+held->places[j-point.first].second*crease;
                 if (bend && weight.first==controls.torso) {
-                    const float row=controls.spineRow(point.position);
+                    const float row=controls.spineRow(p+place);
                     const int lower=int(row);
                     for (int k=lower; k<=qMin(lower+1,32); ++k)
                         mix(controls.spine[k],controls.spineNormals[k],weight.second*(1.f-std::abs(row-k)));
                 } else mix(palette[weight.first],normals[weight.first],weight.second);
             }
-            const V& p=point.position;
             blends[i].position=V(m[0]*p.x()+m[4]*p.y()+m[8]*p.z()+m[12],
                                  m[1]*p.x()+m[5]*p.y()+m[9]*p.z()+m[13],
-                                 m[2]*p.x()+m[6]*p.y()+m[10]*p.z()+m[14]);
+                                 m[2]*p.x()+m[6]*p.y()+m[10]*p.z()+m[14])+drawn;
             std::memcpy(blends[i].normal,n,sizeof(n));
         }
         const Mat head=group.head ? palette[controls.head] : Mat();

@@ -15,6 +15,117 @@ function rig_detail_hidden(track)
     return ownertrack != null && !ownertrack.rig_details
 }
 
+/// Track whose horizontal position blends a limb from FK to IK. Rigs of earlier
+/// versions have a fixed mode instead
+function rig_influence_track(target)
+{
+	var roottrack = rig_root_for(target);
+	if (roottrack = null)
+		return null
+	for (var i = 0; i < ds_list_size(roottrack.tree_list); i++)
+	{
+		var child = roottrack.tree_list[|i];
+		if (child.rig_mode_role = 4 && child.rig_mode_target = target.save_id)
+			return child
+	}
+	return null
+}
+
+function rig_index_track(track, index)
+{
+	if (track.rig_index = index)
+		return track
+	for (var i = 0; i < ds_list_size(track.tree_list); i++)
+	{
+		var found = rig_index_track(track.tree_list[|i], index);
+		if (found != null)
+			return found
+	}
+	return null
+}
+
+// Whether a limb currently uses its IK controls
+function rig_limb_uses_ik(target)
+{
+	var influence = rig_influence_track(target);
+	if (influence != null)
+		return influence.value[e_value.POS_X] >= 0.5
+	return target.rig_solver = 2 || (target.rig_solver = 0 && target.rig_ik_default)
+}
+
+/// Switches a limb at the marker. The controls of the other system are placed
+/// where the limb is, so that the pose stays as it was
+function action_rig_limb(useik, target)
+{
+	var roottrack = rig_root_for(target);
+	var influence = rig_influence_track(target);
+	if (roottrack = null || influence = null || !blender_begin(roottrack, roottrack.rig_skin, roottrack.rig_metadata))
+		return 0
+
+	var bones = ds_map_create();
+	var posx, posy, posz, rotx, roty, rotz, scax, scay, scaz;
+	posx = ds_map_create()
+	posy = ds_map_create()
+	posz = ds_map_create()
+	rotx = ds_map_create()
+	roty = ds_map_create()
+	rotz = ds_map_create()
+	scax = ds_map_create()
+	scay = ds_map_create()
+	scaz = ds_map_create()
+
+	// Upper, lower and hand or foot for FK, target and pole for IK
+	var first, last;
+	first = useik ? 3 : 0
+	last = useik ? 4 : 2
+	for (var part = first; part <= last; part++)
+	{
+		var index = blender_limb(roottrack, target.rig_index, part);
+		if (index < 0)
+			continue
+		var bone = rig_index_track(roottrack, index);
+		if (bone = null)
+			continue
+		var pose = blender_limb_pose(roottrack, target.rig_index, part);
+		bones[?bone.id] = true
+		posx[?bone.id] = pose[0]
+		posy[?bone.id] = pose[1]
+		posz[?bone.id] = pose[2]
+		// Turn the short way from the current angles
+		rotx[?bone.id] = bone.value[e_value.ROT_X] + angle_difference_fix(pose[4], bone.value[e_value.ROT_X])
+		roty[?bone.id] = bone.value[e_value.ROT_Y] + angle_difference_fix(pose[5], bone.value[e_value.ROT_Y])
+		rotz[?bone.id] = bone.value[e_value.ROT_Z] + angle_difference_fix(pose[6], bone.value[e_value.ROT_Z])
+		scax[?bone.id] = pose[8]
+		scay[?bone.id] = pose[9]
+		scaz[?bone.id] = pose[10]
+	}
+	bones[?influence.id] = true
+	posx[?influence.id] = useik ? 1 : 0
+
+	tl_value_set_start(action_rig_limb, false, true, roottrack, bones)
+	rig_face_preset_channel(e_value.POS_X, posx)
+	rig_face_preset_channel(e_value.POS_Y, posy)
+	rig_face_preset_channel(e_value.POS_Z, posz)
+	rig_face_preset_channel(e_value.ROT_X, rotx)
+	rig_face_preset_channel(e_value.ROT_Y, roty)
+	rig_face_preset_channel(e_value.ROT_Z, rotz)
+	rig_face_preset_channel(e_value.SCA_X, scax)
+	rig_face_preset_channel(e_value.SCA_Y, scay)
+	rig_face_preset_channel(e_value.SCA_Z, scaz)
+	tl_value_set_done()
+
+	ds_map_destroy(bones)
+	ds_map_destroy(posx)
+	ds_map_destroy(posy)
+	ds_map_destroy(posz)
+	ds_map_destroy(rotx)
+	ds_map_destroy(roty)
+	ds_map_destroy(rotz)
+	ds_map_destroy(scax)
+	ds_map_destroy(scay)
+	ds_map_destroy(scaz)
+}
+
 function rig_mode_apply(track, targetid, useik)
 {
 	if (track.rig_mode_target = targetid && track.rig_mode_role > 0)
@@ -54,6 +165,11 @@ function action_rig_mode(mode, target = null)
 		mode_track = save_id_find(tl_edit.rig_mode_target)
 	if (mode_track = null || mode_track = noone)
 		return 0
+	if (!history_undo && !history_redo && rig_influence_track(mode_track) != null)
+	{
+		action_rig_limb(mode = 2, mode_track)
+		return 0
+	}
 
 	if (history_undo || history_redo)
 	{
@@ -409,14 +525,25 @@ function ice_limb(roottrack, prefix, caption)
 	if (target = null || target.rig_solver < 0)
 		return 0
 	var mode = target.rig_solver
-	var useik = mode = 2 || (mode = 0 && target.rig_ik_default)
+	var useik = rig_limb_uses_ik(target)
+	var influence = rig_influence_track(target)
 	var stretch = target.rig_stretch > 0
 	tab_control_togglebutton()
-	togglebutton_add("icauto", null, [target, 0], mode = 0, action_ice_limb)
-	togglebutton_add("icfk", null, [target, 1], mode = 1, action_ice_limb)
-	togglebutton_add("icik", null, [target, 2], mode = 2, action_ice_limb)
+	if (influence = null)
+	{
+		togglebutton_add("icauto", null, [target, 0], mode = 0, action_ice_limb)
+		togglebutton_add("icfk", null, [target, 1], mode = 1, action_ice_limb)
+		togglebutton_add("icik", null, [target, 2], mode = 2, action_ice_limb)
+	}
+	else
+	{
+		togglebutton_add("icfk", null, [target, 1], !useik, action_ice_limb)
+		togglebutton_add("icik", null, [target, 2], useik, action_ice_limb)
+	}
 	draw_togglebutton(caption, dx, dy)
 	tab_next()
+	if (influence != null)
+		rig_property_draw(roottrack, influence)
 	tab_control(ui_large_height)
 	if (useik)
 	{
@@ -443,6 +570,7 @@ function action_ice_limb(choice)
 
 function ice_workflow(roottrack)
 {
+	tab.rig_panel.property_index = 0
 	tab_control_togglebutton()
 	togglebutton_add("icbasic", null, false, !roottrack.rig_details, action_ice_detail)
 	togglebutton_add("icall", null, true, roottrack.rig_details, action_ice_detail)
@@ -512,8 +640,30 @@ function ice_workflow(roottrack)
 	tab_next()
 }
 
+// Sliders of the body, which earlier rigs do not have
+function ice_shapes(roottrack)
+{
+	tab.rig_panel.property_index = 0
+	for (var i = 0; i < ds_list_size(roottrack.tree_list); i++)
+	{
+		var track = roottrack.tree_list[|i];
+		if (track.rig_mode_role = 4 && track.rig_mode_target = "")
+			rig_property_draw(roottrack, track)
+	}
+}
+
+function ice_has_shapes(roottrack)
+{
+	for (var i = 0; i < ds_list_size(roottrack.tree_list); i++)
+		if (roottrack.tree_list[|i].rig_mode_role = 4 && roottrack.tree_list[|i].rig_mode_target = "")
+			return true
+	return false
+}
+
 function ice_style(roottrack)
 {
+	if (ice_has_shapes(roottrack) && ice_section("icshape"))
+		ice_shapes(roottrack)
 	var bone = rig_find_bone(roottrack, "Face Panel")
 	if (bone != null && ice_section("iclook"))
 	{
@@ -837,7 +987,7 @@ function tab_frame_editor_transform()
 		if (mode_track != null && mode_track != noone && mode_track.rig_solver >= 0)
 		{
 			dy += 24
-			var limb_ik = mode_track.rig_solver = 2 || (mode_track.rig_solver = 0 && mode_track.rig_ik_default)
+			var limb_ik = rig_limb_uses_ik(mode_track)
 			var modename = limb_ik ? "IK (switch to FK)" : "FK (switch to IK)"
 			draw_button_text("Limb mode: " + modename, dx, dy, action_rig_mode, limb_ik ? 1 : 2)
 			dy += 24

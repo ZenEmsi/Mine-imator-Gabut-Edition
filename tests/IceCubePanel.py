@@ -103,12 +103,33 @@ with tempfile.TemporaryDirectory() as folder:
         start = end
     arm = bpy.data.objects["Ice Cube"]
     body = [bpy.data.objects[n] for n in ("Body", "Body Outer")]
+    controls = rig["controls"]
+    tracks = [t for t in doc["timelines"] if t.get("rig_mode_role") == 4]
+    assert [t["name"] for t in tracks] == [p["name"] for p in controls["properties"]]
+    assert [t["rig_index"] for t in tracks] == list(range(len(rig["bones"]), len(rig["bones"]) + len(tracks)))
+    for chain in controls["chains"]:
+        track = tracks[chain["influence"]]
+        target = next(t for t in doc["timelines"] if t["id"] == track["rig_mode_target"])
+        assert target["name"] == rig["bones"][chain["target"]]["name"]
+        assert track["keyframes"]["0"]["TRANSITION"] == "instant"
+        fold = chain["fold"]
+        assert len(fold["angles"]) == len(fold["places"]) == len(fold["fixes"]) and max(fold["fixes"]) > .5
+        # Wide arms stay where they are, the others move by half a pixel
+        name = rig["bones"][chain["upper"]]["name"]
+        assert abs(sum(abs(v) for v in chain["shift"]) - (.8 if "Arm" in name else 0)) < .001
+    assert {s["key"] for s in controls["shapes"] if s["corners"]} == set(processor["BODY_SHAPES"])
+    anchors = controls["anchors"]
+    assert len(anchors["rests"]) == len(anchors["places"]) == len(anchors["limbs"])
+    assert len(anchors["corners"]) == len(anchors["slots"]) and {0, 1, 2, 3} <= set(anchors["limbs"])
     for key in processor["BODY_SHAPES"]:
         arm["breast_size"] = .6 if key == "breast_angle" else 0.
-        before = processor["body_shape_offsets"](arm, body)
+        before, changes = processor["body_shapes"](arm, body)
         arm[key] = .8
-        after = processor["body_shape_offsets"](arm, body)
-        assert all(o.name in after and before.get(o.name) != after[o.name] for o in body), key
+        after, _ = processor["body_shapes"](arm, body)
+        for o in body:
+            base = before.get(o.name, 0)
+            assert abs(after[o.name] - base).max() > .01, key
+            assert abs(after[o.name] - base - changes[key][o.name] * .8).max() < .15, key
         arm[key] = 0.
         arm["breast_size"] = 0.
     print("PASS Ice Cube body shapes, eye styles, blinking lashes and IK locks")

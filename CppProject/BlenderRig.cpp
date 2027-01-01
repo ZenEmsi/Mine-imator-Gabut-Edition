@@ -294,8 +294,20 @@ StringType blender_import(StringType filename, StringType snapshot)
     // Ice Cube panel settings change which geometry gets exported, so they are
     // chosen here. "From file" keeps the value saved in the .blend
     auto* panelBox=new QGroupBox("Ice Cube settings");
-    auto* panelLayout=new QVBoxLayout(panelBox);
+    (new QVBoxLayout(panelBox))->setContentsMargins(0,0,0,0);
+    auto* panelArea=new QScrollArea;
+    panelArea->setWidgetResizable(true);
+    panelArea->setMinimumSize(340,380);
+    panelArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* panelRows=new QWidget;
+    auto* panelLayout=new QVBoxLayout(panelRows);
+    panelArea->setWidget(panelRows);
+    panelBox->layout()->addWidget(panelArea);
     layout.addWidget(panelBox);
+    auto title = [&](QString text) {
+        auto* label=new QLabel("<b>"+text+"</b>");
+        panelLayout->addWidget(label);
+    };
     QObject::connect(&meshes,&QCheckBox::toggled,panelBox,&QWidget::setEnabled);
     QVector<QPair<QString,QComboBox*>> panel;
     auto choice = [&](QString label, QString key, QStringList names) {
@@ -309,21 +321,12 @@ StringType blender_import(StringType filename, StringType snapshot)
         panel.append(qMakePair(key,box));
         return box;
     };
-    choice("Eyelashes","eyelashes",{"None","Standard","Andromeda","Bushy"});
-    // The bundled Ice Cube file hides the entire mesh by default
-    auto* tongue=choice("Tongue","tongue",{"Off","On"});
-    tongue->setCurrentIndex(2);
-    tongue->setToolTip("On imports the tongue mesh. From file follows the Blender visibility setting.");
-    choice("Round jaw","round_jaw",{"Off","On"});
-    choice("Left fingers","left_fingers",{"Off","On"});
-    choice("Right fingers","right_fingers",{"Off","On"});
-    choice("Arm type","arm_type",{"Wide / Steve (4x4)","Slim / Alex (4x3)","Thin (3x3)"});
     // Body shape amounts; the lowest position keeps the value saved in the .blend
     QVector<QPair<QString,QDoubleSpinBox*>> amounts;
-    auto amount = [&](QString label, QString key, double maximum) {
+    auto amount = [&](QString label, QString key, double maximum=1.0, double minimum=0.0) {
         auto* row=new QHBoxLayout;
         auto* box=new QDoubleSpinBox;
-        box->setRange(-0.05,maximum);
+        box->setRange(minimum-0.05,maximum);
         box->setSingleStep(0.05);
         box->setSpecialValueText("From file");
         box->setValue(box->minimum());
@@ -332,11 +335,65 @@ StringType blender_import(StringType filename, StringType snapshot)
         panelLayout->addLayout(row);
         amounts.append(qMakePair(key,box));
     };
+    const QStringList toggle{"Off","On"};
+    title("Body");
+    choice("Arm type","arm_type",{"Wide / Steve (4x4)","Slim / Alex (4x3)","Thin (3x3)"});
+    choice("Left fingers","left_fingers",toggle);
+    choice("Right fingers","right_fingers",toggle);
     amount("Hip size","hip",2.0);
     amount("Breast size","breast_size",1.5);
     amount("Breast angle","breast_angle",1.5);
-    amount("Upper body width","upper_body_width",1.0);
-    amount("Lower body width","lower_body_width",1.0);
+    amount("Upper body width","upper_body_width");
+    amount("Lower body width","lower_body_width");
+    amount("Bend smoothness","bend_smoothness",1.0,-0.1);
+    amount("Body bend shape","body_bend_shape");
+    choice("Body squish","body_squish",toggle);
+    choice("Minecraft scale","minecraft_accurate_scaling",toggle);
+    title("Head");
+    choice("Head squish","head_squish",toggle);
+    amount("Head taper","head_taper");
+    amount("Head bulge","head_bulge");
+    amount("Blush","blush_strength");
+    title("Eyes");
+    choice("Eyelashes","eyelashes",{"None","Standard","Andromeda","Bushy"});
+    choice("Lower eyelashes","eyelashes_lower",{"None","Standard","Bushy"});
+    amount("Eye bulge","eye_bulge");
+    amount("Eye depth","eye_depth");
+    amount("Blink position","blink_position",0.5);
+    amount("Eyebrow height","eyebrow_height",1.0,-1.0);
+    amount("Eyebrow taper","eyebrow_taper",1.0,-1.0);
+    amount("Fluid face strength","fluid_face_strength");
+    title("Mouth");
+    auto* tongue=choice("Tongue","tongue",toggle);
+    tongue->setCurrentIndex(2);
+    tongue->setToolTip("On imports the tongue mesh. From file follows the Blender visibility setting.");
+    choice("Round jaw","round_jaw",toggle);
+    amount("Jaw strength","jaw_strength");
+    amount("Jaw shape","jaw_shape");
+    amount("Mouth depth","mouth_depth",1.0,-0.65);
+    amount("Inner mouth depth","inner_mouth_depth");
+    amount("Mouth bevel","bevel_mouth_strength");
+    amount("Teeth curve","teeth_curve");
+    choice("O mouth shape","o_mouth_shape",toggle);
+    choice("Cartoon mouth","cartoon_mouth",toggle);
+    choice("Lipstick","lipstick",toggle);
+    amount("Lipstick thickness","lipstick_thickness",2.0);
+    title("Emotions");
+    choice("Eye shape","emotion_eye_shape",{"Normal","Dizzy","X","Happy","Dollar","Star","Heart"});
+    choice("Anger","emotion_anger",toggle);
+    choice("Eyebags","emotion_eyebags",toggle);
+    amount("Left tear","left_tear");
+    amount("Right tear","right_tear");
+    for (QString side : {"L","R"}) {
+        const QString name=side=="L" ? "Left " : "Right ";
+        choice(name+"eye shocked","emotion_eye_shocked_"+side,toggle);
+        choice(name+"eye lines","emotion_eye_line_"+side,toggle);
+        choice(name+"eye points","emotion_eye_point_"+side,toggle);
+        choice(name+"eyebrow shocked","emotion_eyebrow_shocked_"+side,toggle);
+        choice(name+"eyebrow lines","emotion_eyebrow_line_"+side,toggle);
+        choice(name+"upper eyebrow lines","emotion_eyebrow_line_U_"+side,toggle);
+        choice(name+"eyebrow points","emotion_eyebrow_point_"+side,toggle);
+    }
     QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
     layout.addWidget(&buttons);
     QObject::connect(&buttons,&QDialogButtonBox::accepted,&options,&QDialog::accept);
@@ -350,7 +407,7 @@ StringType blender_import(StringType filename, StringType snapshot)
         if (item.second->isEnabled() && item.second->currentIndex()>0)
             settingsPanel[item.first]=item.second->currentIndex()-1;
     for (const auto& item : qAsConst(amounts))
-        if (item.second->isEnabled() && item.second->value()>=0)
+        if (item.second->isEnabled() && item.second->value()>item.second->minimum()+0.01)
             settingsPanel[item.first]=item.second->value();
     QString script=dir.filePath("extract.py");
     if (!QFile::copy(":/BlenderRig.py",script) || !QFile::copy(":/BlenderGraph.py",dir.filePath("BlenderGraph.py")) ||
@@ -492,7 +549,42 @@ void blender_value(IntType id, IntType index, RealType value)
 BoolType blender_shown(IntType id, IntType index)
 {
     auto it=skins.find(id);
-    return it==skins.end() || !it->second.mesh.evaluated || it->second.mesh.graph.shown(int(index));
+    if (it==skins.end()) return true;
+    return it->second.mesh.evaluated ? it->second.mesh.graph.shown(int(index)) : it->second.mesh.controls.shown(int(index));
+}
+
+// Bone of an Ice Cube limb by its IK target: upper (0), lower (1), hand or
+// foot (2), target (3), pole (4) or foot roll (5). -1 when there is none
+IntType blender_limb(IntType id, IntType target, IntType part)
+{
+    auto it=skins.find(id);
+    return it==skins.end() ? IntType(-1) : IntType(it->second.mesh.controls.limbPart(int(target),int(part)));
+}
+
+// Position, rotation and scale that keep a part of a limb where it is when the
+// limb changes between IK and FK, as the first three rows of a matrix
+MatrixType blender_limb_pose(IntType id, IntType target, IntType part)
+{
+    Matrix result=Matrix::Identity();
+    for (int k=0; k<16; ++k) result.m[k]=k>=8 && k<11 ? 1 : 0;
+    auto it=skins.find(id);
+    QMatrix4x4 m;
+    if (it==skins.end() || !it->second.mesh.controls.limbPose(int(target),int(part),m)) return result;
+    double size[3];
+    for (int k=0; k<3; ++k) {
+        size[k]=m.column(k).toVector3D().length();
+        if (size[k]<1.e-6) return result;
+    }
+    auto at=[&](int row, int column) { return double(m(row,column))/size[column]; };
+    const double degrees=-57.29577951308232;
+    result.m[4]=std::asin(qBound(-1.,at(2,1),1.))*degrees;
+    result.m[5]=std::atan2(-at(2,0),at(2,2))*degrees;
+    result.m[6]=std::atan2(-at(0,1),at(1,1))*degrees;
+    for (int k=0; k<3; ++k) {
+        result.m[k]=m(k,3);
+        result.m[8+k]=size[k];
+    }
+    return result;
 }
 
 void blender_stretch(IntType id, IntType index, IntType stretch)
@@ -606,7 +698,14 @@ MatrixType blender_bone(IntType id, IntType index, IntType kind, MatrixType fall
 RealType blender_property(IntType id, IntType index, IntType what)
 {
     auto it=skins.find(id);
-    if (it==skins.end() || !it->second.mesh.evaluated) return what==0 || what==2 ? 0 : 1;
+    if (it==skins.end()) return what==0 || what==2 ? 0 : 1;
+    if (!it->second.mesh.evaluated) {
+        const auto& controls=it->second.mesh.controls;
+        const int i=int(index)-it->second.mesh.bind.size();
+        if (i<0 || i>=controls.properties.size()) return what==0 || what==2 ? 0 : 1;
+        const auto& property=controls.properties[i];
+        return what==0 ? property.low : what==1 ? property.high : what==2 ? property.initial : property.step;
+    }
     const auto& graph=it->second.mesh.graph;
     const auto property=graph.properties.value(int(index)-graph.bones.size());
     return what==0 ? property.low : what==1 ? property.high : what==2 ? property.initial : property.step;
