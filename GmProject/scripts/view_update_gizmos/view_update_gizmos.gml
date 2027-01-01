@@ -1,30 +1,22 @@
 /// @arg view
 /// @arg camera
 
-// Draw and hit-test exactly the same projected Blender control segments
-function rig_wire_lines(track, picking, mx, my)
+// Draw and hit-test exactly the same projected Blender control lines. Picking
+// stays generous enough for thin Blender pole controls at normal zoom
+function rig_wire_lines(track, roottrack, picking, mx, my)
 {
-	// Keep picking generous enough for thin Blender pole controls at normal zoom.
-	var bestdist = 12;
-	var wire = track.rig_wire;
-	var basis = track.matrix;
-	var roottrack = rig_root_for(track);
-	if (roottrack != null)
-		basis = blender_control_matrix(roottrack, track.rig_index, basis)
-	for (var k = 0; k + 5 < array_length(wire); k += 6)
-	{
-		var pa = view_shape_project(point3D_mul_matrix(point3D(wire[k], wire[k+1], wire[k+2]), basis));
-		if (point3D_project_error)
-			continue
-		var pb = view_shape_project(point3D_mul_matrix(point3D(wire[k+3], wire[k+4], wire[k+5]), basis));
-		if (point3D_project_error)
-			continue
-		if (picking)
-			bestdist = min(bestdist, point_line_distance(pa[X], pa[Y], pb[X], pb[Y], mx, my))
-		else
-			view_shape_line_draw(pa, pb)
-	}
-	return bestdist
+	return blender_wire(roottrack, track.rig_index, track.rig_wire, track.matrix, view_proj_matrix, app.content_width, app.content_height, picking, mx, my)
+}
+
+// Whether a control of a rig is left out, either as a detail or because it
+// does nothing right now
+function rig_wire_hidden(track, roottrack)
+{
+	if (track.selected)
+		return false
+	if (track.rig_tool >= 3 && track.rig_mode_role != 2 && !roottrack.rig_details)
+		return true
+	return !blender_shown(roottrack, track.rig_index)
 }
 
 function view_update_gizmos(view, cam)
@@ -82,13 +74,19 @@ function view_update_gizmos(view, cam)
 			{
 				with (obj_timeline)
 				{
+					// Most tracks of a rig never draw anything
+					if (rig_index >= 0 && (rig_helper || rig_mode_role = 4 || (rig_control && !selected && rig_mode_role != 1)))
+						continue
 					with (app)
 					{
 						var tl = other.id;
+						var rigroot = null;
+						if (tl.rig_index >= 0)
+							rigroot = rig_root_for(tl)
 						// While dragging one rig control, clear its sibling controls so
 						// the posed character remains visible. Restore them on mouse-up.
 						if (window_busy = "render/control" && tl.rig_index >= 0 &&
-							tl != tl_edit && rig_root_for(tl) = rig_root_for(tl_edit))
+							tl != tl_edit && rigroot = rig_root_for(tl_edit))
 							continue
 						if (tl.hide || tl.rig_mode_hidden || tl.rig_mode_gizmo_hidden || !tl.value_inherit[e_value.VISIBLE])
 							continue
@@ -98,13 +96,13 @@ function view_update_gizmos(view, cam)
 						else
 							draw_set_color((tl.selected || tl.parent_is_selected) ? c_white : c_controls)
 					
-						if (tl.rig_helper || tl.rig_mode_role = 4 || (!tl.selected && (rig_detail_hidden(tl) || !rig_control_shown(tl))))
+						if (rigroot != null && rig_wire_hidden(tl, rigroot))
                             continue
                         // Draw a relationship guide from the pole controller to
                         // its IK target so the pole is easy to identify in a pose.
                         if (tl.rig_mode_role = 1 && string_pos(" IK Pole", tl.name) > 0 && tl.rig_mode_target != "")
                         {
-                            var ownertrack = rig_root_for(tl);
+                            var ownertrack = rigroot;
                             var targettrack = save_id_find(tl.rig_mode_target);
                             if (ownertrack != null && targettrack != null && targettrack != noone)
                             {
@@ -127,10 +125,10 @@ function view_update_gizmos(view, cam)
 						{
 							if (tl.selected)
 								draw_set_color(c_yellow)
-							if (array_length(tl.rig_wire) > 0)
+							if (array_length(tl.rig_wire) > 0 && rigroot != null)
 							{
 								draw_set_color(tl.selected ? c_yellow : tl.rig_color)
-								rig_wire_lines(tl, false, 0, 0)
+								rig_wire_lines(tl, rigroot, false, 0, 0)
 							}
 							else
 								view_shape_bone(point3D(0), tl.rig_length, rig_bone_matrix(tl), true)
@@ -241,10 +239,12 @@ function view_update_gizmos(view, cam)
                 var pxwire = mouse_x - content_x, pywire = mouse_y - content_y;
                 with (obj_timeline)
                 {
-                    if (rig_tool <= 0 || (rig_flags & 1) || hide || lock || !value_inherit[e_value.VISIBLE] ||
-                        (!selected && (rig_detail_hidden(id) || !rig_control_shown(id))))
+                    if (rig_tool <= 0 || rig_index < 0 || (rig_flags & 1) || hide || lock || !value_inherit[e_value.VISIBLE])
                         continue
-                    var hitwire = rig_wire_lines(id, true, pxwire, pywire);
+                    var wireroot = rig_root_for(id);
+                    if (wireroot = null || rig_wire_hidden(id, wireroot))
+                        continue
+                    var hitwire = rig_wire_lines(id, wireroot, true, pxwire, pywire);
                     if (hitwire < distancewire)
                     {
                         distancewire = hitwire

@@ -27,15 +27,6 @@ function rig_bone_matrix(track)
 	return bonematrix
 }
 
-// Rigs hide controls that do nothing in their current mode
-function rig_control_shown(track)
-{
-	if (track.rig_index < 0)
-		return true
-	var roottrack = rig_root_for(track);
-	return roottrack = null || blender_shown(roottrack, track.rig_index)
-}
-
 // Move the handles of all bones to where the rig puts them. Returns whether
 // other objects are attached to the bones and have to follow
 function rig_follow_pose(rootid)

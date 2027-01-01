@@ -14,6 +14,10 @@ rig_skin and rig_metadata are base64 text. Data starting with MIZ1 is followed b
 
 BlenderSkin.hpp merges equal triangle corners when a rig is loaded. Each material remembers the bones, spine sections, facial shapes and styles it depends on and is only rebuilt when one of them changes relative to the rig. Moving the rig as a whole rebuilds nothing.
 
+## Control lines
+
+An Ice Cube rig has about 2700 control lines. blender_wire projects and draws all lines of a control at once. BlenderWire.hpp keeps them between redraws. Changing culling or other render state between lines submits every line on its own, which costs far more than the lines themselves.
+
 ## Ice Cube properties
 
 Ice Cube rigs have tracks with rig_mode_role 4 after their bones, whose horizontal position is a value. One per limb blends it from FK (0) to IK (1) and refers to the IK target with rig_mode_target, the others are body settings. rig_metadata lists them in controls.properties. The influence tracks start with the instant transition, so a limb changes at its keyframe. Earlier projects have no such tracks and keep the mode stored in rig_solver.

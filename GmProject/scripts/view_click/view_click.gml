@@ -33,9 +33,12 @@ function view_click(view, cam, ctrl = false)
 		var picky = mouse_y - content_y;
 		with (obj_timeline)
 		{
-			if (hide || lock || rig_mode_hidden || rig_mode_gizmo_hidden || !value_inherit[e_value.VISIBLE] || array_length(rig_wire) = 0 || (!selected && (rig_detail_hidden(id) || !rig_control_shown(id))))
+			if (hide || lock || rig_mode_hidden || rig_mode_gizmo_hidden || !value_inherit[e_value.VISIBLE] || rig_index < 0 || array_length(rig_wire) = 0)
 				continue
-			var wiredist = rig_wire_lines(id, true, pickx, picky);
+			var wireroot = rig_root_for(id);
+			if (wireroot = null || rig_wire_hidden(id, wireroot))
+				continue
+			var wiredist = rig_wire_lines(id, wireroot, true, pickx, picky);
 			if (wiredist < bestwire)
 			{
 				bestwire = wiredist

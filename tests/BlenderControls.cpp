@@ -1,4 +1,7 @@
 #include "../CppProject/BlenderSkin.hpp"
+#include "../CppProject/BlenderWire.hpp"
+#include <QTransform>
+#include <QPolygonF>
 #include <cstdio>
 
 // A finger joint curls from a controller that sits at rest, and its tip follows
@@ -131,8 +134,66 @@ static bool eyelidTest()
     return check(2,0);
 }
 
+// Batched control lines cover the same pixels as drawing them one by one
+static bool wireTest()
+{
+    using CppProject::BlenderWire;
+    // A closed polygon, with one line stored twice and one behind the camera
+    QVector<double> numbers;
+    auto corner=[](int i) { return QPointF(std::cos(i*.7)*5,std::sin(i*.7)*4); };
+    for (int i=0; i<9; ++i) {
+        const QPointF a=corner(i), b=corner((i+1)%9);
+        numbers << a.x() << a.y() << i*.5 << b.x() << b.y() << ((i+1)%9)*.5;
+    }
+    numbers += numbers.mid(0,6);
+    numbers << 0 << 0 << 500 << 1 << 1 << 500;
+    BlenderWire wire;
+    wire.load(numbers);
+    if (wire.points.size()!=11 || wire.lines.size()!=10 || wire.size!=numbers.size()) return false;
+    // Columns are x, y, z and w of clip space, w falls with z
+    const double m[16]={.3,.05,0,0, -.1,.4,0,0, .02,.01,1,-.1, .5,-.3,0,9}, width=800, height=600;
+    QVector<QPolygonF> expected, found;
+    double nearest=1e9;
+    for (int i=0; i<9; ++i) {
+        QPointF ends[2];
+        for (int k=0; k<2; ++k) {
+            const double* p=numbers.constData()+6*i+3*k;
+            double clip[4];
+            for (int j=0; j<4; ++j) clip[j]=m[j]*p[0]+m[4+j]*p[1]+m[8+j]*p[2]+m[12+j];
+            ends[k]=QPointF((clip[0]/clip[3]+1)/2*width,(1-clip[1]/clip[3])/2*height);
+        }
+        const QPointF way=ends[1]-ends[0], off=QPointF(300,280)-ends[0];
+        const double t=qBound(0.,QPointF::dotProduct(off,way)/QPointF::dotProduct(way,way),1.);
+        const QPointF gap=off-way*t;
+        nearest=qMin(nearest,std::sqrt(QPointF::dotProduct(gap,gap)));
+        const double x=std::trunc(ends[0].x()), y=std::trunc(ends[0].y()), dx=std::trunc(ends[1].x())-x, dy=std::trunc(ends[1].y())-y;
+        QTransform turn;
+        turn.translate(x,y);
+        turn.rotate(std::atan2(dy,dx)*57.29577951308232);
+        turn.translate(0,-1);
+        const double length=std::trunc(std::hypot(dx,dy)+2);
+        expected.append(turn.map(QPolygonF({{-1,0},{length,0},{-1,2},{length,2}})));
+    }
+    wire.quads(m,width,height,[&](const QPointF* c) { found.append(QPolygonF({c[0],c[1],c[2],c[3]})); });
+    if (found.size()!=expected.size()) return false;
+    for (int i=0; i<found.size(); ++i)
+        for (int k=0; k<4; ++k)
+            if ((found[i][k]-expected[i][k]).manhattanLength()>.001) return false;
+    if (std::abs(wire.distance(m,width,height,300,280,1e6)-nearest)>.0001) return false;
+    // A horizontal segment through screen centre, its reverse and a hidden
+    // segment that would project onto the pointer if negative w were accepted.
+    const double view[16]={1,0,0,0, 0,1,0,0, 0,0,1,-1, 0,0,0,1};
+    wire.load({-.5,0,0, .5,0,0, .5,0,0, -.5,0,0, 0,.05,2, 1,.05,2});
+    return wire.lines.size()==2 && wire.distance(view,width,height,400,300,12)==0 &&
+        wire.distance(view,width,height,400,311,12)==11 &&
+        wire.distance(view,width,height,400,315,12)==12 &&
+        wire.distance(view,width,height,606,308,12)==10;
+}
+
 int main()
 {
+    if (!wireTest()) return 56;
+    std::puts("PASS batched control lines and their distance");
     if (!eyelidTest()) return 50;
     std::puts("PASS independent eyelid deformation, UVs and control handles");
     if (!locationTest()) return 48;

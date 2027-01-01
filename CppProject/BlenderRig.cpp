@@ -20,8 +20,10 @@
 #include <QTemporaryDir>
 #include <memory>
 #include "BlenderSkin.hpp"
+#include "BlenderWire.hpp"
 #include "Generated/Scripts.hpp"
 #include "AppHandler.hpp"
+#include "Render/PrimitiveRenderer.hpp"
 #include "Render/VertexBufferRenderer.hpp"
 #include "BlenderPose.hpp"
 #include <QMatrix4x4>
@@ -46,6 +48,7 @@ struct Skin {
     QHash<int,QPair<Matrix,Matrix>> frames; // Original and moved frames of the handles
 };
 std::map<IntType,Skin> skins;
+std::map<IntType,QHash<int,BlenderWire>> wires; // Controls by rig and bone
 std::unique_ptr<QTemporaryDir> staging;
 
 QMatrix4x4 toQt(MatrixType m)
@@ -488,6 +491,7 @@ MatrixType blender_rest(StringType text)
 
 void blender_release(IntType id)
 {
+    wires.erase(id);
     auto it=skins.find(id);
     if (it==skins.end()) return;
     for (auto buffer : it->second.buffers) vertex_delete_buffer(buffer);
@@ -504,6 +508,44 @@ MatrixType blender_control_matrix(IntType id, IntType index, MatrixType fallback
     Matrix result;
     for (int i=0; i<16; ++i) result.m[i]=control.value().constData()[i];
     return result;
+}
+
+// Draw the lines of a rig control with the current colour in one batch, or only
+// measure how far a place on the screen is from them, at most 12 pixels. wire
+// has six numbers per line and has to stay the same for a bone
+RealType blender_wire(IntType id, IntType index, VarType wire, MatrixType fallback, MatrixType projection,
+    RealType width, RealType height, BoolType picking, RealType x, RealType y)
+{
+    constexpr double reach=12;
+    const ArrType& numbers=wire.Arr();
+    BlenderWire& shape=wires[id][int(index)];
+    if (shape.size!=numbers.Size()) {
+        QVector<double> values;
+        values.reserve(int(numbers.Size()));
+        for (IntType i=0; i<numbers.Size(); ++i) values.append(numbers.RealValue(i));
+        shape.load(values);
+    }
+    const Matrix m=blender_control_matrix(id,index,fallback).matrix*projection.matrix;
+    if (picking) return shape.distance(m.m,width,height,x,y,reach);
+    auto& out=*PR;
+    bool begun=false;
+    PrimitiveVertex corner({0,0},{0,0});
+    shape.quads(m.m,width,height,[&](const QPointF* corners) {
+        if (!begun) {
+            out.Begin(pr_trianglelist);
+            corner.SetColor(out.color);
+            corner.Apply(QTransform(),float(out.depth),out.uvRect);
+            begun=true;
+        }
+        const auto first=uint32_t(out.vertices.Size());
+        for (int i=0; i<4; ++i) {
+            corner.x=float(corners[i].x());
+            corner.y=float(corners[i].y());
+            out.vertices.Append(corner);
+        }
+        for (uint32_t i : {0,1,2,2,1,3}) out.indices.Append(first+i);
+    });
+    return reach;
 }
 
 BoolType blender_begin(IntType id, StringType data, StringType metadata)

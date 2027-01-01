@@ -42,8 +42,6 @@ function view_shape_bone(pos, length, mat, alongy = false)
 		points2derror[i] = point3D_project_error
 	}
 	
-	render_set_culling(false)
-	
 	for (var i = 0; i < array_length(pointlines); i += 2)
 	{
 		var p1, p2;
@@ -53,6 +51,4 @@ function view_shape_bone(pos, length, mat, alongy = false)
 		if (!points2derror[p1] && !points2derror[p2])
 			draw_line_width(points2d[p1][X], points2d[p1][Y], points2d[p2][X], points2d[p2][Y], 2)
 	}
-	
-	render_set_culling(true)
 }
