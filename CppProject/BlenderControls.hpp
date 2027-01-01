@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMatrix4x4>
+#include <QVector4D>
 #include <QQuaternion>
 #include <QVector>
 #include <QSet>
@@ -54,10 +55,13 @@ struct BlenderControls
         float sourceMin, sourceMax, targetMin, targetMax;
         bool extrapolate;
         int inputType; // 0 location, 1 rotation, 2 scale
+        bool scale;    // Resizes the bone instead of moving it
     };
     QVector<Limb> limbs;
     QVector<MouthSegment> mouthSegments;
     QVector<FacialMapping> facialMappings;
+    float teethFollow=0;
+    QVector<QVector4D> lipMotion, teethMotion; // Ranges of the mouth control and their results
     QVector<int> face;
     QHash<QString,int> drivers;
     QVector<Mat> rest;
@@ -476,9 +480,11 @@ struct BlenderControls
                 std::abs(sourceMax-sourceMin)>0.00001f) {
                 const int type=item["input_type"].toInt(0);
                 const float unit=type==0 ? 16.f : 1.f; // Angles and scales have no pixel unit
+                const bool scale=item["scale"].toBool();
+                const float out=scale ? 1.f : 16.f;
                 facialMappings.append({bone,source,parent,inputAxis,outputAxis,sourceMin*unit,sourceMax*unit,
-                    float(item["target_min"].toDouble())*16.f,float(item["target_max"].toDouble())*16.f,
-                    item["extrapolate"].toBool(),type});
+                    float(item["target_min"].toDouble())*out,float(item["target_max"].toDouble())*out,
+                    item["extrapolate"].toBool(),type,scale});
             }
         }
         for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",
@@ -486,6 +492,14 @@ struct BlenderControls
                 "Mouth Lower","Mouth Left","Mouth Right","Teeth Upper","Teeth Lower",
                 "Teeth Upper M","Teeth Lower M","Tongue Bendy","Tongue Bendy Tail"})
             if (!drivers.contains(key)) { drivers.clear(); break; }
+        const auto teeth=profile["teeth"].toObject();
+        teethFollow=float(teeth["follow"].toDouble());
+        for (auto pair : {qMakePair(QString("lip"),&lipMotion),qMakePair(QString("upper"),&teethMotion)})
+            for (auto value : teeth[pair.first].toArray()) {
+                const auto a=value.toArray();
+                if (a.size()==4 && a[0].toDouble()!=a[1].toDouble())
+                    pair.second->append(QVector4D(a[0].toDouble(),a[1].toDouble(),a[2].toDouble(),a[3].toDouble()));
+            }
         squish=index(profile["squish"]);
         chest=index(profile["chest"]);
         torso=index(profile["torso"]);
@@ -752,7 +766,8 @@ struct BlenderControls
             };
             int top=drivers["Mouth Upper"], bottom=drivers["Mouth Lower"];
             for (const MouthSegment& segment : mouthSegments) {
-                V input=drag;
+                // Recorded with a flat mouth, so its rounding is still missing
+                V input=offset(drivers["Mouth Control"],panel);
                 V delta;
                 for (int axis=0;axis<2;++axis) {
                     float lo=segment.sourceMin[axis], hi=segment.sourceMax[axis];
@@ -767,9 +782,8 @@ struct BlenderControls
                 palette[segment.bone]=basis*move*basis.inverted()*raw[segment.bone];
                 show(segment.bone,palette[segment.bone]);
             }
-            QHash<int,V> movements;
-            for (const FacialMapping& mapping : facialMappings) {
-                if (!mapping.inputType && sampled.contains(mapping.source)) continue;
+            QHash<int,V> movements, sizes;
+            auto mapped=[&](const FacialMapping& mapping) {
                 int parent=mapping.parent>=0 ? mapping.parent : panel;
                 float input=offset(mapping.source,parent)[mapping.inputAxis];
                 if (mapping.inputType) {
@@ -781,13 +795,21 @@ struct BlenderControls
                 }
                 float t=(input-mapping.sourceMin)/(mapping.sourceMax-mapping.sourceMin);
                 if (!mapping.extrapolate) t=qBound(0.f,t,1.f);
+                return mapping.targetMin+(mapping.targetMax-mapping.targetMin)*t;
+            };
+            for (const FacialMapping& mapping : facialMappings) {
+                if (!mapping.inputType && sampled.contains(mapping.source)) continue;
                 V& move=movements[mapping.bone];
-                move[mapping.outputAxis]+=mapping.targetMin+(mapping.targetMax-mapping.targetMin)*t;
+                if (mapping.scale) {
+                    if (!sizes.contains(mapping.bone)) sizes[mapping.bone]=V(1,1,1);
+                    sizes[mapping.bone][mapping.outputAxis]*=mapped(mapping);
+                } else move[mapping.outputAxis]+=mapped(mapping);
             }
             for (auto it=movements.begin(); it!=movements.end(); ++it) {
                 int i=it.key();
                 Mat basis=raw[i]*rest[i], move;
                 move.translate(it.value());
+                if (sizes.contains(i)) move.scale(sizes[i]);
                 palette[i]=basis*move*basis.inverted()*raw[i];
                 show(i,palette[i]);
             }
@@ -818,7 +840,21 @@ struct BlenderControls
                     const int source=drivers[pair.second], target=drivers[pair.first];
                     if (sampled.contains(source)) continue;
                     Mat adjust;
-                    adjust.translate(offset(source,source==drivers["Tongue Bendy Tail"] ? mouth : head));
+                    V own=offset(source,source==drivers["Tongue Bendy Tail"] ? mouth : head);
+                    if (teethFollow>0 && source==drivers["Teeth Lower M"]) {
+                        // What the mouth control does to both bones by itself
+                        const float input=offset(drivers["Mouth Control"],panel).y();
+                        auto automatic=[&](const QVector<QVector4D>& ranges) {
+                            float y=0;
+                            for (const auto& r : ranges) y+=r.z()+(r.w()-r.z())*qBound(0.f,(input-r.x())/(r.y()-r.x()),1.f);
+                            return y;
+                        };
+                        const int lip=drivers["Mouth Lower"], other=drivers["Teeth Upper M"];
+                        const float follow=teethFollow*automatic(lipMotion), ceiling=automatic(teethMotion);
+                        const float wanted=own.y()+follow+teethFollow*offset(lip,mouth).y();
+                        own.setY(qMin(wanted,ceiling+offset(other,head).y())-qMin(follow,ceiling));
+                    }
+                    adjust.translate(own);
                     Mat frame=raw[source]*rest[source];
                     palette[target]=frame*adjust*frame.inverted()*raw[target];
                 }

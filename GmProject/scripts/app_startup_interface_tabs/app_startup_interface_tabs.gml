@@ -735,6 +735,14 @@ function app_startup_interface_tabs()
 	frame_editor = new_tab(setting_frame_editor_location, false)
 	with (frame_editor)
 	{
+		rig_panel = tab_add_category("rigproperties", icons.SETTINGS_SMALL, tab_frame_editor_rig, true)
+		with (rig_panel)
+		{
+			enabled = false
+			property_textboxes = []
+			property_index = 0
+			property_track = null
+		}
 		ice_panel = tab_add_category("icecube", icons.BLOCK_SMALL, tab_frame_editor_ice_cube, true)
 		with (ice_panel)
 		{

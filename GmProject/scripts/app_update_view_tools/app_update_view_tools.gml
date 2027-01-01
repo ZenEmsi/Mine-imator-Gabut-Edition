@@ -30,6 +30,13 @@ function app_update_view_tools(reset = false)
                 show_tool_position = (rig_tool = 1 || rig_tool = 3)
                 show_tool_rotation = (!show_tool_position || rig_solver >= 0 || name = "Root" || name = "Body Top Bend" || name = "Body")
             }
+			// Properties of a rig only have a value
+			if (rig_mode_role = 4)
+			{
+				show_tool_position = false
+				show_tool_rotation = false
+				show_tool_bend = false
+			}
 		}
 		
 		show_tool_selected = true

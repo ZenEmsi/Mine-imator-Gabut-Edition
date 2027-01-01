@@ -249,7 +249,7 @@ function tl_update_matrix_order(tlamount)
 	return matrix_order
 }
 
-function tl_update_matrix(usepaths = false, updateik = true, updatepose = false)
+function tl_update_matrix(usepaths = false, updateik = true, updatepose = false, rigpass = 0)
 {
 	var tlamount, matrixchanged, viewupdate, worldupdate, start, matrix_order, matrixorderlength;
 	tlamount = ds_list_size(app.project_timeline_list)
@@ -473,7 +473,7 @@ function tl_update_matrix(usepaths = false, updateik = true, updatepose = false)
 						if (value[e_value.COPY_POS_X + axis])
 							copyposenabled = true
 					var copyposbefore = matrix_position(matrix)
-					var targetposmat = matrix_copy(value[e_value.POS_TARGET].matrix);
+					var targetposmat = matrix_copy(rig_bone_matrix(value[e_value.POS_TARGET]));
 					
 					if (value[e_value.COPY_POS_BEND] && value[e_value.POS_TARGET].type = e_tl_type.MODEL_PART && value[e_value.POS_TARGET].model_part != null && value[e_value.POS_TARGET].model_part.bend_part != null)
 					{
@@ -523,7 +523,7 @@ function tl_update_matrix(usepaths = false, updateik = true, updatepose = false)
 				{
 					var lookmat, lookrot, lookpos;
 					lookmat = matrix_copy(matrix_rotation)
-					lookpos = matrix_position(value[e_value.LOOK_AT_TARGET].matrix)
+					lookpos = matrix_position(rig_bone_matrix(value[e_value.LOOK_AT_TARGET]))
 					lookrot = point_direction_3d(matrix_position(matrix), lookpos)
 					lookrot = vec3_add(lookrot, vec3(value[e_value.LOOK_AT_OFFSET_X], value[e_value.LOOK_AT_OFFSET_Y], value[e_value.LOOK_AT_OFFSET_Z]))
 					lookrot = tl_constraint_blend_rotation(lookmat, matrix_create(vec3(0), lookrot, vec3(1)), value[e_value.LOOK_AT_BLEND])
@@ -879,6 +879,11 @@ function tl_update_matrix(usepaths = false, updateik = true, updatepose = false)
 	
 	if (matrixchanged)
 		app.project_matrix_update_id++
+
+	// Objects attached to a rig follow its evaluated bones
+	if (matrixchanged && rigpass < 3 && rig_update_poses(matrix_order != null))
+		with (app)
+			tl_update_matrix(usepaths, false, updatepose, rigpass + 1)
 
 	// Update view buffers for accurate object placing
 	if (worldupdate)

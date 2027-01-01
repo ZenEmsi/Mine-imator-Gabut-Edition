@@ -56,6 +56,32 @@ def matrix(seq):
     return Matrix([seq[j:j+4] for j in range(0,16,4)]).transposed()
 
 
+def read_corners(data, metadata):
+    """Weighted triangle corners of a MIR3 rig, in editor pixels like MIR2 stores them."""
+    magic, tracks, count = struct.unpack_from("<4sII", data)
+    assert (magic, tracks) == (b"MIR3", len(metadata["graph"]["bones"]) + len(metadata["graph"]["properties"]))
+    arrays, at = [], 12
+    for _ in range(count):
+        kind, size = struct.unpack_from("<2I", data, at)
+        arrays.append(struct.unpack_from(f"<{size}{'i' if kind else 'f'}", data, at + 8))
+        at += 8 + 4*size
+    assert at == len(data)
+    corners = []
+    inverse = matrix(metadata["graph"]["world"]).inverted()
+    for part, item in zip(metadata["parts"], metadata["meshes"]):
+        assert part["name"] == item["name"] and [s["type"] for s in part["steps"]] == ["armature"]
+        step = part["steps"][0]
+        base, offsets, bones, weights = (arrays[i] for i in (part["base"], step["offsets"], step["bones"], step["weights"]))
+        place = inverse @ scene.objects[part["name"]].matrix_world
+        for material, indices in part["parts"]:
+            for node in arrays[indices]:
+                v = arrays[part["nodes"]][node]
+                used = [(bones[i], weights[i]) for i in range(offsets[v], offsets[v+1])]
+                total = sum(w for _, w in used)
+                corners.append((place @ Vector(base[3*v:3*v+3]) * 16, [(i, w/total) for i, w in used], material))
+    return corners
+
+
 def check(folder):
     doc = json.loads((folder/"rig.json").read_text("utf8"))
     tracks = doc["timelines"]
@@ -69,18 +95,9 @@ def check(folder):
         assert len(metadata["meshes"]) == 2
         local = [matrix(json.loads(t["rig_rest"])) for t in tracks[tracks.index(root)+1:][:len(bones)]]
         ids = {root["id"]: Matrix.Identity(4)}
-        with (folder/f"{number}.bin").open("rb") as f:
-            assert struct.unpack("<4sI", f.read(8)) == (b"MIR2",len(bones))
-            binds = [matrix(struct.unpack("<16f",f.read(64))) for b in bones]
-            corners = []
-            for _ in range(6):
-                *a,material,n = struct.unpack("<8fII",f.read(40))
-                weights = [struct.unpack("<If",f.read(8)) for j in range(n)]
-                assert not n or abs(sum(w for i,w in weights)-1)<1e-5
-                corners.append((Vector(a[:3]),weights,material))
-            if number == 0:
-                assert corners[2][1] == [(0, 1.0)]
-            assert not f.read()
+        corners = read_corners((folder/f"{number}.bin").read_bytes(), metadata)
+        assert len(corners) == 6
+        binds = [processor["convert"](b.matrix_local).inverted() for b in bones]
         obj.data.pose_position = "POSE"
         for b in obj.pose.bones:
             b.rotation_mode = "XYZ"
@@ -105,8 +122,6 @@ def check(folder):
                     pos,weights,material = corners[3*j+k]
                     p = sum(((skin[i] @ pos)*w for i,w in weights),Vector()) if weights else pos
                     delta = (world @ p / 16 - evaluated.matrix_world @ v.co).length
-                    if mesh["name"] == "Head" and k == 2 and selected == 0:
-                        continue  # Deliberate Head fallback for an unweighted source vertex.
                     assert delta < .0002, (selected,j,k,delta)
             if selected>=0:
                 obj.pose.bones[selected].rotation_euler.x = 0

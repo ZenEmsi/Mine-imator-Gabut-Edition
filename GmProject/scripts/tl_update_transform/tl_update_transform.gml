@@ -177,6 +177,10 @@ function tl_update_transform(usepaths, updatepose, hasik)
 		else
 			matrix_parent = matrix_copy(parent.matrix)
 		
+		// Objects held by a rig go where its constraints move the bone
+		if (rig_index < 0 && parent.rig_index >= 0)
+			matrix_parent = matrix_copy(rig_bone_matrix(parent))
+
 		// Parent is a body part and we're locked to bended half
 		if (parent.type = e_tl_type.MODEL_PART && lock_bend && parent.model_part != null && parent.model_part.bend_part != null)
 		{

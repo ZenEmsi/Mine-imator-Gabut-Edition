@@ -16,9 +16,10 @@ function view_control_get_matrix(scale = false)
 	else
 		mat = matrix_copy(tl_edit.matrix_parent_rotation)
 
-	mat[MAT_X] = tl_edit.matrix[MAT_X]
-	mat[MAT_Y] = tl_edit.matrix[MAT_Y]
-	mat[MAT_Z] = tl_edit.matrix[MAT_Z]
+	var place = rig_bone_matrix(tl_edit);
+	mat[MAT_X] = place[MAT_X]
+	mat[MAT_Y] = place[MAT_Y]
+	mat[MAT_Z] = place[MAT_Z]
 
 	return mat
 }

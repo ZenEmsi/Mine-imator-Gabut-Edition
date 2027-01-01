@@ -16,6 +16,7 @@ function app_update_tl_edit_select()
 		light.has_area_light = false
 		environment.enabled = false
 		ice_panel.enabled = false
+		rig_panel.enabled = false
 		transform.show = false
 		transform.enabled = false
 		constraints.enabled = false
@@ -47,7 +48,10 @@ function app_update_tl_edit_select()
 	{
 		var rigowner = rig_root_for(tl_edit)
 		if (rigowner != null)
+		{
 			frame_editor.ice_panel.enabled = rig_find_bone(rigowner, "Face Panel") != null && rig_find_bone(rigowner, "Mouth Control") != null
+			frame_editor.rig_panel.enabled = rig_has_properties(rigowner)
+		}
 	}
 
 	app_update_view_tools()

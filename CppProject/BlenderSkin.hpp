@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BlenderControls.hpp"
+#include "BlenderMesh.hpp"
 #include <QByteArray>
 #include <QDataStream>
 #include <QJsonDocument>
@@ -11,7 +12,8 @@
 namespace CppProject
 {
 // Deforms the mesh of an exported rig. Corners that deform alike share one
-// vertex, and a pose only rebuilds the materials it actually changes
+// vertex, and a pose only rebuilds the materials it actually changes. MIR1 and
+// MIR2 data hold weighted corners, MIR3 data a whole rig for BlenderGraph
 struct BlenderSkin
 {
     using Mat = BlenderControls::Mat;
@@ -32,8 +34,13 @@ struct BlenderSkin
         QVector<float> state;       // Values of the above at the last rebuild
         bool teeth=false, tongue=false, eyes=false, lashes=false, head=false, torso=false;
         int lash=-1;
+        struct Piece { int mesh; QVector<int> nodes; QVector<quint32> indices; };
+        QVector<Piece> pieces;      // Parts of a MIR3 rig that use this material
     };
     BlenderControls controls;
+    BlenderGraph graph;
+    BlenderMesh shape;
+    bool evaluated=false;           // Whether the rig is a MIR3 one
     QVector<Mat> bind;
     QVector<Group> groups;
     QSet<int> skinGroups, teethGroups, tongueGroups;
@@ -55,16 +62,18 @@ struct BlenderSkin
         return qUncompress(reinterpret_cast<const uchar*>(bytes.constData())+4,bytes.size()-4);
     }
 
-    // Number of bones in valid mesh data, or 0
-    static int check(const QByteArray& bytes)
+    // Number of bones and properties in valid mesh data, or 0
+    static int check(const QByteArray& bytes, const QByteArray& metadata=QByteArray())
     {
         BlenderSkin skin;
+        if (bytes.startsWith("MIR3")) return skin.load(bytes,metadata) ? skin.bind.size() : 0;
         return skin.read(bytes) ? skin.bind.size() : 0;
     }
 
     bool load(const QByteArray& bytes, const QByteArray& metadata)
     {
         *this=BlenderSkin();
+        if (bytes.startsWith("MIR3")) return loadGraph(bytes,metadata);
         if (!read(bytes)) return false;
         const auto doc=QJsonDocument::fromJson(metadata).object();
         const auto profile=doc["controls"].toObject();
@@ -97,7 +106,117 @@ struct BlenderSkin
         return rebuilt;
     }
 
+    // --------------------------------------------- rigs with their own controls
+
+    // Evaluate the rig for the matrices of the editor, which are relative to
+    // the rig and do not know of any constraint
+    void evaluate(const QVector<BlenderMath::M4>& pose, const BlenderMath::M4& world)
+    {
+        constexpr double unit=1./16;
+        QVector<BlenderMath::M4> placed(graph.bones.size());
+        for (int i=0; i<placed.size(); ++i) placed[i]=pose[i].moved(pose[i].at()*unit);
+        for (int i=0; i<placed.size(); ++i) {
+            const int parent=graph.bones[i].parent;
+            graph.basis[i]=graph.keyed(i,placed[i],parent>=0 ? placed[parent] : BlenderMath::M4());
+        }
+        graph.evaluate();
+        for (int i=0; i<placed.size(); ++i) {
+            // A control may be drawn at another bone
+            const int other=shapes.value(i,i);
+            BlenderMath::M4 m=graph.pose[other];
+            if (other!=i) m=m*graph.bones[other].restInverse*graph.bones[i].rest;
+            m=world*m.moved(m.at()*16);
+            Mat& out=controls.display[i];
+            for (int k=0; k<16; ++k) out.data()[k]=float(m.m[k]);
+        }
+    }
+
+    // Returns the indices of the rebuilt groups
+    QVector<int> deform()
+    {
+        QSet<int> changed;
+        for (int i : shape.update(graph)) changed.insert(i);
+        QVector<int> rebuilt;
+        for (int i=0; i<groups.size(); ++i) {
+            Group& group=groups[i];
+            bool touched=false;
+            for (const auto& piece : qAsConst(group.pieces)) touched=touched || changed.contains(piece.mesh);
+            if (!touched) continue;
+            group.vertices.clear();
+            group.indices.clear();
+            for (const auto& piece : qAsConst(group.pieces)) {
+                const auto& mesh=shape.meshes[piece.mesh];
+                if (mesh.hidden) continue;
+                const quint32 first=quint32(group.vertices.size());
+                for (int node : piece.nodes) {
+                    const auto& p=mesh.outPositions[node];
+                    const auto& n=mesh.outNormals[node];
+                    group.vertices.append(Vertex{V(p.x,p.y,p.z)*16,V(n.x,n.y,n.z),mesh.outUvs[2*node],mesh.outUvs[2*node+1]});
+                }
+                for (int k=0; k+2<piece.indices.size(); k+=3)
+                    for (int c : {0,mesh.flipped ? 2 : 1,mesh.flipped ? 1 : 2}) group.indices.append(first+piece.indices[k+c]);
+            }
+            rebuilt.append(i);
+        }
+        return rebuilt;
+    }
+
+    // Keyed value of a property. Returns whether it is a new one
+    bool setProperty(int index, double value)
+    {
+        const int i=index-graph.bones.size();
+        if (!evaluated || i<0 || i>=graph.properties.size() || graph.propertyValues[i]==value) return false;
+        graph.propertyValues[i]=value;
+        return true;
+    }
+
 private:
+    QHash<int,int> shapes;
+
+    bool loadGraph(const QByteArray& bytes, const QByteArray& metadata)
+    {
+        QDataStream in(bytes);
+        in.setByteOrder(QDataStream::LittleEndian);
+        quint32 magic=0, count=0;
+        in >> magic >> count;
+        const auto doc=QJsonDocument::fromJson(metadata).object();
+        BlenderMesh::Arrays arrays;
+        if (!arrays.read(in) || !in.atEnd() || !graph.load(doc["graph"].toObject())) return false;
+        if (count!=quint32(graph.bones.size()+graph.properties.size())) return false;
+        if (!shape.load(doc["parts"].toArray(),doc["lattices"].toArray(),arrays,graph)) return false;
+        const auto displayed=doc["shapes"].toObject();
+        for (auto it=displayed.begin(); it!=displayed.end(); ++it) {
+            const int other=it.value().toInt(-1), bone=it.key().toInt();
+            if (other>=0 && other<graph.bones.size()) shapes.insert(bone,other);
+        }
+        bind.fill(Mat(),int(count));
+        QMap<int,int> order;
+        for (const auto& mesh : qAsConst(shape.meshes))
+            for (const auto& part : mesh.parts) order.insert(part.material,0);
+        for (auto it=order.begin(); it!=order.end(); ++it) {
+            it.value()=groups.size();
+            Group group;
+            group.material=it.key();
+            groups.append(group);
+        }
+        for (int i=0; i<shape.meshes.size(); ++i)
+            for (const auto& part : qAsConst(shape.meshes[i].parts)) {
+                Group::Piece piece{i,{},{}};
+                QHash<quint32,quint32> seen;
+                for (quint32 node : part.indices) {
+                    auto it=seen.constFind(node);
+                    if (it==seen.constEnd()) {
+                        it=seen.insert(node,quint32(piece.nodes.size()));
+                        piece.nodes.append(int(node));
+                    }
+                    piece.indices.append(it.value());
+                }
+                groups[order.value(part.material)].pieces.append(piece);
+            }
+        evaluated=valid=true;
+        return true;
+    }
+
     struct Corner {
         V position, normal;
         float u, v;

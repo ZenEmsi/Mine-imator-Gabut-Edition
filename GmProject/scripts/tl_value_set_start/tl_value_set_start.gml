@@ -2,6 +2,9 @@ function rig_reset_target(track, roottrack, rigbones)
 {
 	if (rigbones != null)
 		return ds_map_exists(rigbones, track.id)
+	// Properties keep their value, a pose without them is still at rest
+	if (track.rig_mode_role = 4)
+		return false
 	if (roottrack = 0)
 		return track.rig_index >= 0 && track.selected
 	return track.rig_index >= -1 && rig_root_for(track) = roottrack

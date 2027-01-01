@@ -715,6 +715,93 @@ function tab_frame_editor_face()
 }
 
 
+/// Custom properties of Blender rigs. Each one is a track of its own, whose
+/// horizontal position is the value
+function rig_has_properties(track)
+{
+	if (track.rig_mode_role = 4)
+		return true
+	for (var i = 0; i < ds_list_size(track.tree_list); i++)
+		if (track.tree_list[|i].rig_index >= 0 && rig_has_properties(track.tree_list[|i]))
+			return true
+	return false
+}
+
+function rig_property_set(track, value, add)
+{
+	axis_edit = X
+	frame_editor_inline_begin(tl_edit, track)
+	tl_value_set_start(rig_property_set, true)
+	tl_value_set(e_value.POS_X, value, add)
+	tl_value_set_done()
+	frame_editor_inline_end()
+}
+
+function action_rig_property(value, add)
+{
+	rig_property_set(app.frame_editor.rig_panel.property_track, value, add)
+}
+
+function rig_property_draw(roottrack, track)
+{
+	var panel = tab.rig_panel;
+	var value, low, high, step;
+	value = track.value[e_value.POS_X]
+	low = blender_property(roottrack, track.rig_index, 0)
+	high = blender_property(roottrack, track.rig_index, 1)
+	step = blender_property(roottrack, track.rig_index, 3)
+
+	// The names come from the rig and have no translation
+	var key = "rigproperty" + string(track.save_id);
+	language_english_map[?key] = track.name
+	if (step = 1 && low = 0 && high = 1)
+	{
+		tab_control_switch()
+		if (draw_switch(key, dx, dy, value >= 0.5, null))
+			rig_property_set(track, value >= 0.5 ? 0 : 1, false)
+		tab_next()
+		return 0
+	}
+	while (array_length(panel.property_textboxes) <= panel.property_index)
+		array_push(panel.property_textboxes, new_textbox_ndecimals())
+	panel.property_track = track
+	tab_control_meter()
+	draw_meter(key, dx, dy, dw, value, low, high, blender_property(roottrack, track.rig_index, 2), step, panel.property_textboxes[panel.property_index], action_rig_property)
+	tab_next()
+	panel.property_index++
+}
+
+// Draw the properties below a track, either those of the selected bone or the others
+function rig_properties_draw(roottrack, track, own)
+{
+	for (var i = 0; i < ds_list_size(track.tree_list); i++)
+	{
+		var child = track.tree_list[|i];
+		if (child.rig_index < 0)
+			continue
+		if (child.rig_mode_role = 4)
+		{
+			if (own = (track = tl_edit || child = tl_edit))
+				rig_property_draw(roottrack, child)
+		}
+		else
+			rig_properties_draw(roottrack, child, own)
+	}
+}
+
+function tab_frame_editor_rig()
+{
+	if (tl_edit = null || frame_inline_target != null)
+		return 0
+	var roottrack = rig_root_for(tl_edit);
+	if (roottrack = null || !blender_begin(roottrack, roottrack.rig_skin, roottrack.rig_metadata))
+		return 0
+	tab.rig_panel.property_index = 0
+	rig_properties_draw(roottrack, roottrack, true)
+	if (ice_section("rigpropertiesother"))
+		rig_properties_draw(roottrack, roottrack, false)
+}
+
 function tab_frame_editor_transform()
 {
 	dy -= 8

@@ -98,7 +98,7 @@ function view_update_gizmos(view, cam)
 						else
 							draw_set_color((tl.selected || tl.parent_is_selected) ? c_white : c_controls)
 					
-						if (tl.rig_helper || (rig_detail_hidden(tl) && !tl.selected))
+						if (tl.rig_helper || tl.rig_mode_role = 4 || (!tl.selected && (rig_detail_hidden(tl) || !rig_control_shown(tl))))
                             continue
                         // Draw a relationship guide from the pole controller to
                         // its IK target so the pole is easy to identify in a pose.
@@ -133,7 +133,7 @@ function view_update_gizmos(view, cam)
 								rig_wire_lines(tl, false, 0, 0)
 							}
 							else
-								view_shape_bone(point3D(0), tl.rig_length, tl.matrix, true)
+								view_shape_bone(point3D(0), tl.rig_length, rig_bone_matrix(tl), true)
 						}
 						else if ((tl.type = e_tl_type.AUDIO_TRACK && tl.audio_spatial) ||
 							(tl.type = e_tl_type.SURFACE && tl.video_texture != null && tl.video_spatial))
@@ -172,7 +172,7 @@ function view_update_gizmos(view, cam)
 			}
 			
 			// Controls
-			if (setting_overlay_view_controls && tl_edit != null && tl_edit != cam && !place_selection)
+			if (setting_overlay_view_controls && tl_edit != null && tl_edit != cam && tl_edit.rig_mode_role != 4 && !place_selection)
 			{
 				var vis;
 				with (tl_edit)
@@ -242,7 +242,7 @@ function view_update_gizmos(view, cam)
                 with (obj_timeline)
                 {
                     if (rig_tool <= 0 || (rig_flags & 1) || hide || lock || !value_inherit[e_value.VISIBLE] ||
-                        (rig_detail_hidden(id) && !selected))
+                        (!selected && (rig_detail_hidden(id) || !rig_control_shown(id))))
                         continue
                     var hitwire = rig_wire_lines(id, true, pxwire, pywire);
                     if (hitwire < distancewire)

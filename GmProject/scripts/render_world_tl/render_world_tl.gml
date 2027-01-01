@@ -4,12 +4,83 @@ function rig_collect_pose(rootid)
 {
 	for (var i = 0; i < ds_list_size(tree_list); i++)
 		with (tree_list[|i])
-			if (rig_index >= 0)
+			if (rig_mode_role = 4)
+				blender_value(rootid, rig_index, value[e_value.POS_X])
+			else if (rig_index >= 0)
 			{
 				blender_pose(rootid, rig_index, matrix, rig_solver)
 				blender_stretch(rootid, rig_index, rig_stretch)
 				rig_collect_pose(rootid)
 			}
+}
+
+// Matrix of a track, for bones after the constraints of their rig
+function rig_bone_matrix(track)
+{
+	var bonematrix = track.matrix;
+	if (track.rig_index >= 0)
+	{
+		var roottrack = rig_root_for(track);
+		if (roottrack != null)
+			bonematrix = blender_bone(roottrack, track.rig_index, 0, bonematrix)
+	}
+	return bonematrix
+}
+
+// Rigs hide controls that do nothing in their current mode
+function rig_control_shown(track)
+{
+	if (track.rig_index < 0)
+		return true
+	var roottrack = rig_root_for(track);
+	return roottrack = null || blender_shown(roottrack, track.rig_index)
+}
+
+// Move the handles of all bones to where the rig puts them. Returns whether
+// other objects are attached to the bones and have to follow
+function rig_follow_pose(rootid)
+{
+	var attached = false;
+	for (var i = 0; i < ds_list_size(tree_list); i++)
+	{
+		var bone = tree_list[|i];
+		if (bone.rig_index < 0)
+		{
+			if (rig_index >= 0)
+			{
+				bone.update_matrix = true
+				attached = true
+			}
+		}
+		else if (bone.rig_mode_role != 4)
+			with (bone)
+			{
+				world_pos = matrix_position(blender_bone(rootid, rig_index, 0, matrix))
+				matrix_parent_position = blender_bone(rootid, rig_index, 1, matrix_parent_position)
+				matrix_parent_rotation = blender_axes(blender_bone(rootid, rig_index, 2, matrix_parent_rotation))
+				matrix_parent_rotation[MAT_X] = 0
+				matrix_parent_rotation[MAT_Y] = 0
+				matrix_parent_rotation[MAT_Z] = 0
+				matrix_rotation = matrix_multiply(matrix_create(vec3(0), transform_local_rot, vec3(1)), matrix_parent_rotation)
+				if (rig_follow_pose(rootid))
+					attached = true
+			}
+	}
+	return attached
+}
+
+// Evaluate the rigs that changed once all their tracks are placed
+function rig_update_poses(hastargets)
+{
+	var moved = false;
+	with (obj_timeline)
+		if (rig_index = -1 && blender_begin(id, rig_skin, rig_metadata) && blender_evaluated(id))
+		{
+			rig_collect_pose(id)
+			if (blender_evaluate(id, matrix) && (rig_follow_pose(id) || hastargets))
+				moved = true
+		}
+	return moved
 }
 
 function rig_is_skin(asset)
@@ -57,7 +128,7 @@ function rig_render_shape(textures)
 		if (rig_index >= 0)
 		{
 			var sizebone = max(0.01, rig_length / 16);
-			matrix_set(matrix_world, matrix_multiply(matrix_create(vec3(0, rig_length / 2, 0), vec3(0), vec3(sizebone * 0.12, sizebone, sizebone * 0.12)), matrix))
+			matrix_set(matrix_world, matrix_multiply(matrix_create(vec3(0, rig_length / 2, 0), vec3(0), vec3(sizebone * 0.12, sizebone, sizebone * 0.12)), rig_bone_matrix(id)))
 		}
 		render_world_shape(temp.type, temp.shape_vbuffer, temp.shape_face_camera, textures)
 	}

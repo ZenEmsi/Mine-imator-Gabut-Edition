@@ -7,7 +7,7 @@ function view_control_scale_begin()
 	
 	if (transform_space = e_transform_space.GLOBAL)
 	{
-		var mat = tl_edit.matrix;
+		var mat = rig_bone_matrix(tl_edit);
 		for (var i = X; i <= Z; i++)
 			view_control_value_scale[i] = sqrt(sqr(mat[i]) + sqr(mat[4 + i]) + sqr(mat[8 + i]))
 	}

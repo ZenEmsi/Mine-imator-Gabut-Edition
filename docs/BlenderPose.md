@@ -14,6 +14,24 @@ rig_skin and rig_metadata are base64 text. Data starting with MIZ1 is followed b
 
 BlenderSkin.hpp merges equal triangle corners when a rig is loaded. Each material remembers the bones, spine sections, facial shapes and styles it depends on and is only rebuilt when one of them changes relative to the rig. Moving the rig as a whole rebuilds nothing.
 
+## Rigs with their own controls
+
+Every armature that is not an Ice Cube rig is exported with what moves it and evaluated again in the editor. Armatures that only help an Ice Cube rig are left out.
+
+- BlenderGraph.py describes bones, constraints, IK, drivers, custom properties, bendy bones and control visibility. BlenderGraph.hpp evaluates them in armature space and Blender units.
+- BlenderMesh.py stores each mesh before its first armature or lattice, followed by the steps after it: armature, lattice, blend (modifiers that average points, such as subdivision) and attach (modifiers such as bevel, bound to the surface). BlenderMesh.hpp runs the steps and only rebuilds meshes that changed.
+- BlenderMaterial.py writes one texture per material by following its base colour. Images are copied unchanged when nothing alters them.
+
+These rigs use MIR3 data: magic, number of bones and properties, number of arrays, then per array its kind (0 float, 1 integer), length and values. rig_metadata refers to the arrays by position. Editors without MIR3 cannot open projects that contain it.
+
+A custom property is a track with rig_mode_role 4 below its bone or the rig. Its horizontal position is the value. The bones in the timeline hold the keyed pose without constraints. Handles, wires and objects attached to a bone use the evaluated pose.
+
+Not evaluated: Spline IK, Shrinkwrap, Clamp To, Follow Path and bone envelopes. IK stiffness and the stretch of two-bone chains reach the same goal but may bend differently. Controls that target another armature stay where that armature was saved. The importer warns about these.
+
+Compare any rig with Blender, from the exported files to the drawn vertices:
+
+    blender -b --factory-startup rig.blend --python-exit-code 1 -P tests/BlenderSkin.py -- 20
+
 ## Reproducible comparison
 
 Run from a Visual Studio developer prompt with Blender on PATH. On other platforms use a C++17 compiler named c++.
@@ -26,4 +44,4 @@ The test compiles the engine Matrix methods, matrix_build and BlenderPose.hpp wi
 
 The test exercises native matrix code separately from UI gestures, timeline interpolation, project file round trips and GPU rendering. It covers positive, nonzero scales. Reflected frames, singular transforms, combined disabled rotation with shear correction and pose constraints can differ. Local gizmos use a rotation frame without scale. Under shear that frame cannot align with all three nonorthogonal deformed directions simultaneously. Existing global rotation and Euler keyframe interpolation remain subject to those limitations.
 
-Arbitrary Blender drivers, actions, constraints, dual-quaternion skinning, corrective shape keys and procedural shaders are not evaluated in the editor. Ice Cube uses separate native approximations of its IK chains, 32-segment torso, cage weights and facial expressions. The matrix comparison does not establish numerical parity for those approximations.
+Actions are not imported. Ice Cube uses separate native approximations of its IK chains, 32-segment torso, cage weights and facial expressions. The matrix comparison does not establish numerical parity for those approximations.

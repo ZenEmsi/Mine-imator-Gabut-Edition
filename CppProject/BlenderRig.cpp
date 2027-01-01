@@ -41,7 +41,7 @@ struct Skin {
     Matrix world;
     QVector<Matrix> pose;
     QMap<int,IntType> buffers;
-    bool dirty = true;
+    bool dirty = true, stale = true; // Pose changed, meshes not rebuilt since
 };
 std::map<IntType,Skin> skins;
 std::unique_ptr<QTemporaryDir> staging;
@@ -88,7 +88,7 @@ bool assemble(QDir dir, QJsonObject& doc)
         if (index==-1) {
             if (parent!="root" || next!=expected) return false;
             auto bytes=readFile(dir.filePath(QString::number(group++)+".bin"));
-            expected=BlenderSkin::check(bytes);
+            expected=BlenderSkin::check(bytes,t["rig_metadata"].toString().toUtf8());
             if (!expected) return false;
             next=0;
             names.clear();
@@ -351,7 +351,9 @@ StringType blender_import(StringType filename, StringType snapshot)
         if (item.second->isEnabled() && item.second->value()>=0)
             settingsPanel[item.first]=item.second->value();
     QString script=dir.filePath("extract.py");
-    if (!QFile::copy(":/BlenderRig.py",script)) return fail("Cannot unpack Blender processor.");
+    if (!QFile::copy(":/BlenderRig.py",script) || !QFile::copy(":/BlenderGraph.py",dir.filePath("BlenderGraph.py")) ||
+        !QFile::copy(":/BlenderMaterial.py",dir.filePath("BlenderMaterial.py")) ||
+        !QFile::copy(":/BlenderMesh.py",dir.filePath("BlenderMesh.py"))) return fail("Cannot unpack Blender processor.");
     QProcess process;
     QProgressDialog progress("Reading Blender armaturesâ€¦","Cancel",0,0);
     progress.setWindowModality(Qt::ApplicationModal);
@@ -479,6 +481,18 @@ void blender_pose(IntType id, IntType index, MatrixType matrix, IntType mode)
     }
 }
 
+void blender_value(IntType id, IntType index, RealType value)
+{
+    auto& skin=skins.at(id);
+    if (skin.mesh.setProperty(int(index),value)) skin.dirty=true;
+}
+
+BoolType blender_shown(IntType id, IntType index)
+{
+    auto it=skins.find(id);
+    return it==skins.end() || !it->second.mesh.evaluated || it->second.mesh.graph.shown(int(index));
+}
+
 void blender_stretch(IntType id, IntType index, IntType stretch)
 {
     if (stretch<0) return;
@@ -531,10 +545,68 @@ static void upload(Skin& skin, const BlenderSkin::Group& group)
     }
 }
 
+BoolType blender_evaluated(IntType id)
+{
+    auto it=skins.find(id);
+    return it!=skins.end() && it->second.mesh.evaluated;
+}
+
+// Matrix of a bone after constraints (0), or the frames that its position (1)
+// and its rotation (2) are relative to
+MatrixType blender_bone(IntType id, IntType index, IntType kind, MatrixType fallback)
+{
+    auto it=skins.find(id);
+    if (it==skins.end() || !it->second.mesh.evaluated || index<0 || index>=it->second.mesh.graph.bones.size()) return fallback;
+    const auto& graph=it->second.mesh.graph;
+    BlenderMath::M4 m=graph.pose[index];
+    if (kind) {
+        const auto& bone=graph.bones[index];
+        m=graph.frame(bone,bone.parent>=0 ? graph.pose[bone.parent] : BlenderMath::M4(),kind==1);
+    }
+    m=m.moved(m.at()*16);
+    Matrix result;
+    for (int i=0; i<16; ++i) result.m[i]=m.m[i];
+    return result*it->second.world;
+}
+
+// Smallest (0), largest (1) and default (2) value of a property, or its step (3)
+RealType blender_property(IntType id, IntType index, IntType what)
+{
+    auto it=skins.find(id);
+    if (it==skins.end() || !it->second.mesh.evaluated) return what==0 || what==2 ? 0 : 1;
+    const auto& graph=it->second.mesh.graph;
+    const auto property=graph.properties.value(int(index)-graph.bones.size());
+    return what==0 ? property.low : what==1 ? property.high : what==2 ? property.initial : property.step;
+}
+
+BoolType blender_evaluate(IntType id, MatrixType root)
+{
+    auto& skin=skins.at(id);
+    if (!skin.mesh.evaluated || (!skin.dirty && skin.world==root.matrix)) return false;
+    const Matrix inverse=root.matrix.GetDeterminant()!=0 ? root.matrix.GetInversed() : Matrix::Identity();
+    auto convert=[](const Matrix& m) {
+        BlenderMath::M4 out;
+        for (int j=0; j<16; ++j) out.m[j]=m.m[j];
+        return out;
+    };
+    QVector<BlenderMath::M4> pose(skin.pose.size());
+    for (int i=0; i<pose.size(); ++i) pose[i]=convert(skin.pose[i]*inverse);
+    skin.mesh.evaluate(pose,convert(root.matrix));
+    skin.world=root.matrix;
+    skin.dirty=false;
+    skin.stale=true;
+    return true;
+}
+
 IntType blender_buffer(IntType id, MatrixType root, IntType material)
 {
     auto& skin=skins.at(id);
-    if (skin.dirty || skin.world!=root.matrix) {
+    if (skin.mesh.evaluated) {
+        blender_evaluate(id,root);
+        if (skin.stale)
+            for (int i : skin.mesh.deform()) upload(skin,skin.mesh.groups[i]);
+        skin.stale=false;
+    } else if (skin.dirty || skin.world!=root.matrix) {
         skin.world=root.matrix;
         // Take the rig's own motion out in double precision, so that moving
         // the rig as a whole leaves the relative pose and its buffers alone

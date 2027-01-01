@@ -8,8 +8,15 @@ import sys
 import struct
 import tempfile
 import uuid
+from functools import partial
 from pathlib import Path
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+import BlenderGraph
+import BlenderMaterial
+import BlenderMesh
 
 
 def convert(matrix):
@@ -73,7 +80,14 @@ def head_mesh(obj, arm):
     return any(under_head(arm.data.bones.get(g.name)) for g in obj.vertex_groups)
 
 
-def shader_uvs(mesh):
+def first_image(material):
+    """The image node to read texture coordinates from, and the groups around it."""
+    tree = material.node_tree if material and material.use_nodes else None
+    image = next((n for n in tree.nodes if n.bl_idname == "ShaderNodeTexImage"), None) if tree else None
+    return (image, []) if image else None
+
+
+def shader_uvs(mesh, image_of=first_image):
     """Texture coordinate of every loop as the material's image node reads it.
 
     Ice Cube keeps the skin still on a moving face by mixing UV maps in the
@@ -130,11 +144,23 @@ def shader_uvs(mesh):
             return value(0)
         if kind == "ShaderNodeUVMap":
             return uv_map(mesh.uv_layers.get(node.uv_map) or active)
+        if kind == "ShaderNodeTexCoord" and out.name == "UV":
+            return uv_map(next((l for l in mesh.uv_layers if l.active_render), active))
         if kind == "ShaderNodeAttribute":
-            attribute = mesh.attributes[node.attribute_name]
-            color = numbers(attribute.data, "color", 4)[:, :3]
+            attribute = mesh.attributes.get(node.attribute_name)
+            if not attribute:
+                return 0.
+            name, width = dict(FLOAT=("value", 1), FLOAT2=("vector", 2), FLOAT_VECTOR=("vector", 3)).get(
+                attribute.data_type, ("color", 4))
+            if width == 4 and attribute.data_type not in {"FLOAT_COLOR", "BYTE_COLOR"}:
+                raise NotImplementedError(attribute.data_type)
+            color = np.resize(numbers(attribute.data, name, width).T, (3, len(attribute.data))).T
             if attribute.domain == "POINT":
                 color = color[numbers(mesh.loops, "vertex_index", 1).astype(int)[:, 0]]
+            elif attribute.domain == "FACE":
+                color = np.repeat(color, numbers(mesh.polygons, "loop_total", 1).astype(int)[:, 0], axis=0)
+            elif attribute.domain != "CORNER":
+                raise NotImplementedError(attribute.domain)
             return number(color) if out.name in {"Fac", "Alpha"} else color
         if kind == "ShaderNodeGroup":
             end = next(n for n in node.node_tree.nodes if n.bl_idname == "NodeGroupOutput" and n.is_active_output)
@@ -149,6 +175,10 @@ def shader_uvs(mesh):
             return a + (b - a) * factor
         if kind == "ShaderNodeCombineXYZ":
             return np.stack([np.broadcast_to(number(value(k)), count) for k in range(3)], axis=1)
+        if kind == "ShaderNodeMapping" and node.vector_type == "POINT":
+            place, turn, size = (read(node.inputs[name], stack) for name in ("Location", "Rotation", "Scale"))
+            matrix = np.array(Matrix.LocRotScale(Vector(place), Euler(turn), Vector(size)))
+            return vector(read(node.inputs["Vector"], stack)) @ matrix[:3, :3].T + matrix[:3, 3]
         if kind == "ShaderNodeMath" and node.operation == "ROUND":
             return np.floor(number(value(0)) + 0.5)
         if kind == "ShaderNodeMath" and node.operation == "SUBTRACT":
@@ -167,12 +197,11 @@ def shader_uvs(mesh):
     mesh.polygons.foreach_get("material_index", material)
     used = np.repeat(material, numbers(mesh.polygons, "loop_total", 1).astype(int)[:, 0])
     for index, slot in enumerate(mesh.materials):
-        tree = slot.node_tree if slot and slot.use_nodes else None
-        image = next((n for n in tree.nodes if n.bl_idname == "ShaderNodeTexImage"), None) if tree else None
+        image, groups = image_of(slot) or (None, [])
         if not image or not image.inputs["Vector"].is_linked:
             continue
         try:
-            baked = vector(read(image.inputs["Vector"], []))
+            baked = vector(read(image.inputs["Vector"], groups))
         except (NotImplementedError, KeyError, StopIteration):
             continue  # Unknown node setup: keep the active UV map
         result[used == index] = baked[used == index, :2]
@@ -574,46 +603,50 @@ BANDS = ("Teeth Upper", "Teeth Lower", "Tongue Bendy")
 UV_ONLY = ("Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower")
 
 
-def material_image(mat):
-    if mat and mat.use_nodes:
-        for node in mat.node_tree.nodes:
-            image = node.image if node.type == "TEX_IMAGE" else None
-            if not image:
-                continue
+def node_image(node):
+    """Image of a node with its pixels loaded, or None."""
+    image = node.image if node.type == "TEX_IMAGE" else None
+    if not image:
+        return None
+    if image.size[0] and image.has_data:
+        return image
+    # Blender can leave a packed FILE image without decoded pixel
+    # data after opening another add-on's .blend. Re-load its packed
+    # bytes from a temporary file instead of treating it as missing.
+    packed = image.packed_file
+    if packed and packed.size:
+        path = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=Path(image.filepath).suffix or ".png", delete=False) as handle:
+                path = Path(handle.name)
+                handle.write(packed.data)
+            loaded = bpy.data.images.load(str(path), check_existing=False)
+            node.image = loaded
+            return loaded
+        except Exception:
+            pass
+        finally:
+            if path:
+                path.unlink(missing_ok=True)
+    # Add-on .blend files can retain absolute texture paths from the
+    # author's machine. Resolve same-named bundled images beside the
+    # project before reporting them missing.
+    if image.source == "FILE" and bpy.data.filepath:
+        candidate = Path(bpy.data.filepath).parent / Path(bpy.path.basename(image.filepath))
+        if candidate.is_file():
+            try:
+                image = bpy.data.images.load(str(candidate), check_existing=False)
+                node.image = image
+            except Exception:
+                pass
             if image.size[0] and image.has_data:
                 return image
-            # Blender can leave a packed FILE image without decoded pixel
-            # data after opening another add-on's .blend. Re-load its packed
-            # bytes from a temporary file instead of treating it as missing.
-            packed = image.packed_file
-            if packed and packed.size:
-                path = None
-                try:
-                    with tempfile.NamedTemporaryFile(suffix=Path(image.filepath).suffix or ".png", delete=False) as handle:
-                        path = Path(handle.name)
-                        handle.write(packed.data)
-                    loaded = bpy.data.images.load(str(path), check_existing=False)
-                    node.image = loaded
-                    return loaded
-                except Exception:
-                    pass
-                finally:
-                    if path:
-                        path.unlink(missing_ok=True)
-            # Add-on .blend files can retain absolute texture paths from the
-            # author's machine. Resolve same-named bundled images beside the
-            # project before reporting them missing.
-            if image.source == "FILE" and bpy.data.filepath:
-                candidate = Path(bpy.data.filepath).parent / Path(bpy.path.basename(image.filepath))
-                if candidate.is_file():
-                    try:
-                        image = bpy.data.images.load(str(candidate), check_existing=False)
-                        node.image = image
-                    except Exception:
-                        pass
-                    if image.size[0] and image.has_data:
-                        return image
     return None
+
+
+def material_image(mat):
+    nodes = mat.node_tree.nodes if mat and mat.use_nodes else []
+    return next((image for image in map(node_image, nodes) if image), None)
 
 
 def missing_material_image(mat):
@@ -970,16 +1003,25 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
 def wire_control(pose):
     """Store the controller mesh as pairs of bone-local endpoints."""
     shape = pose.custom_shape
-    if not shape or shape.type != "MESH" or len(shape.data.edges) > 1024:
+    if not shape or shape.type != "MESH":
         return []
+    return wire_points(pose, shape.data) if len(shape.data.edges) <= 1024 else []
+
+
+def wire_points(pose, mesh):
     size = pose.bone.length if pose.use_custom_shape_bone_size else 1
     matrix = Matrix.LocRotScale(pose.custom_shape_translation * size,
                                 pose.custom_shape_rotation_euler,
                                 pose.custom_shape_scale_xyz * size)
     if pose.custom_shape_transform:
         matrix = pose.bone.matrix_local.inverted() @ pose.custom_shape_transform.bone.matrix_local @ matrix
-    points = [tuple(round(v*16,5) for v in matrix @ vert.co) for vert in shape.data.vertices]
-    return [v for edge in shape.data.edges for i in edge.vertices for v in points[i]]
+    points = [tuple(round(v*16,5) for v in matrix @ vert.co) for vert in mesh.vertices]
+    edges = mesh.edges
+    if len(edges) > 1024:
+        # The editor draws up to 1024 segments, the longest show the shape best
+        length = lambda edge: (mesh.vertices[edge.vertices[0]].co - mesh.vertices[edge.vertices[1]].co).length
+        edges = sorted(edges, key=length, reverse=True)[:1024]
+    return [v for edge in edges for i in edge.vertices for v in points[i]]
 
 
 def face_rigid_bone(obj, arm, indices, is_face=False):
@@ -1104,7 +1146,14 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
                     pose = arm.pose.bones.get(name)
                     if not pose:
                         continue
+                    # The round control drives the influence of one of several similar constraints
+                    rounding = {c.name for c in pose.constraints if any(
+                        curve.data_path == f'pose.bones["{name}"].constraints["{c.name}"].influence'
+                        and any(t.bone_target.startswith("Round Mouth") for v in curve.driver.variables for t in v.targets)
+                        for curve in (arm.animation_data.drivers if arm.animation_data else []))}
                     for constraint in pose.constraints:
+                        if rounding and constraint.name not in rounding:
+                            continue
                         if (constraint.type != "TRANSFORM" or constraint.target != arm or
                                 constraint.subtarget != "Mouth Control" or constraint.map_from != "LOCATION" or
                                 constraint.map_to != "LOCATION"):
@@ -1149,6 +1198,18 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
                             parent=index.get(bones[source_index].parent.name, -1), input_type=0,
                             input_axis=axis, output_axis=axis, source_min=0.0, source_max=1.0,
                             target_min=0.0, target_max=sign*constraint.influence, extrapolate=True))
+        # Scaling the Eyes control resizes both pupils
+        for pose in arm.pose.bones:
+            for constraint in pose.constraints:
+                if (constraint.type == "COPY_SCALE" and constraint.target == arm and constraint.subtarget == "Eyes" and
+                        "Eyes" in drivers and constraint.influence > 0 and not constraint.mute):
+                    source_index = drivers["Eyes"]
+                    for axis, channel in enumerate("xyz"):
+                        if getattr(constraint, "use_" + channel):
+                            facial_mappings.append(dict(bone=index[pose.name], source=source_index,
+                                parent=index.get(bones[source_index].parent.name, -1), input_type=2, scale=True,
+                                input_axis=axis, output_axis=axis, source_min=0.0, source_max=1.0,
+                                target_min=1.0-constraint.influence, target_max=1.0, extrapolate=True))
         for pose in arm.pose.bones:
             target_index = index[pose.name]
             for constraint in pose.constraints:
@@ -1198,7 +1259,20 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
                 parent = parent.parent
             if parent and i != head_index and bone.use_deform:
                 face_bones.append(i)
-    return dict(chains=chains, face=face_bones, drivers=drivers, mouth_segments=mouth_segments,
+    # The lower teeth follow the lower lip until they meet the upper ones
+    teeth = {}
+
+    def automatic(name):
+        # Vertical motion that the mouth control gives a bone by itself
+        return [[v*16 for v in (c.from_min_y, c.from_max_y, c.to_min_y, c.to_max_y)] for c in arm.pose.bones[name].constraints
+                if c.type == "TRANSFORM" and c.subtarget == "Mouth Control" and c.map_from == c.map_to == "LOCATION"
+                and c.map_to_y_from == "Y" and c.influence > 0 and abs(c.from_max_y-c.from_min_y) > 1e-6]
+    lower = arm.pose.bones.get("Teeth Lower M")
+    for constraint in lower.constraints if lower and drivers else []:
+        if constraint.type == "COPY_LOCATION" and constraint.subtarget == "Mouth Lower" and constraint.use_y and constraint.use_offset:
+            if any(c.type == "FLOOR" and c.subtarget == "Teeth Upper M" for c in lower.constraints):
+                teeth = dict(follow=constraint.influence, lip=automatic("Mouth Lower"), upper=automatic("Teeth Upper M"))
+    return dict(chains=chains, face=face_bones, drivers=drivers, mouth_segments=mouth_segments, teeth=teeth,
                 facial_mappings=facial_mappings,
                 head=index.get("Head",-1), squish=index.get("Head Squish",-1),
                 chest=index.get("Body Top Bend",-1), torso=index.get("Body Bendy",-1))
@@ -1300,9 +1374,162 @@ def renumber_corners(data, order):
     return data
 
 
+def bone_template(template, name):
+    return dict(id=template, type="cube", name=name, shape=dict(
+        tex="null", tex_material="null", tex_normal="null", closed=True,
+        tex_hrepeat=1, tex_vrepeat=1, detail=32))
+
+
+def is_ice_cube(arm):
+    """Ice Cube rigs have their own exporter and controls in the editor."""
+    return "face_rig" in arm or any(b.name.endswith(" Upper Deform") and
+        b.name[:-len(" Upper Deform")].lower().replace(" ", "_") + "_ik" in arm for b in arm.data.bones)
+
+
+def serves_ice_cube(arm):
+    """Armatures inside an Ice Cube rig only help it and have nothing to pose in the editor."""
+    owner = arm.parent
+    while owner:
+        if owner.type == "ARMATURE" and is_ice_cube(owner):
+            return True
+        owner = owner.parent
+    targets = {getattr(c, "target", None) for p in arm.pose.bones for c in p.constraints}
+    return any(t and t.type == "ARMATURE" and t != arm and is_ice_cube(t) for t in targets)
+
+
+def handle_color(pose):
+    """Colour of a control as the editor stores it, blue first."""
+    palettes = bpy.context.preferences.themes[0].bone_color_sets
+    if hasattr(pose, "color"):
+        for color in (pose.color, pose.bone.color):
+            if color.palette == "CUSTOM":
+                found = color.custom.normal
+                break
+            if color.palette.startswith("THEME"):
+                found = palettes[int(color.palette[5:]) - 1].normal
+                break
+        else:
+            found = None
+    else:
+        found = pose.bone_group.colors.normal if pose.bone_group and pose.bone_group.color_set != "DEFAULT" else None
+    if found:
+        red, green, blue = (round(min(max(v, 0), 1) * 255) for v in found)
+        return blue << 16 | green << 8 | red
+    name = pose.name.lower().replace("-", ".").replace("_", ".").replace(" ", ".")
+    left, right = (name.startswith((side + ".", word)) or name.endswith(("." + side, word)) or f".{side}." in name
+                   for side, word in (("l", "left"), ("r", "right")))
+    return 0xff9944 if left and not right else 0x5050ff if right and not left else 0x55dc86
+
+
+def saved_pose(pose):
+    """Keyframe values of the pose a bone has in the file."""
+    place, turn, size = pose.matrix_basis.decompose()
+    turn = turn.to_euler("YXZ")
+    values = {}
+    for axis, name in enumerate("XYZ"):
+        for channel, value, rest in (("POS_", place[axis] * 16, 0), ("ROT_", -math.degrees(turn[axis]), 0), ("SCA_", size[axis], 1)):
+            if abs(value - rest) > 1e-5:
+                values[channel + name] = round(value, 6)
+    return values
+
+
+def export_evaluated(arm, root, tracks, folder, number, resources, texture_issues, warnings, meshes, materials, textures):
+    """Export a rig with everything that moves it, for BlenderGraph.hpp to evaluate.
+
+    tracks holds the bones. Keyable custom properties are added to it as
+    tracks of their own, whose horizontal position is the value.
+    """
+    graph, arrays = BlenderGraph.Graph(arm, warnings), BlenderMesh.Arrays()
+    sources, groups, rig_textures = {}, {}, []
+    exporter = BlenderMesh.Exporter(graph, arrays, warnings, partial(
+        shader_uvs, image_of=lambda material: sources.get(material.name) if material else None))
+    parts = []
+    if meshes:
+        found = exporter.objects()
+
+        def add_texture():
+            tex_id = uid()
+            resources.append(dict(id=tex_id, type="texture", filename="rig_" + tex_id + ".png"))
+            rig_textures.append(tex_id)
+            return folder / resources[-1]["filename"]
+
+        if materials and textures and any(obj.material_slots for obj, _ in found):
+            save_white_texture(add_texture())
+            for obj, _ in found:
+                for slot in obj.material_slots:
+                    material = slot.material
+                    if not material or material.name in groups:
+                        continue
+                    groups[material.name] = len(rig_textures)
+                    path = add_texture()
+                    sources[material.name], missing = BlenderMaterial.texture(material, path, node_image, save_skin)
+                    if missing:
+                        texture_issues.append(dict(filename=path.name, object=obj.name, material=material.name,
+                                                   source=bpy.path.abspath(missing.filepath)))
+        for obj, hide in found:
+            slots = {i: groups.get(slot.material.name, 0) if slot.material else 0 for i, slot in enumerate(obj.material_slots)}
+            part = exporter.export(obj, hide, slots)
+            if part["triangles"]:
+                parts.append(part)
+    # Exporting meshes adds the objects and drivers they depend on
+    profile = graph.profile()
+    bones = list(arm.data.bones)
+    index = {b.name: i for i, b in enumerate(bones)}
+    used = set()
+    for part in parts:
+        for step in part["steps"]:
+            if step["type"] == "armature":
+                used.update(arrays.parts[step["bones"]][1].tolist())
+    shaped = any(p.custom_shape and not p.bone.hide for p in arm.pose.bones)
+    shapes = {}
+    for i, b in enumerate(bones):
+        pose, track, handle = arm.pose.bones[b.name], tracks[i], profile["handles"][i]
+        values = saved_pose(pose)
+        if values:
+            track["keyframes"] = {"0": values}
+        hidden = bool(handle) and (handle["hide"] == 1 or bool(handle["groups"]) and all(g == 0 for g in handle["groups"]))
+        points = []
+        if pose.custom_shape and not hidden:
+            shape = pose.custom_shape
+            mesh = shape.data if shape.type == "MESH" else bpy.data.meshes.new_from_object(shape)
+            points = wire_points(pose, mesh) if mesh else []
+            if mesh and shape.type != "MESH":
+                bpy.data.meshes.remove(mesh)
+            other = pose.custom_shape_transform
+            if other:
+                shapes[i] = index[other.name]
+        if points:
+            track["rig_wire"] = points
+            track["rig_color"] = handle_color(pose)
+            # Controls that can only do one thing start with the right tool
+            still, straight = all(pose.lock_location) or b.use_connect and b.parent is not None, all(pose.lock_rotation)
+            if still != straight:
+                track["rig_tool"] = 2 if still else 1
+        # Bones behind the scenes only show up in searches
+        track["rig_control"] = not points and (hidden or shaped or i not in used)
+        if not points and (hidden or shaped):
+            track["rig_helper"] = True
+    for value in profile["properties"]:
+        owner = tracks[value["bone"]] if value["bone"] >= 0 else root
+        track = timeline(value["name"], owner["id"], -1, root["temp"], Matrix.Identity(4))
+        track.update(rig_index=len(tracks), rig_length=0, rig_control=True, rig_mode_role=4,
+                     keyframes={"0": {"POS_X": value["value"]} if value["value"] else {}})
+        tracks.append(track)
+    animation = arm.animation_data
+    if animation and (animation.action or len(animation.nla_tracks)):
+        warnings.add("Actions are not imported. The rig starts in the pose that the file was saved with.")
+    with (folder / f"{number}.bin").open("wb") as output:
+        output.write(struct.pack("<4sI", b"MIR3", len(tracks)))
+        arrays.write(output)
+    root["rig_material_textures"] = rig_textures
+    return dict(meshes=[dict(name=part["name"], triangles=part["triangles"]) for part in parts], controls={},
+                graph=profile, parts=parts, lattices=exporter.lattices, shapes=shapes)
+
+
 def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, transforms=True, panel=None):
     scene = bpy.context.scene
     arms = [o for o in scene.objects if o.type == "ARMATURE" and o.data.bones]
+    arms = [arm for arm in arms if not serves_ice_cube(arm)]
     if not arms:
         raise ValueError("No armature with bones in the active scene")
     for arm in arms:
@@ -1364,6 +1591,15 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                                      inherit_scale=b.inherit_scale, inherit_rotation=b.use_inherit_rotation,
                                      local_location=b.use_local_location, connected=b.use_connect, hidden=b.hide, deform=b.use_deform))
                 binds.append(struct.pack("<16f", *flat(convert(rest).inverted())))
+            if hierarchy and not is_ice_cube(arm):
+                rig = tracks[-len(bones):]
+                data = export_evaluated(arm, root, rig, folder, number, resources, texture_issues, warnings,
+                                        meshes, materials, textures)
+                tracks.extend(rig[len(bones):])
+                root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, **data), ensure_ascii=False,
+                                                  allow_nan=False, separators=(",", ":"))
+                templates.append(bone_template(template, arm.name))
+                continue
             fingers = finger_constraints(arm) if arm.get("face_rig") and hierarchy else []
             associated = []
             face = set()
@@ -1509,9 +1745,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
             root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, meshes=associated, controls=profile),
                                               ensure_ascii=False, allow_nan=False)
             root["rig_material_textures"] = rig_material_textures
-        templates.append(dict(id=template, type="cube", name=arm.name, shape=dict(
-            tex="null", tex_material="null", tex_normal="null", closed=True,
-            tex_hrepeat=1, tex_vrepeat=1, detail=32)))
+        templates.append(bone_template(template, arm.name))
     package = dict(format=38, rig_version=1, timelines=tracks, warnings=sorted(warnings),
                    templates=templates, resources=resources, texture_issues=texture_issues)
     (folder / "rig.json").write_text(json.dumps(package, ensure_ascii=False, allow_nan=False), "utf8")
