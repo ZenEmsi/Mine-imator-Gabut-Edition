@@ -1,4 +1,6 @@
 #include <QCheckBox>
+#include <QComboBox>
+#include <QGroupBox>
 #include <QDialogButtonBox>
 #include <QDirIterator>
 #include <QHBoxLayout>
@@ -234,7 +236,7 @@ static void replaceMissingTextures(const QJsonObject& doc, const QDir& dir)
         QString source=rows[index].issue["source"].toString();
         QFileInfo sourceInfo(source);
         QString start=sourceInfo.dir().exists() ? sourceInfo.absolutePath() : QString();
-        QString title="Replace missing texture — "+sourceInfo.fileName();
+        QString title="Replace missing texture â€” "+sourceInfo.fileName();
         QString selected=QFileDialog::getOpenFileName(&dialog,title,start,
             "Images (*.png *.jpg *.jpeg *.bmp *.tga *.webp);;All files (*.*)");
         return replaceWith(index,selected);
@@ -341,6 +343,29 @@ StringType blender_import(StringType filename, StringType snapshot)
     };
     QObject::connect(&meshes,&QCheckBox::toggled,&options,enable);
     QObject::connect(&materials,&QCheckBox::toggled,&options,enable);
+    // Ice Cube panel settings change which geometry gets exported, so they are
+    // chosen here. "From file" keeps the value saved in the .blend
+    auto* panelBox=new QGroupBox("Ice Cube settings");
+    auto* panelLayout=new QVBoxLayout(panelBox);
+    layout.addWidget(panelBox);
+    QObject::connect(&meshes,&QCheckBox::toggled,panelBox,&QWidget::setEnabled);
+    QVector<QPair<QString,QComboBox*>> panel;
+    auto choice = [&](QString label, QString key, QStringList names) {
+        auto* row=new QHBoxLayout;
+        auto* box=new QComboBox;
+        box->addItem("From file");
+        box->addItems(names);
+        row->addWidget(new QLabel(label));
+        row->addWidget(box);
+        panelLayout->addLayout(row);
+        panel.append(qMakePair(key,box));
+    };
+    choice("Eyelashes","eyelashes",{"None","Standard","Andromeda","Bushy"});
+    choice("Tongue","tongue",{"Off","On"});
+    choice("Round jaw","round_jaw",{"Off","On"});
+    choice("Left fingers","left_fingers",{"Off","On"});
+    choice("Right fingers","right_fingers",{"Off","On"});
+    choice("Arm type","arm_type",{"Steve (4x4)","Alex (4x3 slim)","Thin (3x3)"});
     QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
     layout.addWidget(&buttons);
     QObject::connect(&buttons,&QDialogButtonBox::accepted,&options,&QDialog::accept);
@@ -349,10 +374,14 @@ StringType blender_import(StringType filename, StringType snapshot)
     QStringList flags;
     for (auto box : {&meshes,&materials,&textures,&hierarchy,&transforms})
         flags << (box->isChecked() && box->isEnabled() ? "1" : "0");
+    QJsonObject settingsPanel;
+    for (const auto& item : qAsConst(panel))
+        if (item.second->isEnabled() && item.second->currentIndex()>0)
+            settingsPanel[item.first]=item.second->currentIndex()-1;
     QString script=dir.filePath("extract.py");
     if (!QFile::copy(":/BlenderRig.py",script)) return fail("Cannot unpack Blender processor.");
     QProcess process;
-    QProgressDialog progress("Reading Blender armatures…","Cancel",0,0);
+    QProgressDialog progress("Reading Blender armaturesâ€¦","Cancel",0,0);
     progress.setWindowModality(Qt::ApplicationModal);
     progress.setMinimumDuration(0);
     QObject::connect(&process,QOverload<int,QProcess::ExitStatus>::of(&QProcess::finished),
@@ -360,7 +389,8 @@ StringType blender_import(StringType filename, StringType snapshot)
     QObject::connect(&process,&QProcess::errorOccurred,&progress,&QDialog::reject);
     process.start(exe,QStringList{"--background","--factory-startup","--disable-autoexec",
         QFileInfo(filename.QStr()).absoluteFilePath(),"--python-exit-code","1","--python",script,
-        "--",dir.path(),flags.join(",")});
+        "--",dir.path(),flags.join(","),
+        QString::fromUtf8(QJsonDocument(settingsPanel).toJson(QJsonDocument::Compact))});
     if (!progress.exec()) {
         bool cancelled=progress.wasCanceled();
         process.kill();

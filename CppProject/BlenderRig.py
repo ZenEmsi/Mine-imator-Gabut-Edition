@@ -280,13 +280,15 @@ def facial_grids(arm, face):
     """Record Blender deformations once, in the same order as the exported mesh."""
     grids, boxes = [], {}
     names = list(arm.data.bones.keys())
+    blink_parts = ("Head", "Eyewhites", "Eyes", "Eyebrows") + tuple(
+        obj.name for obj in face if obj.name.startswith("Eyelashes"))
     for name, extent, parts in (
             ("Mouth Control", None, ("Head", "Mouth Inside", "Teeth", "Tongue", "Mouth opening", "Upper teeth", "Lower teeth")),
             ("Left Eyebrow Bend", .12, ("Eyebrows",)),
             ("Right Eyebrow Bend", .12, ("Eyebrows",)),
             ("Eyebrows", .1, ("Eyebrows",)),
-            ("Left Eye Blink", .2, ("Head", "Eyewhites", "Eyes", "Eyebrows")),
-            ("Right Eye Blink", .2, ("Head", "Eyewhites", "Eyes", "Eyebrows"))):
+            ("Left Eye Blink", .2, blink_parts),
+            ("Right Eye Blink", .2, blink_parts)):
         control = arm.data.bones.get(name)
         objects = [obj for obj in face if obj.name in parts]
         if not control or not objects:
@@ -468,6 +470,55 @@ def save_material_texture(mat, path):
     save_skin(image, path)
     bpy.data.images.remove(image)
     return ""
+
+
+def bake_material(obj, mat, path, size=64):
+    """Bake the base colour of a procedural material, such as the Ice Cube eyes.
+
+    Its image node is only an optional input, so exporting that image alone
+    loses the pupils and highlights. Returns False if Cycles cannot bake it.
+    """
+    tree = mat.node_tree if mat and mat.use_nodes else None
+    if not tree or not obj.data.uv_layers or not any(
+            n.type == "GROUP" and n.node_tree and n.node_tree.name.startswith("Ice Cube Eyes")
+            for n in tree.nodes):
+        return False
+    scene = bpy.context.scene
+    if not hasattr(scene, "cycles") or not bpy.app.build_options.cycles:
+        return False
+    image = bpy.data.images.new("MI bake", size, size, alpha=True)
+    target = tree.nodes.new("ShaderNodeTexImage")
+    target.image = image
+    previous = tree.nodes.active, scene.render.engine, scene.cycles.samples
+    tree.nodes.active = target
+    try:
+        scene.render.engine = "CYCLES"
+        scene.cycles.samples = 1
+        copy = obj.copy()
+        copy.data = obj.data.copy()
+        copy.animation_data_clear()
+        copy.modifiers.clear()
+        copy.data.materials.clear()
+        copy.data.materials.append(mat)
+        scene.collection.objects.link(copy)
+        try:
+            with bpy.context.temp_override(active_object=copy, object=copy, selected_objects=[copy]):
+                result = bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, margin=1,
+                                             use_selected_to_active=False, target="IMAGE_TEXTURES")
+                if "FINISHED" not in result or not any(image.pixels[:][3::4]):
+                    return False
+        finally:
+            mesh = copy.data
+            bpy.data.objects.remove(copy)
+            bpy.data.meshes.remove(mesh)
+        save_skin(image, path)
+        return True
+    except (RuntimeError, TypeError):
+        return False
+    finally:
+        tree.nodes.active, scene.render.engine, scene.cycles.samples = previous
+        tree.nodes.remove(target)
+        bpy.data.images.remove(image)
 
 
 def save_white_texture(path):
@@ -756,7 +807,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
 
 
 
-def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, transforms=True):
+def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, transforms=True, panel=None):
     scene = bpy.context.scene
     arms = [o for o in scene.objects if o.type == "ARMATURE" and o.data.bones]
     if not arms:
@@ -764,6 +815,10 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
     for arm in arms:
         arm.data.pose_position = "REST"
         if "face_rig" in arm:
+            # Ice Cube panel choices are baked into this import
+            for key, value in (panel or {}).items():
+                if key in arm:
+                    arm[key] = type(arm[key])(value)
             register_rig_properties(arm)
     bpy.context.view_layer.update()
     templates, resources = [], []
@@ -843,7 +898,11 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         tex_id = uid()
                         tex_filename = "rig_" + tex_id + ".png"
                         missing_image = missing_material_image(slot.material)
-                        save_material_texture(slot.material, folder / tex_filename)
+                        if bake_material(obj, slot.material, folder / tex_filename):
+                            # The optional eye image may be absent even when the shader is complete
+                            missing_image = None
+                        else:
+                            save_material_texture(slot.material, folder / tex_filename)
                         resources.append(dict(id=tex_id, type="texture", filename=tex_filename))
                         if missing_image:
                             texture_issues.append(dict(filename=tex_filename, object=obj.name,
@@ -887,9 +946,10 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
 
 
 if __name__ == "__main__":
-    folder, mode = sys.argv[sys.argv.index("--")+1:]
+    folder, mode, *extra = sys.argv[sys.argv.index("--")+1:]
     try:
-        export(Path(folder), *(flag == "1" for flag in mode.split(",")))
+        export(Path(folder), *(flag == "1" for flag in mode.split(",")),
+               panel=json.loads(extra[0]) if extra else None)
     except Exception as exc:
         Path(folder, "error.txt").write_text(str(exc), "utf8")
         raise

@@ -235,10 +235,9 @@ def check_ik_wires_in_fk_mode():
         data = (Path(folder)/"0.bin").read_bytes()
         first = struct.unpack_from("<3f", data, 8 + 64*len(arm.data.bones))
         assert abs(first[2] - 32) < 1e-4, first
-    setattr(arm, "tongue", True)
-    bpy.context.view_layer.update()
     with tempfile.TemporaryDirectory() as folder:
-        processor["export"](Path(folder))
+        processor["export"](Path(folder), panel={"tongue": 1, "arm_type": 1})
+        assert arm.tongue and "arm_type" not in arm
         doc = json.loads((Path(folder)/"rig.json").read_text("utf8"))
         root = next(t for t in doc["timelines"] if t["rig_index"] == -1)
         names = [item["name"] for item in json.loads(root["rig_metadata"])["meshes"]]
