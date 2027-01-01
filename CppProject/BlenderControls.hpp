@@ -70,7 +70,9 @@ struct BlenderControls
         // Facial shapes evaluated by Blender for a grid of control
         // positions. Offsets are relative to the neutral pose, in rest space.
         int morphControl=-1, morphParent=-1, morphHead=-1;
-        QVector<float> morphX, morphY, morphWeight;
+        QVector<float> morphX, morphY;
+        QVector<QPair<int,float>> morphActive; // Shapes the current pose blends
+        QVector<bool> morphStill; // Shapes without any offset
         QHash<int,int> morphCorners;
         QVector<QVector<V>> morphShapes, morphUvs; // UV offsets use x and y
         Mat morphRest;
@@ -88,17 +90,19 @@ struct BlenderControls
             morphY.clear();
             for (auto value : x) morphX.append(float(value.toDouble()));
             for (auto value : y) morphY.append(float(value.toDouble()));
-            morphWeight.fill(0,x.size()*y.size());
             const int size=shapes[0].toArray().size();
             for (auto value : shapes) {
                 auto flat=value.toArray();
                 if (flat.size()!=size || size%5) { morphShapes.clear(); morphUvs.clear(); return; }
                 QVector<V> shape(size/5), uv(size/5);
+                bool still=true;
                 for (int i=0; i<shape.size(); ++i) {
                     auto number=[&](int k) { return float(flat[5*i+k].toDouble()); };
                     shape[i]=V(number(0),number(1),number(2));
                     uv[i]=V(number(3),number(4),0);
+                    still=still && shape[i].isNull() && uv[i].isNull();
                 }
+                morphStill.append(still);
                 morphShapes.append(shape);
                 morphUvs.append(uv);
             }
@@ -134,7 +138,11 @@ struct BlenderControls
                 return weight;
             };
             const auto x=axis(drag.x(),morphX), y=axis(drag.y(),morphY);
-            for (int i=0; i<morphWeight.size(); ++i) morphWeight[i]=x[i%x.size()]*y[i/x.size()];
+            morphActive.clear();
+            for (int i=0; i<morphStill.size(); ++i) {
+                const float weight=x[i%x.size()]*y[i/x.size()];
+                if (!morphStill[i] && weight>.00001f) morphActive.append(qMakePair(i,weight));
+            }
         }
 
         // Call after evaluate: face bones outside the Head move rigidly with it
@@ -151,11 +159,14 @@ struct BlenderControls
 
         V blendMorph(const QVector<QVector<V>>& shapes,int corner) const
         {
-            V offset;
             auto slot=morphCorners.constFind(corner);
-            if (slot==morphCorners.constEnd()) return offset;
-            for (int i=0; i<shapes.size(); ++i)
-                if (morphWeight[i]!=0) offset+=shapes[i][slot.value()]*morphWeight[i];
+            return slot==morphCorners.constEnd() ? V() : blendSlot(shapes,slot.value());
+        }
+
+        V blendSlot(const QVector<QVector<V>>& shapes,int slot) const
+        {
+            V offset;
+            for (const auto& shape : morphActive) offset+=shapes[shape.first][slot]*shape.second;
             return offset;
         }
 
@@ -197,11 +208,16 @@ struct BlenderControls
     {
         const auto found=uvCorners.constFind(corner);
         if (found==uvCorners.constEnd()) return false;
-        const UvPlane& plane=uvPlanes[found.value()];
+        projectPlane(found.value(),point,uv);
+        return true;
+    }
+
+    void projectPlane(int id,const V& point,V& uv) const
+    {
+        const UvPlane& plane=uvPlanes[id];
         auto map=[&](const float* m) { return m[0]*point.x()+m[1]*point.y()+m[2]*point.z()+m[3]; };
         uv=V(qBound(plane.low[0],map(plane.u),plane.high[0]),
              1.f-qBound(plane.low[1],map(plane.v),plane.high[1]),0);
-        return true;
     }
 
     MorphGrid mouthGrid;
@@ -220,6 +236,7 @@ struct BlenderControls
     struct Constrained {
         int bone;
         QVector<ConstraintMap> maps;
+        QVector<int> children; // Every bone below this one
     };
     QVector<Constrained> constrained;
     QVector<int> parents;
@@ -236,8 +253,10 @@ struct BlenderControls
         }
         for (auto item : profile["constraints"].toArray()) {
             auto data=item.toObject();
-            Constrained bone{data["bone"].toInt(-1),{}};
+            Constrained bone{data["bone"].toInt(-1),{},{}};
             if (bone.bone<0 || bone.bone>=bind.size()) continue;
+            for (int i=0; i<parents.size(); ++i)
+                if (below(i,bone.bone)) bone.children.append(i);
             for (auto value : data["maps"].toArray()) {
                 auto entry=value.toObject();
                 ConstraintMap map{};
@@ -319,8 +338,7 @@ struct BlenderControls
             local.scale(own.scale);
             Mat posed=(parent>=0 ? palette[parent]*rest[i] : rest[i])*local*rest[i].inverted();
             Mat delta=posed*palette[i].inverted();
-            for (int child=0; child<palette.size(); ++child)
-                if (below(child,i)) palette[child]=delta*palette[child];
+            for (int child : item.children) palette[child]=delta*palette[child];
             palette[i]=posed;
         }
     }
@@ -373,12 +391,20 @@ struct BlenderControls
     }
 
     // Lash choice 0 is the imported one, 1 is none, 2 to 4 are the three styles
+    int shownLash() const { return lashChoice.value>0 ? qMin(3,lashChoice.value-1) : lashDefault; }
+
+    // Style that a corner belongs to, or -1 when it is always visible
+    int lashStyle(int corner) const
+    {
+        for (const auto& r : lashes)
+            if (corner>=r.start && corner<r.end) return r.style;
+        return -1;
+    }
+
     bool hiddenCorner(int corner) const
     {
-        const int style=lashChoice.value>0 ? qMin(3,lashChoice.value-1) : lashDefault;
-        for (const auto& r : lashes)
-            if (corner>=r.start && corner<r.end) return r.style!=style;
-        return false;
+        const int style=lashStyle(corner);
+        return style>=0 && style!=shownLash();
     }
 
     float styledU(int group, float u) const

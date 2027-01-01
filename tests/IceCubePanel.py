@@ -44,15 +44,26 @@ with tempfile.TemporaryDirectory() as folder:
     assert rig["controls"]["constraints"]
     tracks = {t["name"]: t for t in doc["timelines"]}
     assert tracks["Left Fingers Main"]["rig_wire"] and tracks["Left Finger Index"]["rig_wire"]
-    assert not tracks["Right Fingers Main"].get("rig_wire")
+    # Bones without any effect stay behind in Blender, and indices follow
+    assert "Right Fingers Main" not in tracks
+    bones = [t for t in doc["timelines"] if t["rig_index"] >= 0 and t["name"] in {b["name"] for b in rig["bones"]}]
+    assert [t["name"] for t in bones[:len(rig["bones"])]] == [b["name"] for b in rig["bones"]]
+    assert len(rig["bones"]) < .7 * len(bpy.data.objects[root["name"]].data.bones)
+    assert len(rig["controls"]["parents"]) == len(rig["bones"])
+    # Every body part uses one copy of the skin
+    skins = {root["rig_material_textures"][m["group"]] for mesh in rig["meshes"]
+             for m in mesh["materials"] if m["name"] == "Skin"}
+    assert len(skins) == 1
     projection = rig["controls"]["projection"]
     assert len(projection["planes"]) == 3 and set(projection["ids"]) == {0, 1, 2}
     assert len(projection["corners"]) == len(projection["ids"])
     assert {m["input_type"] for m in rig["controls"]["facial_mappings"]} == {0, 1, 2}
     for chain in rig["controls"]["chains"]:
         assert abs(chain["bend"] - 125 * 3.14159265 / 180) < .0001
-        is_arm = "Arm" in rig["bones"][chain["upper"]]["name"]
-        assert bool(chain["hand"]) == is_arm
+        name = rig["bones"][chain["upper"]]["name"]
+        is_arm = "Arm" in name
+        # Only the left fingers are switched on above
+        assert bool(chain["hand"]) == (is_arm and name.startswith("Left"))
         assert chain["lock"] != is_arm
     mouth = rig["controls"]["morph"]
     assert len(mouth["x"]) == len(mouth["y"]) == 7

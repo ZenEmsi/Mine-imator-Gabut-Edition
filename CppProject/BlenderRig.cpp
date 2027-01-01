@@ -19,8 +19,10 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <memory>
-#include "BlenderControls.hpp"
+#include "BlenderSkin.hpp"
 #include "Generated/Scripts.hpp"
+#include "AppHandler.hpp"
+#include "Render/VertexBufferRenderer.hpp"
 #include "BlenderPose.hpp"
 #include <QMatrix4x4>
 #include <QMap>
@@ -34,72 +36,12 @@
 namespace CppProject
 {
 namespace {
-struct Corner {
-    QVector3D position, normal;
-    float u, v;
-    int material, first, count;
-};
 struct Skin {
-    BlenderControls controls;
-    QMatrix4x4 world;
-    QVector<QMatrix4x4> bind, pose, palette;
-    QVector<QMatrix3x3> normals;
-    QVector<Corner> corners;
-    QVector<QPair<int,float>> weights;
+    BlenderSkin mesh;
+    Matrix world;
+    QVector<Matrix> pose;
     QMap<int,IntType> buffers;
-    QMap<int,QVector<int>> materialCorners;
-    QSet<int> teethGroups, tongueGroups;
-    BlenderControls::MouthBounds teethBounds;
-    QSet<int> skinGroups;
     bool dirty = true;
-
-    bool load(const QByteArray& bytes)
-    {
-        const bool separateMaterials=bytes.startsWith("MIR2");
-        if (!separateMaterials && !bytes.startsWith("MIR1")) return false;
-        QDataStream in(bytes);
-        in.setByteOrder(QDataStream::LittleEndian);
-        in.setFloatingPointPrecision(QDataStream::SinglePrecision);
-        quint32 magic=0, count=0;
-        in >> magic >> count;
-        if (bytes.size()<8 || !count || count > unsigned((bytes.size()-8)/64)) return false;
-        bind.resize(count);
-        pose.resize(count);
-        palette.resize(count);
-        normals.resize(count);
-        for (auto& m : bind) {
-            float* data = m.data();
-            for (int j=0; j<16; ++j) {
-                in >> data[j];
-                if (!std::isfinite(data[j])) return false;
-            }
-            if (!m.determinant()) return false;
-        }
-        while (!in.atEnd()) {
-            float a[8] = {};
-            for (float& f : a) {
-                in >> f;
-                if (!std::isfinite(f)) return false;
-            }
-            quint32 material = 0, n = 0;
-            if (separateMaterials) in >> material;
-            in >> n;
-            if (n>count || in.status()!=QDataStream::Ok) return false;
-            materialCorners[int(material)].append(int(corners.size()));
-            corners.append(Corner{{a[0],a[1],a[2]}, {a[3],a[4],a[5]}, a[6],a[7],int(material),weights.size(),int(n)});
-            float total = 0;
-            for (quint32 j=0; j<n; ++j) {
-                quint32 i=0;
-                float w=0;
-                in >> i >> w;
-                if (in.status()!=QDataStream::Ok || i>=count || !(w>0 && w<=1)) return false;
-                weights.append(qMakePair(int(i),w));
-                total += w;
-            }
-            if (n && std::abs(total-1)>0.001) return false;
-        }
-        return in.status()==QDataStream::Ok && corners.size()%3==0;
-    }
 };
 std::map<IntType,Skin> skins;
 std::unique_ptr<QTemporaryDir> staging;
@@ -146,13 +88,12 @@ bool assemble(QDir dir, QJsonObject& doc)
         if (index==-1) {
             if (parent!="root" || next!=expected) return false;
             auto bytes=readFile(dir.filePath(QString::number(group++)+".bin"));
-            Skin check;
-            if (!check.load(bytes)) return false;
-            expected=check.bind.size();
+            expected=BlenderSkin::check(bytes);
+            if (!expected) return false;
             next=0;
             names.clear();
-            t["rig_skin"]=QString::fromLatin1(bytes.toBase64());
-            t["rig_metadata"]=QString::fromLatin1(t["rig_metadata"].toString().toUtf8().toBase64());
+            t["rig_skin"]=BlenderSkin::pack(bytes);
+            t["rig_metadata"]=BlenderSkin::pack(t["rig_metadata"].toString().toUtf8());
             tracks[i]=t;
         } else if (!names.contains(parent) || index!=next++ || next>expected) return false;
         names.insert(id);
@@ -492,7 +433,7 @@ MatrixType blender_control_matrix(IntType id, IntType index, MatrixType fallback
 {
     auto it=skins.find(id);
     if (it==skins.end()) return fallback;
-    const auto& display=it->second.controls.display;
+    const auto& display=it->second.mesh.controls.display;
     auto control=display.constFind(int(index));
     if (control==display.constEnd()) return fallback;
     Matrix result;
@@ -502,64 +443,34 @@ MatrixType blender_control_matrix(IntType id, IntType index, MatrixType fallback
 
 BoolType blender_begin(IntType id, StringType data, StringType metadata)
 {
-    if (!skins.count(id)) {
-        Skin& skin=skins[id];
-        if (!skin.load(QByteArray::fromBase64(data.QStr().toLatin1()))) skin=Skin();
-        else {
-            auto doc=QJsonDocument::fromJson(QByteArray::fromBase64(metadata.QStr().toLatin1()));
-            auto controls=doc.object()["controls"].toObject();
-            skin.controls.load(controls,skin.bind);
-            // Ice Cube stores its skin and facial materials separately. A
-            // timeline texture override should only replace the skin groups.
-            if (controls["drivers"].toObject().contains("Face Panel")) {
-                for (auto mesh : doc.object()["meshes"].toArray()) {
-                    for (auto slot : mesh.toObject()["materials"].toArray()) {
-                        auto material=slot.toObject();
-                        int group=material["group"].toInt(-1);
-                        const QString meshName=mesh.toObject()["name"].toString();
-                        if (group>0 && meshName=="Teeth") skin.teethGroups.insert(group);
-                        if (group>0 && meshName=="Tongue") skin.tongueGroups.insert(group);
-                        if (group>0 && material["name"].toString().section('.',0,0)=="Skin")
-                            skin.skinGroups.insert(group);
-                    }
-                }
-                const auto box=controls["teeth_box"].toArray();
-                if (box.size()==2 && box[0].toArray().size()==3 && box[1].toArray().size()==3) {
-                    for (auto row : box) {
-                        const auto a=row.toArray();
-                        skin.teethBounds.include(QVector3D(a[0].toDouble(),a[1].toDouble(),a[2].toDouble()));
-                    }
-                }
-                // Use the unposed dental envelope for earlier exports
-                if (!skin.teethBounds.valid)
-                    for (int group : qAsConst(skin.teethGroups))
-                        for (int index : skin.materialCorners.value(group))
-                            skin.teethBounds.include(skin.corners.at(index).position);
-            }
-        }
+    auto it=skins.find(id);
+    if (it==skins.end()) {
+        it=skins.emplace(id,Skin()).first;
+        Skin& skin=it->second;
+        if (skin.mesh.load(BlenderSkin::unpack(data.QStr()),BlenderSkin::unpack(metadata.QStr())))
+            skin.pose.fill(Matrix::Identity(),skin.mesh.bind.size());
     }
-    return !skins[id].corners.isEmpty();
+    return it->second.mesh.valid;
 }
 
 BoolType blender_skin_material(IntType id, IntType material)
 {
-    const auto& skin=skins.at(id);
-    const auto& groups=skin.skinGroups;
-    return !skin.tongueGroups.contains(int(material)) && !skin.teethGroups.contains(int(material))
-        && (groups.isEmpty() || groups.contains(int(material)));
+    const auto& mesh=skins.at(id).mesh;
+    return !mesh.tongueGroups.contains(int(material)) && !mesh.teethGroups.contains(int(material))
+        && (mesh.skinGroups.isEmpty() || mesh.skinGroups.contains(int(material)));
 }
 
 void blender_pose(IntType id, IntType index, MatrixType matrix, IntType mode)
 {
     auto& skin=skins.at(id);
     if (index<0 || index>=skin.pose.size()) return;
-    if (mode>=0 && skin.controls.modes.value(int(index),0)!=mode) {
-        skin.controls.modes[int(index)]=int(mode);
+    auto& modes=skin.mesh.controls.modes;
+    if (mode>=0 && modes.value(int(index),0)!=mode) {
+        modes[int(index)]=int(mode);
         skin.dirty=true;
     }
-    auto current=toQt(matrix);
-    if (skin.pose[index]!=current) {
-        skin.pose[index]=current;
+    if (skin.pose[index]!=matrix.matrix) {
+        skin.pose[index]=matrix.matrix;
         skin.dirty=true;
     }
 }
@@ -569,89 +480,66 @@ void blender_stretch(IntType id, IntType index, IntType stretch)
     if (stretch<0) return;
     auto& skin=skins.at(id);
     if (index<0 || index>=skin.pose.size()) return;
-    if (!skin.controls.stretchModes.contains(int(index)) ||
-        skin.controls.stretchModes.value(int(index))!=(stretch!=0)) {
-        skin.controls.stretchModes[int(index)]=stretch!=0;
+    auto& modes=skin.mesh.controls.stretchModes;
+    if (!modes.contains(int(index)) || modes.value(int(index))!=(stretch!=0)) {
+        modes[int(index)]=stretch!=0;
         skin.dirty=true;
+    }
+}
+
+// Write a deformed material to its vertex buffer, which is kept between poses
+static void upload(Skin& skin, const BlenderSkin::Group& group)
+{
+    IntType& id=skin.buffers[group.material];
+    if (group.indices.isEmpty()) {
+        if (id) vertex_delete_buffer(id);
+        id=0;
+        return;
+    }
+    VertexBuffer* buffer=id ? FindVertexBuffer(id) : nullptr;
+    const bool created=!buffer;
+    if (created) {
+        buffer=new VertexBuffer;
+        id=buffer->id;
+    }
+    // Draw what is still queued with the previous pose before overwriting it
+    else if (App && VB) VB->Invalidate(id);
+    buffer->numVertices=group.vertices.size();
+    buffer->numIndices=group.indices.size();
+    buffer->vertexData.Alloc(buffer->numVertices,false);
+    buffer->indexData.Alloc(buffer->numIndices,false);
+    for (int i=0; i<group.vertices.size(); ++i) {
+        const auto& v=group.vertices[i];
+        Vertex out;
+        out.x=v.position.x();
+        out.y=v.position.y();
+        out.z=v.position.z();
+        out.u=v.u;
+        out.v=v.v;
+        out.SetNormal(v.normal.x(),v.normal.y(),v.normal.z());
+        buffer->vertexData[i]=out;
+    }
+    memcpy(buffer->indexData.data,group.indices.constData(),buffer->indexData.SizeInBytes());
+    if (created) buffer->Complete();
+    else {
+        buffer->UpdateTangents();
+        buffer->UpdateBuffers();
     }
 }
 
 IntType blender_buffer(IntType id, MatrixType root, IntType material)
 {
     auto& skin=skins.at(id);
-    auto world=toQt(root);
-    if (!skin.dirty && skin.world==world) return skin.buffers.value(int(material),0);
-    skin.world=world;
-    auto inverse=world.inverted();
-    for (int i=0; i<skin.pose.size(); ++i)
-        skin.palette[i]=inverse*skin.pose[i]*skin.bind[i];
-    skin.controls.evaluate(skin.palette,world);
-    skin.controls.followHead(skin.palette);
-    for (int i=0; i<skin.palette.size(); ++i)
-        skin.normals[i]=skin.palette[i].normalMatrix();
-    for (auto buffer : skin.buffers) vertex_delete_buffer(buffer);
-    skin.buffers.clear();
-    const auto headInverse=skin.controls.head>=0 ? skin.palette.at(skin.controls.head).inverted() : decltype(skin.world)();
-    for (auto group=skin.materialCorners.cbegin(); group!=skin.materialCorners.cend(); ++group) {
-    auto buffer=vertex_create_buffer();
-    const bool teeth=skin.teethGroups.contains(group.key()) && skin.controls.head>=0;
-    const bool tongue=skin.tongueGroups.contains(group.key());
-    for (int index : group.value()) {
-        const Corner& c=skin.corners.at(index);
-        QVector3D p,n;
-        if (!c.count) { p=c.position; n=c.normal; }
-        for (int j=c.first; j<c.first+c.count; ++j) {
-            auto w=skin.weights.at(j);
-            if (w.first==skin.controls.torso && !skin.controls.spine.isEmpty()) {
-                float row=skin.controls.spineRow(c.position);
-                int lower=int(row);
-                for (int k=lower;k<=qMin(lower+1,32);++k) {
-                    float weight=w.second*(1.f-std::abs(row-k));
-                    p+=skin.controls.spine.at(k).map(c.position)*weight;
-                    const auto& normal=skin.controls.spineNormals.at(k);
-                    for (int axis=0;axis<3;++axis)
-                        for (int component=0;component<3;++component)
-                            n[component]+=normal(component,axis)*c.normal[axis]*weight;
-                }
-                continue;
-            }
-            p+=skin.palette.at(w.first).map(c.position)*w.second;
-            auto& normal=skin.normals.at(w.first);
-            for (int k=0; k<3; ++k)
-                for (int axis=0; axis<3; ++axis)
-                    n[k]+=normal(k,axis)*c.normal[axis]*w.second;
-        }
-        QVector3D uv(c.u,c.v,0);
-
-        auto deform=[&](const BlenderControls::MorphGrid& grid) {
-            if (grid.morphControl<0 || !grid.morphCorners.contains(index)) return;
-            p+=skin.palette.at(grid.morphHead).mapVector(grid.morphOffset(index));
-            if (!tongue) uv+=grid.morphUv(index);
-        };
-        deform(skin.controls.mouthGrid);
-        for (const auto& grid : qAsConst(skin.controls.expressions)) deform(grid);
-        if (teeth)
-            p=skin.palette.at(skin.controls.head).map(skin.teethBounds.clip(headInverse.map(p)));
-        else if (tongue && skin.controls.head>=0 && skin.teethBounds.valid) {
-            // Keep the tongue inside the jaw without limiting its forward motion
-            p=skin.palette.at(skin.controls.head).map(skin.teethBounds.clipTongue(headInverse.map(p)));
-        }
-        // Keep the skin still while the face moves underneath it
-        if (!tongue && skin.controls.head>=0 && skin.controls.uvCorners.contains(index))
-            skin.controls.projectUv(index,headInverse.map(p),uv);
-        uv.setX(skin.controls.styledU(c.material,uv.x()));
-        // Lash styles not chosen collapse into empty triangles
-        if (skin.controls.hiddenCorner(index)) p=QVector3D();
-        n.normalize();
-        vertex_position_3d(buffer,p.x(),p.y(),p.z());
-        vertex_normal(buffer,n.x(),n.y(),n.z());
-        vertex_texcoord(buffer,uv.x(),uv.y());
-        vertex_float4(buffer,0,0,0,0);
+    if (skin.dirty || skin.world!=root.matrix) {
+        skin.world=root.matrix;
+        // Take the rig's own motion out in double precision, so that moving
+        // the rig as a whole leaves the relative pose and its buffers alone
+        const Matrix inverse=root.matrix.GetDeterminant()!=0 ? root.matrix.GetInversed() : Matrix::Identity();
+        QVector<QMatrix4x4> pose(skin.pose.size());
+        for (int i=0; i<pose.size(); ++i) pose[i]=toQt(skin.pose[i]*inverse);
+        for (int i : skin.mesh.update(pose,toQt(root))) upload(skin,skin.mesh.groups[i]);
+        skin.dirty=false;
     }
-    vertex_end(buffer);
-    skin.buffers[group.key()]=buffer;
-    }
-    skin.dirty=false;
     return skin.buffers.value(int(material),0);
 }
 }

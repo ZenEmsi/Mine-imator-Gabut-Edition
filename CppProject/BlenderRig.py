@@ -1,6 +1,7 @@
 """Executed only by Blender in background mode."""
 import bpy
 import numpy as np
+import io
 import json
 import math
 import sys
@@ -726,6 +727,13 @@ def show_all_lashes(objects):
                     obj.update_tag()
 
 
+def bakes_from_shader(mat):
+    """True for materials baked per mesh, whose result depends on its UV map."""
+    tree = mat.node_tree if mat and mat.use_nodes else None
+    return bool(tree) and any(n.type == "GROUP" and n.node_tree and n.node_tree.name.startswith("Ice Cube Eyes")
+                              for n in tree.nodes)
+
+
 def bake_material(obj, mat, path, size=64):
     """Bake the base colour of a procedural material, such as the Ice Cube eyes.
 
@@ -733,9 +741,7 @@ def bake_material(obj, mat, path, size=64):
     loses the pupils and highlights. Returns False if Cycles cannot bake it.
     """
     tree = mat.node_tree if mat and mat.use_nodes else None
-    if not tree or not obj.data.uv_layers or not any(
-            n.type == "GROUP" and n.node_tree and n.node_tree.name.startswith("Ice Cube Eyes")
-            for n in tree.nodes):
+    if not bakes_from_shader(mat) or not obj.data.uv_layers:
         return False
     scene = bpy.context.scene
     if not hasattr(scene, "cycles") or not bpy.app.build_options.cycles:
@@ -1199,6 +1205,101 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
 
 
 
+def live_bones(tracks, parents, used, profile, grids):
+    """Bones that still matter once the controls have been exported.
+
+    Ice Cube reaches most of its bones through Blender constraints, which are
+    exported as controls instead. Bones that neither deform the mesh, draw a
+    handle nor feed a control would only slow the timeline down. Mappings and
+    constraints that end in such bones are dropped from the profile.
+    """
+    visible = {i for i, track in enumerate(tracks) if not track.get("rig_helper")}
+    live = visible | used | set(profile["drivers"].values())
+    live.update(profile[key] for key in ("head", "squish", "chest", "torso"))
+    for chain in profile["chains"]:
+        live.update(chain[key] for key in ("upper", "lower", "target", "pole", "end", "twist", "base", "root", "roll", "tip"))
+        live.update(chain["spline"])
+    for segment in profile["mouth_segments"]:
+        live.update((segment["bone"], segment["round"]))
+    for style in profile.get("styles", {}).values():
+        live.update((style["control"], style["parent"]))
+    sampled = set()
+    for grid in grids:
+        live.update((grid["control"], grid["parent"], grid["head"]))
+        if not grid["uv_only"]:
+            sampled.add(grid["control"])
+    # A recorded shape replaces the movement mappings of its control
+    blinks = {profile["drivers"].get(side + " Eye Blink") for side in ("Left", "Right")} - sampled
+    profile["facial_mappings"] = [m for m in profile["facial_mappings"]
+        if m["source"] in blinks or (m["bone"] in live and (m["input_type"] or m["source"] not in sampled))]
+    for mapping in profile["facial_mappings"]:
+        live.update((mapping["bone"], mapping["source"], mapping["parent"]))
+
+    def with_parents():
+        found = set()
+        for bone in live:
+            while bone >= 0 and bone not in found:
+                found.add(bone)
+                bone = parents[bone]
+        return found
+
+    # Posing a bone moves its children, so a constraint matters to all of them
+    kept = with_parents()
+    while True:
+        for joint in profile.get("constraints", []):
+            if joint["bone"] in kept:
+                live.update(m["source"] for m in joint["maps"])
+        grown = with_parents()
+        if grown == kept:
+            break
+        kept = grown
+    if "constraints" in profile:
+        profile["constraints"] = [joint for joint in profile["constraints"] if joint["bone"] in kept]
+    for chain in profile["chains"]:
+        chain["hand"] = [i for i in chain["hand"] if i in kept]
+    profile["face"] = [i for i in profile["face"] if i in kept]
+    return sorted(kept)
+
+
+def renumber_controls(profile, grids, order):
+    """Point every bone index in the exported controls at its new position."""
+    def moved(value):
+        return [moved(v) for v in value] if isinstance(value, list) else order.get(value, -1)
+
+    def change(items, *keys):
+        for item in items:
+            for key in keys:
+                if key in item:
+                    item[key] = moved(item[key])
+
+    change([profile], "face", "head", "squish", "chest", "torso")
+    change(profile["chains"], "upper", "lower", "target", "pole", "pole_parent", "end", "twist", "base",
+           "root", "roll", "tip", "spline", "hand")
+    change(profile["mouth_segments"], "bone", "round")
+    change(profile["facial_mappings"], "bone", "source", "parent")
+    change(profile.get("constraints", []), "bone")
+    for joint in profile.get("constraints", []):
+        change(joint["maps"], "source")
+    change(profile.get("styles", {}).values(), "control", "parent")
+    change(grids, "control", "parent", "head")
+    for grid in grids:
+        grid["bones"] = {order[i] for i in grid["bones"]}
+    profile["drivers"] = {name: order[i] for name, i in profile["drivers"].items()}
+
+
+def renumber_corners(data, order):
+    """Rewrite the bone indices of the packed mesh corners."""
+    data = bytearray(data)
+    offset = 0
+    while offset < len(data):
+        count = struct.unpack_from("<I", data, offset + 36)[0]
+        offset += 40
+        for _ in range(count):
+            struct.pack_into("<I", data, offset, order[struct.unpack_from("<I", data, offset)[0]])
+            offset += 8
+    return data
+
+
 def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, transforms=True, panel=None):
     scene = bpy.context.scene
     arms = [o for o in scene.objects if o.type == "ARMATURE" and o.data.bones]
@@ -1233,9 +1334,8 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
         bones = list(arm.data.bones)
         ids = {b.name: uid() for b in bones}
         indices = {}
-        metadata = []
-        with (folder / f"{number}.bin").open("wb") as stream:
-            stream.write(struct.pack("<4sI", b"MIR2", len(bones)))
+        metadata, binds = [], []
+        with io.BytesIO() as stream:
             for i, b in enumerate(bones):
                 rest = b.matrix_local
                 local = b.parent.matrix_local.inverted() @ rest if hierarchy and b.parent else rest
@@ -1263,7 +1363,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                                      roll=bpy.types.Bone.AxisRollFromMatrix(rest.to_3x3())[1],
                                      inherit_scale=b.inherit_scale, inherit_rotation=b.use_inherit_rotation,
                                      local_location=b.use_local_location, connected=b.use_connect, hidden=b.hide, deform=b.use_deform))
-                stream.write(struct.pack("<16f", *flat(convert(rest).inverted())))
+                binds.append(struct.pack("<16f", *flat(convert(rest).inverted())))
             fingers = finger_constraints(arm) if arm.get("face_rig") and hierarchy else []
             associated = []
             face = set()
@@ -1293,7 +1393,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                     show_all_lashes(objects)
                     bpy.context.view_layer.update()
                 first_corner = 0
-                material_groups = {}
+                material_groups, shared_textures = {}, {}
                 eye_groups, eye_count = [], 0
                 if materials and textures and any(obj.material_slots for obj in objects):
                     tex_id = uid()
@@ -1307,6 +1407,11 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                     for slot_index, slot in enumerate(obj.material_slots if materials and textures else []):
                         group = len(rig_material_textures)
                         material_groups[(obj.name, slot_index)] = group
+                        # The skin covers every body part, one copy of it is enough
+                        baked = bakes_from_shader(slot.material)
+                        if not baked and slot.material in shared_textures:
+                            rig_material_textures.append(shared_textures[slot.material])
+                            continue
                         tex_id = uid()
                         tex_filename = "rig_" + tex_id + ".png"
                         missing_image = missing_material_image(slot.material)
@@ -1325,6 +1430,8 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                             texture_issues.append(dict(filename=tex_filename, object=obj.name,
                                 material=slot.name, source=bpy.path.abspath(missing_image.filepath)))
                         rig_material_textures.append(tex_id)
+                        if not baked:
+                            shared_textures[slot.material] = tex_id
                     if obj not in face and any(m.type != "ARMATURE" or m.use_deform_preserve_volume or
                            m.use_bone_envelopes or m.vertex_group for m in obj.modifiers):
                         warnings.add("Modifiers, masks, envelopes and preserve volume are not evaluated.")
@@ -1367,9 +1474,26 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         start = end
                     styles["lashes"].update(ranges=ranges, default=int(arm.get("eyelashes", 0)))
                 profile["styles"] = styles
-            for name, grid, _ in grids:
-                if not grid["corners"]:
-                    continue
+            grids = [(name, grid) for name, grid, _ in grids if grid["corners"]]
+            corners = stream.getvalue()
+            if profile.get("chains"):
+                first = len(tracks) - len(bones)
+                parents = [names.index(b.parent.name) if b.parent else -1 for b in bones]
+                kept = live_bones(tracks[first:], parents, used, profile, [grid for _, grid in grids])
+                order = {bone: i for i, bone in enumerate(kept)}
+                renumber_controls(profile, [grid for _, grid in grids], order)
+                corners = renumber_corners(corners, order)
+                tracks[first:] = [tracks[first + i] for i in kept]
+                for i, track in enumerate(tracks[first:]):
+                    track["rig_index"] = i
+                if "parents" in profile:
+                    profile["parents"] = [order.get(parents[i], -1) for i in kept]
+                bones, binds, metadata = ([items[i] for i in kept] for items in (bones, binds, metadata))
+            with (folder / f"{number}.bin").open("wb") as output:
+                output.write(struct.pack("<4sI", b"MIR2", len(bones)))
+                output.write(b"".join(binds))
+                output.write(corners)
+            for name, grid in grids:
                 weighted = grid.pop("bones")
                 if name == "Mouth Control":
                     # Jaw bones are constrained to Head, outside its hierarchy.

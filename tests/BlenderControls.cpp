@@ -1,4 +1,4 @@
-#include "../CppProject/BlenderControls.hpp"
+#include "../CppProject/BlenderSkin.hpp"
 #include <cstdio>
 
 // A finger joint curls from a controller that sits at rest, and its tip follows
@@ -24,9 +24,55 @@ static bool constraintTest()
     return (pose[2].map(V(1,0,0))-V(1,0,0)).length()<.001f;
 }
 
+// Corners share vertices, and a pose only rebuilds the materials it changes
+static bool skinTest()
+{
+    using Skin = CppProject::BlenderSkin;
+    using V = Skin::V;
+    QByteArray bytes("MIR2");
+    QDataStream out(&bytes,QIODevice::Append);
+    out.setByteOrder(QDataStream::LittleEndian);
+    out.setFloatingPointPrecision(QDataStream::SinglePrecision);
+    out << quint32(2);
+    for (int bone=0; bone<2; ++bone)
+        for (int i=0; i<16; ++i) out << float(i%5==0);
+    // A quad on bone 0, then one lash triangle of style 1 and 2 on bone 1
+    const float corners[12][2]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1},{0,0},{2,0},{0,2},{0,0},{3,0},{0,3}};
+    for (int i=0; i<12; ++i) {
+        out << corners[i][0] << corners[i][1] << 0.f << 0.f << 0.f << 1.f << corners[i][0] << corners[i][1];
+        out << quint32(i<6 ? 1 : 2) << quint32(1) << quint32(i<6 ? 0 : 1) << 1.f;
+    }
+    const QByteArray metadata=QJsonDocument(QJsonObject{{"controls",QJsonObject{{"styles",QJsonObject{
+        {"lashes",QJsonObject{{"control",1},{"parent",0},{"default",1},
+            {"ranges",QJsonArray{QJsonArray{6,9,1},QJsonArray{9,12,2}}}}}}}}}}).toJson();
+    // Compressed data and the plain data of earlier projects both load
+    if (Skin::check(bytes)!=2 || Skin::check(bytes.left(90)) || Skin::unpack(Skin::pack(bytes))!=bytes ||
+        Skin::unpack(QString::fromLatin1(bytes.toBase64()))!=bytes) return false;
+    Skin skin;
+    if (!skin.load(bytes,metadata) || skin.groups.size()!=2) return false;
+    if (skin.groups[0].vertices.size()!=4 || skin.groups[0].triangles.size()!=2) return false;
+    QVector<Skin::Mat> pose(2);
+    Skin::Mat world;
+    if (skin.update(pose,world)!=QVector<int>{0,1} || skin.groups[0].indices.size()!=6) return false;
+    if (skin.groups[1].indices.size()!=3) return false;
+    world.translate(500,20,3);
+    if (!skin.update(pose,world).isEmpty()) return false;
+    pose[0].rotate(90,1,0,0);
+    if (skin.update(pose,world)!=QVector<int>{0}) return false;
+    const auto& corner=skin.groups[0].vertices[int(skin.groups[0].indices[2])];
+    if ((corner.position-V(1,0,1)).length()>.0001f || (corner.normal-V(0,-1,0)).length()>.0001f) return false;
+    // Depth 3 picks the second lash style, whose triangle replaces the first
+    pose.fill(Skin::Mat());
+    pose[1].translate(0,0,3);
+    if (skin.update(pose,world).size()!=2 || skin.groups[1].indices.size()!=3) return false;
+    return (skin.groups[1].vertices[int(skin.groups[1].indices[1])].position-V(3,0,3)).length()<.0001f;
+}
+
 int main()
 {
     if (!constraintTest()) return 40;
+    if (!skinTest()) return 47;
+    std::puts("PASS shared skin vertices, partial rebuilds, lash styles and compressed data");
     using Rig = CppProject::BlenderControls;
     using V = Rig::V;
     using Mat = Rig::Mat;

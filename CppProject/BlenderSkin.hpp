@@ -1,0 +1,381 @@
+#pragma once
+
+#include "BlenderControls.hpp"
+#include <QByteArray>
+#include <QDataStream>
+#include <QJsonDocument>
+#include <QMap>
+#include <QtEndian>
+#include <cstring>
+
+namespace CppProject
+{
+// Deforms the mesh of an exported rig. Corners that deform alike share one
+// vertex, and a pose only rebuilds the materials it actually changes
+struct BlenderSkin
+{
+    using Mat = BlenderControls::Mat;
+    using V = BlenderControls::V;
+    struct Vertex { V position, normal; float u, v; };
+    struct Group {
+        int material=0;
+        QVector<Vertex> vertices;   // Output of the last rebuild
+        QVector<quint32> indices;   // Visible triangles of those vertices
+
+        struct Point { V position; int first, count; };
+        struct Node { V normal; float u, v; int point, morph, morphs, plane; };
+        struct Triangle { quint32 node[3]; int lash; };
+        QVector<Point> points;
+        QVector<Node> nodes;
+        QVector<Triangle> triangles;
+        QVector<int> bones, grids;  // Everything that can move this material
+        QVector<float> state;       // Values of the above at the last rebuild
+        bool teeth=false, tongue=false, eyes=false, lashes=false, head=false, torso=false;
+        int lash=-1;
+    };
+    BlenderControls controls;
+    QVector<Mat> bind;
+    QVector<Group> groups;
+    QSet<int> skinGroups, teethGroups, tongueGroups;
+    bool valid=false;
+
+    static constexpr int maxBytes=256*1024*1024;
+
+    // Rig data is stored compressed inside projects. Earlier projects hold it as is
+    static QString pack(const QByteArray& bytes)
+    {
+        return QString::fromLatin1(("MIZ1"+qCompress(bytes,9)).toBase64());
+    }
+
+    static QByteArray unpack(const QString& text)
+    {
+        const auto bytes=QByteArray::fromBase64(text.toLatin1());
+        if (!bytes.startsWith("MIZ1")) return bytes;
+        if (bytes.size()<8 || qFromBigEndian<quint32>(bytes.constData()+4)>quint32(maxBytes)) return {};
+        return qUncompress(reinterpret_cast<const uchar*>(bytes.constData())+4,bytes.size()-4);
+    }
+
+    // Number of bones in valid mesh data, or 0
+    static int check(const QByteArray& bytes)
+    {
+        BlenderSkin skin;
+        return skin.read(bytes) ? skin.bind.size() : 0;
+    }
+
+    bool load(const QByteArray& bytes, const QByteArray& metadata)
+    {
+        *this=BlenderSkin();
+        if (!read(bytes)) return false;
+        const auto doc=QJsonDocument::fromJson(metadata).object();
+        const auto profile=doc["controls"].toObject();
+        controls.load(profile,bind);
+        findParts(doc["meshes"].toArray(),profile);
+        build();
+        // Only the shared vertices are needed from here on
+        corners=QVector<Corner>();
+        controls.uvCorners.clear();
+        controls.mouthGrid.morphCorners.clear();
+        for (auto& grid : controls.expressions) grid.morphCorners.clear();
+        valid=!groups.isEmpty();
+        return valid;
+    }
+
+    // Poses are relative to the rig. Returns the indices of the rebuilt groups
+    QVector<int> update(const QVector<Mat>& pose, const Mat& world)
+    {
+        palette.resize(bind.size());
+        for (int i=0; i<bind.size(); ++i) palette[i]=pose[i]*bind[i];
+        controls.evaluate(palette,world);
+        controls.followHead(palette);
+        QVector<int> rebuilt;
+        for (int i=0; i<groups.size(); ++i)
+            if (moved(groups[i])) rebuilt.append(i);
+        if (rebuilt.isEmpty()) return rebuilt;
+        normals.resize(palette.size());
+        for (int i=0; i<palette.size(); ++i) normals[i]=palette[i].normalMatrix();
+        for (int i : rebuilt) deform(groups[i]);
+        return rebuilt;
+    }
+
+private:
+    struct Corner {
+        V position, normal;
+        float u, v;
+        int material, first, count;
+    };
+    struct Morph { int grid, slot; };
+    struct Blend { V position; float normal[9]; };
+    QVector<Corner> corners;
+    QVector<QPair<int,float>> weights;
+    QVector<Morph> morphs;
+    QVector<Mat> palette;
+    QVector<QMatrix3x3> normals;
+    QVector<Blend> blends;
+    QVector<float> state;
+    BlenderControls::MouthBounds teethBounds;
+
+    const BlenderControls::MorphGrid& grid(int i) const
+    {
+        return i ? controls.expressions[i-1] : controls.mouthGrid;
+    }
+
+    bool read(const QByteArray& bytes)
+    {
+        const bool separateMaterials=bytes.startsWith("MIR2");
+        if (!separateMaterials && !bytes.startsWith("MIR1")) return false;
+        QDataStream in(bytes);
+        in.setByteOrder(QDataStream::LittleEndian);
+        in.setFloatingPointPrecision(QDataStream::SinglePrecision);
+        quint32 magic=0, count=0;
+        in >> magic >> count;
+        if (bytes.size()<8 || !count || count > unsigned((bytes.size()-8)/64)) return false;
+        bind.resize(count);
+        for (auto& m : bind) {
+            float* data = m.data();
+            for (int j=0; j<16; ++j) {
+                in >> data[j];
+                if (!std::isfinite(data[j])) return false;
+            }
+            if (!m.determinant()) return false;
+        }
+        while (!in.atEnd()) {
+            float a[8] = {};
+            for (float& f : a) {
+                in >> f;
+                if (!std::isfinite(f)) return false;
+            }
+            quint32 material = 0, n = 0;
+            if (separateMaterials) in >> material;
+            in >> n;
+            if (n>count || in.status()!=QDataStream::Ok) return false;
+            corners.append(Corner{{a[0],a[1],a[2]}, {a[3],a[4],a[5]}, a[6],a[7],int(material),weights.size(),int(n)});
+            float total = 0;
+            for (quint32 j=0; j<n; ++j) {
+                quint32 i=0;
+                float w=0;
+                in >> i >> w;
+                if (in.status()!=QDataStream::Ok || i>=count || !(w>0 && w<=1)) return false;
+                weights.append(qMakePair(int(i),w));
+                total += w;
+            }
+            if (n && std::abs(total-1)>0.001) return false;
+        }
+        return in.status()==QDataStream::Ok && corners.size()%3==0;
+    }
+
+    void findParts(const QJsonArray& meshes, const QJsonObject& profile)
+    {
+        // Ice Cube stores its skin and facial materials separately. A
+        // timeline texture override should only replace the skin groups
+        if (!profile["drivers"].toObject().contains("Face Panel")) return;
+        for (auto value : meshes) {
+            const auto mesh=value.toObject();
+            const QString name=mesh["name"].toString();
+            for (auto slot : mesh["materials"].toArray()) {
+                const auto material=slot.toObject();
+                const int group=material["group"].toInt(-1);
+                if (group<=0) continue;
+                if (name=="Teeth") teethGroups.insert(group);
+                if (name=="Tongue") tongueGroups.insert(group);
+                if (material["name"].toString().section('.',0,0)=="Skin") skinGroups.insert(group);
+            }
+        }
+        const auto box=profile["teeth_box"].toArray();
+        if (box.size()==2 && box[0].toArray().size()==3 && box[1].toArray().size()==3)
+            for (auto row : box) {
+                const auto a=row.toArray();
+                teethBounds.include(V(a[0].toDouble(),a[1].toDouble(),a[2].toDouble()));
+            }
+        // Use the unposed dental envelope for earlier exports
+        if (!teethBounds.valid)
+            for (const Corner& c : qAsConst(corners))
+                if (teethGroups.contains(c.material)) teethBounds.include(c.position);
+    }
+
+    // Merge equal corners and note what each material depends on
+    void build()
+    {
+        const int gridCount=controls.expressions.size()+1;
+        QMap<int,int> order;
+        for (const Corner& c : qAsConst(corners)) order.insert(c.material,0);
+        for (auto it=order.begin(); it!=order.end(); ++it) {
+            it.value()=groups.size();
+            Group group;
+            group.material=it.key();
+            group.teeth=teethGroups.contains(it.key()) && controls.head>=0;
+            group.tongue=tongueGroups.contains(it.key());
+            group.eyes=controls.eyeCount>1 && controls.eyeGroups.contains(it.key());
+            group.head=group.teeth || (group.tongue && controls.head>=0);
+            groups.append(group);
+        }
+        struct Lookup { QHash<QByteArray,int> points, nodes; QSet<int> bones, grids; };
+        QVector<Lookup> lookup(groups.size());
+        auto put=[](QByteArray& key, const void* data, int size) {
+            key.append(static_cast<const char*>(data),size);
+        };
+        for (int i=0; i+2<corners.size(); i+=3) {
+            const int owner=order.value(corners[i].material);
+            Group& group=groups[owner];
+            Lookup& seen=lookup[owner];
+            Group::Triangle triangle{{0,0,0},controls.lashStyle(i)};
+            for (int k=0; k<3; ++k) {
+                const Corner& c=corners[i+k];
+                QByteArray key;
+                put(key,&c.position,sizeof(V));
+                for (int j=c.first; j<c.first+c.count; ++j) {
+                    put(key,&weights[j].first,sizeof(int));
+                    put(key,&weights[j].second,sizeof(float));
+                    if (weights[j].first==controls.torso) group.torso=true;
+                    seen.bones.insert(weights[j].first);
+                }
+                auto point=seen.points.constFind(key);
+                if (point==seen.points.constEnd()) {
+                    point=seen.points.insert(key,group.points.size());
+                    group.points.append(Group::Point{c.position,c.first,c.count});
+                }
+                int plane=-1;
+                if (!group.tongue && controls.head>=0) plane=controls.uvCorners.value(i+k,-1);
+                const int firstMorph=morphs.size();
+                for (int g=0; g<gridCount; ++g) {
+                    const auto& shape=grid(g);
+                    if (shape.morphControl<0) continue;
+                    const auto slot=shape.morphCorners.constFind(i+k);
+                    if (slot==shape.morphCorners.constEnd()) continue;
+                    morphs.append(Morph{g,slot.value()});
+                    seen.grids.insert(g);
+                }
+                const int count=morphs.size()-firstMorph;
+                key.clear();
+                put(key,&point.value(),sizeof(int));
+                put(key,&c.normal,sizeof(V));
+                put(key,&c.u,sizeof(float));
+                put(key,&c.v,sizeof(float));
+                put(key,&plane,sizeof(int));
+                if (count) put(key,morphs.constData()+firstMorph,count*int(sizeof(Morph)));
+                auto node=seen.nodes.constFind(key);
+                if (node==seen.nodes.constEnd()) {
+                    node=seen.nodes.insert(key,group.nodes.size());
+                    group.nodes.append(Group::Node{c.normal,c.u,c.v,point.value(),firstMorph,count,plane});
+                    if (plane>=0) group.head=true;
+                } else morphs.resize(firstMorph);
+                triangle.node[k]=quint32(node.value());
+            }
+            if (triangle.lash>=0) group.lashes=true;
+            // A triangle without an area never shows up
+            if (triangle.node[0]!=triangle.node[1] && triangle.node[1]!=triangle.node[2] && triangle.node[0]!=triangle.node[2])
+                group.triangles.append(triangle);
+        }
+        for (int i=0; i<groups.size(); ++i) {
+            Group& group=groups[i];
+            for (int bone : qAsConst(lookup[i].bones)) group.bones.append(bone);
+            for (int g : qAsConst(lookup[i].grids)) {
+                group.grids.append(g);
+                if (!group.bones.contains(grid(g).morphHead)) group.bones.append(grid(g).morphHead);
+            }
+            if (group.head && !group.bones.contains(controls.head)) group.bones.append(controls.head);
+            group.vertices.resize(group.nodes.size());
+        }
+    }
+
+    // Whether the material would look different from its last rebuild. The
+    // tolerance absorbs rounding while the whole rig travels through the world
+    bool moved(Group& group)
+    {
+        state.clear();
+        auto add=[&](const Mat& m) {
+            const float* data=m.constData();
+            for (int column=0; column<4; ++column)
+                for (int row=0; row<3; ++row)
+                    state.append(column<3 ? data[4*column+row] : data[12+row]*.02f);
+        };
+        for (int bone : qAsConst(group.bones)) add(palette[bone]);
+        if (group.torso) for (const Mat& section : qAsConst(controls.spine)) add(section);
+        for (int g : qAsConst(group.grids))
+            for (const auto& shape : grid(g).morphActive) {
+                state.append(float(g*1000+shape.first));
+                state.append(shape.second);
+            }
+        if (group.eyes) state.append(float(controls.eyeChoice.value));
+        if (group.lashes) state.append(float(controls.shownLash()));
+        bool same=state.size()==group.state.size();
+        for (int i=0; same && i<state.size(); ++i)
+            same=std::abs(state[i]-group.state[i])<=.000001f;
+        if (!same) group.state=state;
+        return !same;
+    }
+
+    void deform(Group& group)
+    {
+        if (group.indices.isEmpty() || group.lashes) {
+            const int lash=controls.shownLash();
+            if (group.indices.isEmpty() || group.lash!=lash) {
+                group.lash=lash;
+                group.indices.clear();
+                group.indices.reserve(group.triangles.size()*3);
+                for (const auto& triangle : qAsConst(group.triangles))
+                    if (triangle.lash<0 || triangle.lash==lash)
+                        for (quint32 node : triangle.node) group.indices.append(node);
+            }
+            if (group.indices.isEmpty()) return;
+        }
+        // Blend the bones once for every distinct point
+        blends.resize(group.points.size());
+        const bool bend=group.torso && !controls.spine.isEmpty();
+        for (int i=0; i<group.points.size(); ++i) {
+            const auto& point=group.points[i];
+            float m[16]={}, n[9]={};
+            auto mix=[&](const Mat& bone, const QMatrix3x3& normal, float weight) {
+                const float* a=bone.constData();
+                const float* b=normal.constData();
+                for (int k=0; k<16; ++k) m[k]+=a[k]*weight;
+                for (int k=0; k<9; ++k) n[k]+=b[k]*weight;
+            };
+            if (!point.count) mix(Mat(),QMatrix3x3(),1);
+            for (int j=point.first; j<point.first+point.count; ++j) {
+                const auto& weight=weights[j];
+                if (bend && weight.first==controls.torso) {
+                    const float row=controls.spineRow(point.position);
+                    const int lower=int(row);
+                    for (int k=lower; k<=qMin(lower+1,32); ++k)
+                        mix(controls.spine[k],controls.spineNormals[k],weight.second*(1.f-std::abs(row-k)));
+                } else mix(palette[weight.first],normals[weight.first],weight.second);
+            }
+            const V& p=point.position;
+            blends[i].position=V(m[0]*p.x()+m[4]*p.y()+m[8]*p.z()+m[12],
+                                 m[1]*p.x()+m[5]*p.y()+m[9]*p.z()+m[13],
+                                 m[2]*p.x()+m[6]*p.y()+m[10]*p.z()+m[14]);
+            std::memcpy(blends[i].normal,n,sizeof(n));
+        }
+        const Mat head=group.head ? palette[controls.head] : Mat();
+        const Mat headInverse=group.head ? head.inverted() : Mat();
+        for (int i=0; i<group.nodes.size(); ++i) {
+            const auto& node=group.nodes[i];
+            const Blend& blend=blends[node.point];
+            Vertex& out=group.vertices[i];
+            V p=blend.position, uv(node.u,node.v,0);
+            for (int j=node.morph; j<node.morph+node.morphs; ++j) {
+                const Morph& morph=morphs[j];
+                const auto& shape=grid(morph.grid);
+                if (shape.morphActive.isEmpty()) continue;
+                p+=palette[shape.morphHead].mapVector(shape.blendSlot(shape.morphShapes,morph.slot));
+                if (!group.tongue) uv+=shape.blendSlot(shape.morphUvs,morph.slot);
+            }
+            if (group.teeth) p=head.map(teethBounds.clip(headInverse.map(p)));
+            // Keep the tongue inside the jaw without limiting its forward motion
+            else if (group.tongue && group.head && teethBounds.valid)
+                p=head.map(teethBounds.clipTongue(headInverse.map(p)));
+            // Keep the skin still while the face moves underneath it
+            if (node.plane>=0) controls.projectPlane(node.plane,headInverse.map(p),uv);
+            if (group.eyes) uv.setX(controls.styledU(group.material,uv.x()));
+            const float* n=blend.normal;
+            const V& normal=node.normal;
+            out.position=p;
+            out.normal=V(n[0]*normal.x()+n[3]*normal.y()+n[6]*normal.z(),
+                         n[1]*normal.x()+n[4]*normal.y()+n[7]*normal.z(),
+                         n[2]*normal.x()+n[5]*normal.y()+n[8]*normal.z()).normalized();
+            out.u=uv.x();
+            out.v=uv.y();
+        }
+    }
+};
+}
