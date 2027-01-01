@@ -408,7 +408,6 @@
         "blender_stretch": { "return": "void", "args": ["int","int","int"] },
         "blender_value": { "return": "void", "args": ["int","int","real"] },
         "blender_shown": { "return": "bool", "args": ["int","int"] },
-        "blender_evaluated": { "return": "bool", "args": ["int"] },
         "blender_evaluate": { "return": "bool", "args": ["int","matrix"] },
         "blender_bone": { "return": "matrix", "args": ["int","int","int","matrix"] },
         "blender_property": { "return": "real", "args": ["int","int","int"] },

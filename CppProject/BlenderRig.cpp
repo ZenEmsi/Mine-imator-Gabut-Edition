@@ -41,7 +41,9 @@ struct Skin {
     Matrix world;
     QVector<Matrix> pose;
     QMap<int,IntType> buffers;
-    bool dirty = true, stale = true; // Pose changed, meshes not rebuilt since
+    bool dirty = true, stale = true; // Pose changed, buffers not updated since
+    QSet<int> rebuilt;               // Groups waiting for their buffer
+    QHash<int,QPair<Matrix,Matrix>> frames; // Original and moved frames of the handles
 };
 std::map<IntType,Skin> skins;
 std::unique_ptr<QTemporaryDir> staging;
@@ -545,18 +547,48 @@ static void upload(Skin& skin, const BlenderSkin::Group& group)
     }
 }
 
-BoolType blender_evaluated(IntType id)
+static Matrix turned(const Matrix& m)
 {
-    auto it=skins.find(id);
-    return it!=skins.end() && it->second.mesh.evaluated;
+    Matrix result=BlenderPose::axes(m);
+    for (int i=12; i<15; ++i) result.m[i]=0;
+    return result;
 }
 
 // Matrix of a bone after constraints (0), or the frames that its position (1)
-// and its rotation (2) are relative to
+// and its rotation (2) are relative to. The last has no scale or position
 MatrixType blender_bone(IntType id, IntType index, IntType kind, MatrixType fallback)
 {
     auto it=skins.find(id);
-    if (it==skins.end() || !it->second.mesh.evaluated || index<0 || index>=it->second.mesh.graph.bones.size()) return fallback;
+    if (it==skins.end() || index<0) return fallback;
+    if (!it->second.mesh.evaluated) {
+        // Ice Cube controls are where their wires are drawn
+        const auto& display=it->second.mesh.controls.display;
+        auto control=display.constFind(int(index));
+        if (control==display.constEnd() || index>=it->second.pose.size()) return fallback;
+        const Matrix keyed=it->second.pose[index];
+        Matrix shown;
+        for (int i=0; i<16; ++i) shown.m[i]=control.value().constData()[i];
+        if (!kind) return shown;
+        if (std::abs(keyed.GetDeterminant())<1.e-12) return fallback;
+        // Move the frame along with its control. Shapes such as a closed
+        // eyelid squash the control, which must not change how it is dragged
+        Matrix moved=keyed.GetInversed()*shown;
+        double sizes[3];
+        for (int i=0; i<3; ++i) sizes[i]=std::sqrt(BlenderPose::dot(moved.m+4*i,moved.m+4*i));
+        if (std::abs(sizes[0]-sizes[1])>.01*sizes[0] || std::abs(sizes[0]-sizes[2])>.01*sizes[0]) moved=BlenderPose::axes(moved);
+        // Tracks that were not placed again still have the moved frame
+        auto& frame=it->second.frames[int(index)*2+int(kind)];
+        if (fallback.matrix!=frame.second) frame.first=fallback.matrix;
+        Matrix arm=frame.first;
+        for (int i=0; i<3; ++i) arm.m[12+i]-=keyed.m[12+i];
+        for (int i=12; i<15; ++i) moved.m[i]=0;
+        Matrix result=arm*moved;
+        for (int i=0; i<3; ++i) result.m[12+i]+=shown.m[12+i];
+        if (kind==2) result=turned(result);
+        frame.second=result;
+        return result;
+    }
+    if (index>=it->second.mesh.graph.bones.size()) return fallback;
     const auto& graph=it->second.mesh.graph;
     BlenderMath::M4 m=graph.pose[index];
     if (kind) {
@@ -566,7 +598,8 @@ MatrixType blender_bone(IntType id, IntType index, IntType kind, MatrixType fall
     m=m.moved(m.at()*16);
     Matrix result;
     for (int i=0; i<16; ++i) result.m[i]=m.m[i];
-    return result*it->second.world;
+    result=result*it->second.world;
+    return kind==2 ? turned(result) : result;
 }
 
 // Smallest (0), largest (1) and default (2) value of a property, or its step (3)
@@ -582,16 +615,24 @@ RealType blender_property(IntType id, IntType index, IntType what)
 BoolType blender_evaluate(IntType id, MatrixType root)
 {
     auto& skin=skins.at(id);
-    if (!skin.mesh.evaluated || (!skin.dirty && skin.world==root.matrix)) return false;
+    if (!skin.mesh.valid || (!skin.dirty && skin.world==root.matrix)) return false;
+    // Take the rig's own motion out in double precision, so that moving
+    // the rig as a whole leaves the relative pose and its buffers alone
     const Matrix inverse=root.matrix.GetDeterminant()!=0 ? root.matrix.GetInversed() : Matrix::Identity();
     auto convert=[](const Matrix& m) {
         BlenderMath::M4 out;
         for (int j=0; j<16; ++j) out.m[j]=m.m[j];
         return out;
     };
-    QVector<BlenderMath::M4> pose(skin.pose.size());
-    for (int i=0; i<pose.size(); ++i) pose[i]=convert(skin.pose[i]*inverse);
-    skin.mesh.evaluate(pose,convert(root.matrix));
+    if (skin.mesh.evaluated) {
+        QVector<BlenderMath::M4> pose(skin.pose.size());
+        for (int i=0; i<pose.size(); ++i) pose[i]=convert(skin.pose[i]*inverse);
+        skin.mesh.evaluate(pose,convert(root.matrix));
+    } else {
+        QVector<QMatrix4x4> pose(skin.pose.size());
+        for (int i=0; i<pose.size(); ++i) pose[i]=toQt(skin.pose[i]*inverse);
+        for (int i : skin.mesh.update(pose,toQt(root))) skin.rebuilt.insert(i);
+    }
     skin.world=root.matrix;
     skin.dirty=false;
     skin.stale=true;
@@ -601,20 +642,13 @@ BoolType blender_evaluate(IntType id, MatrixType root)
 IntType blender_buffer(IntType id, MatrixType root, IntType material)
 {
     auto& skin=skins.at(id);
-    if (skin.mesh.evaluated) {
-        blender_evaluate(id,root);
-        if (skin.stale)
-            for (int i : skin.mesh.deform()) upload(skin,skin.mesh.groups[i]);
+    blender_evaluate(id,root);
+    if (skin.stale) {
+        if (skin.mesh.evaluated)
+            for (int i : skin.mesh.deform()) skin.rebuilt.insert(i);
+        for (int i : qAsConst(skin.rebuilt)) upload(skin,skin.mesh.groups[i]);
+        skin.rebuilt.clear();
         skin.stale=false;
-    } else if (skin.dirty || skin.world!=root.matrix) {
-        skin.world=root.matrix;
-        // Take the rig's own motion out in double precision, so that moving
-        // the rig as a whole leaves the relative pose and its buffers alone
-        const Matrix inverse=root.matrix.GetDeterminant()!=0 ? root.matrix.GetInversed() : Matrix::Identity();
-        QVector<QMatrix4x4> pose(skin.pose.size());
-        for (int i=0; i<pose.size(); ++i) pose[i]=toQt(skin.pose[i]*inverse);
-        for (int i : skin.mesh.update(pose,toQt(root))) upload(skin,skin.mesh.groups[i]);
-        skin.dirty=false;
     }
     return skin.buffers.value(int(material),0);
 }

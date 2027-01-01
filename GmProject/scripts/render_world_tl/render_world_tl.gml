@@ -57,10 +57,7 @@ function rig_follow_pose(rootid)
 			{
 				world_pos = matrix_position(blender_bone(rootid, rig_index, 0, matrix))
 				matrix_parent_position = blender_bone(rootid, rig_index, 1, matrix_parent_position)
-				matrix_parent_rotation = blender_axes(blender_bone(rootid, rig_index, 2, matrix_parent_rotation))
-				matrix_parent_rotation[MAT_X] = 0
-				matrix_parent_rotation[MAT_Y] = 0
-				matrix_parent_rotation[MAT_Z] = 0
+				matrix_parent_rotation = blender_bone(rootid, rig_index, 2, matrix_parent_rotation)
 				matrix_rotation = matrix_multiply(matrix_create(vec3(0), transform_local_rot, vec3(1)), matrix_parent_rotation)
 				if (rig_follow_pose(rootid))
 					attached = true
@@ -74,7 +71,7 @@ function rig_update_poses(hastargets)
 {
 	var moved = false;
 	with (obj_timeline)
-		if (rig_index = -1 && blender_begin(id, rig_skin, rig_metadata) && blender_evaluated(id))
+		if (rig_index = -1 && blender_begin(id, rig_skin, rig_metadata))
 		{
 			rig_collect_pose(id)
 			if (blender_evaluate(id, matrix) && (rig_follow_pose(id) || hastargets))

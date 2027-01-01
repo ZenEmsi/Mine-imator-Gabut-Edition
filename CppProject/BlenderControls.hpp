@@ -81,6 +81,7 @@ struct BlenderControls
         QVector<QVector<V>> morphShapes, morphUvs; // UV offsets use x and y
         Mat morphRest;
         QVector<int> morphFollow;
+        QHash<int,QVector<V>> morphHandles; // Where each shape puts the other controls
 
         void loadMorph(const QJsonObject& morph, const QVector<Mat>& bind)
         {
@@ -94,6 +95,14 @@ struct BlenderControls
             morphY.clear();
             for (auto value : x) morphX.append(float(value.toDouble()));
             for (auto value : y) morphY.append(float(value.toDouble()));
+            for (auto value : morph["handles"].toArray()) {
+                const auto path=value.toObject()["path"].toArray();
+                const int bone=value.toObject()["bone"].toInt(-1);
+                if (bone<0 || bone>=bind.size() || path.size()!=3*shapes.size()) continue;
+                QVector<V>& places=morphHandles[bone];
+                for (int i=0; i+2<path.size(); i+=3)
+                    places.append(V(path[i].toDouble(),path[i+1].toDouble(),path[i+2].toDouble()));
+            }
             const int size=shapes[0].toArray().size();
             for (auto value : shapes) {
                 auto flat=value.toArray();
@@ -106,6 +115,7 @@ struct BlenderControls
                     uv[i]=V(number(3),number(4),0);
                     still=still && shape[i].isNull() && uv[i].isNull();
                 }
+                for (const auto& places : qAsConst(morphHandles)) still=still && places[morphStill.size()].isNull();
                 morphStill.append(still);
                 morphShapes.append(shape);
                 morphUvs.append(uv);
@@ -122,6 +132,13 @@ struct BlenderControls
             morphParent=parent;
             morphHead=owner;
             morphRest=bind[control].inverted();
+        }
+
+        // Movement of other controls, before they follow the head
+        void addHandles(QHash<int,V>& moved) const
+        {
+            for (auto it=morphHandles.begin(); it!=morphHandles.end(); ++it)
+                for (const auto& shape : morphActive) moved[it.key()]+=it.value()[shape.first]*shape.second;
         }
 
         // Bilinear weights of the sampled shapes for the current control position
@@ -452,8 +469,8 @@ struct BlenderControls
             limbs.append(limb);
         }
         for (const auto& m : bind) rest.append(m.inverted());
-        if (limbs.isEmpty()) return;
         head=index(profile["head"]);
+        if (limbs.isEmpty() && head<0) return;
         for (auto item : profile["face"].toArray())
             if (index(item)>=0 && index(item)!=head) face.append(index(item));
         auto map=profile["drivers"].toObject();
@@ -592,7 +609,7 @@ struct BlenderControls
         mouthGrid.weighMorph(palette);
         for (auto& grid : expressions) grid.weighMorph(palette);
         applyConstraints(palette);
-        if (limbs.isEmpty()) return;
+        if (limbs.isEmpty() && head<0) return;
         display.clear();
         const auto raw=palette;
         auto pivot=[&](int i) { return rest[i].column(3).toVector3D(); };
@@ -865,6 +882,19 @@ struct BlenderControls
             }
         }
 
+        if (head>=0) {
+            // Wires sit on the recorded face like they do in Blender
+            QHash<int,V> moved;
+            mouthGrid.addHandles(moved);
+            for (const auto& grid : qAsConst(expressions)) grid.addHandles(moved);
+            const Mat inverse=moved.isEmpty() ? Mat() : (world*raw[head]).inverted();
+            for (auto it=moved.begin(); it!=moved.end(); ++it) {
+                Mat shift;
+                shift.translate(it.value());
+                const Mat place=display.contains(it.key()) ? display[it.key()] : world*raw[it.key()]*rest[it.key()];
+                display[it.key()]=world*raw[head]*shift*inverse*place;
+            }
+        }
         if (head>=0 && squish>=0) {
             Mat relative=raw[head].inverted()*raw[squish];
             V axis=pivot(squish)-pivot(head);
@@ -874,10 +904,8 @@ struct BlenderControls
                 stretch.scale(1.f/std::sqrt(scale),scale,1.f/std::sqrt(scale));
                 palette[head]=raw[head]*rest[head]*stretch*rest[head].inverted();
                 Mat correction=palette[head]*raw[head].inverted();
-                for (int i : face) {
-                    palette[i]=correction*palette[i];
-                    show(i,palette[i]);
-                }
+                // Only the face itself changes its shape, the controls stay in place
+                for (int i : face) palette[i]=correction*palette[i];
             }
         }
         if (torso>=0 && chest>=0 && head>=0) {

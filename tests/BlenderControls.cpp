@@ -282,6 +282,22 @@ int main()
     if ((mouth.morphOffset(0)-V(0,0,-1)).length()>.0001f) return 31;
     if (std::abs(mouth.morphUv(0).x()-.25f)>.0001f) return 32;
     if (mouth.morphOffset(1).length()>.0001f) return 33;
+    // A wire can move even when the sampled vertices and UVs stay still.
+    QJsonArray path, stationary;
+    for (int i=0; i<9; ++i) {
+        path.append(0); path.append(i<3 ? -2 : 0); path.append(0);
+        stationary.append(QJsonArray{0,0,0,0,0});
+    }
+    Rig wires;
+    wires.load(QJsonObject{{"head",1},{"morph",QJsonObject{{"control",0},{"parent",-1},{"head",1},
+        {"x",QJsonArray{-4,0,4}},{"y",QJsonArray{-4,0,4}},{"corners",QJsonArray{0}},
+        {"slots",QJsonArray{0}},{"shapes",stationary},
+        {"handles",QJsonArray{QJsonObject{{"bone",2},{"path",path}}}}}}},QVector<Mat>(3));
+    QVector<Mat> wirePose(3);
+    wirePose[0].translate(0,-2,0);
+    wires.evaluate(wirePose,Mat());
+    if ((wires.display.value(2).map(V())-V(0,-1,0)).length()>.001f) return 49;
+    std::puts("PASS interpolated facial control position without mesh motion");
     // A moving panel must not trigger a blink. Each eye reads its own
     // control in the panel frame and leaves the other eye unchanged.
     QJsonArray eyes;

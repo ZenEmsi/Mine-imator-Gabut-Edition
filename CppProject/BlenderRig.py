@@ -65,6 +65,11 @@ def register_rig_properties(arm):
                     # Assigning the expression makes Blender validate it again
                     if curve.driver.type == "SCRIPTED":
                         curve.driver.expression = curve.driver.expression
+                    # The other types are validated through their variables
+                    elif not curve.driver.is_valid:
+                        for variable in curve.driver.variables:
+                            for target in variable.targets:
+                                target.data_path = target.data_path
     for obj in bpy.data.objects:
         obj.update_tag()
 
@@ -288,12 +293,13 @@ def mouth_grid(arm):
     return grid
 
 
-def facial_shapes(arm, objects, control_name, grid):
+def facial_shapes(arm, objects, control_name, grid, handles=None):
     """Let Blender deform the face for a grid of control positions.
 
     Returns the grid and, per object, two lists for the sampled positions: vertex
     offsets from the neutral mouth (rest space, editor pixels) and offsets of
     each loop's texture coordinate, which UV Project modifiers recompute.
+    handles receives how far the other controls move along, in the same space.
     """
     xs, ys = grid
     head = arm.data.bones["Head"]
@@ -331,12 +337,16 @@ def facial_shapes(arm, objects, control_name, grid):
         arm.data.pose_position = "POSE"
         control = arm.pose.bones[control_name]
         shapes, changed = {o: [] for o in objects}, set()
+        own = {control.name, *(b.name for b in control.bone.children_recursive)}
+        followers = [p for p in arm.pose.bones if p.custom_shape and p.name not in own]
+        places = []
         for y in ys:
             for x in xs:
                 control.location = (x, y, 0)
                 bpy.context.view_layer.update()
                 # Undo any scale or motion the pose gives the head itself
                 to_rest = (head.matrix_local @ arm.pose.bones["Head"].matrix.inverted())
+                places.append([(to_rest @ p.matrix).translation * 16 for p in followers])
                 for obj in objects:
                     points, uvs = evaluated(obj)
                     if (len(points), len(uvs)) != rest[obj]:
@@ -346,6 +356,12 @@ def facial_shapes(arm, objects, control_name, grid):
                         points = np.clip(points, *boxes[obj])
                     shapes[obj].append((points * 16, uvs))
         control.location = (0, 0, 0)
+        if handles is not None:
+            handles.clear()
+            for i, p in enumerate(followers):
+                path = [round(v, 3) + 0. for place in places for v in place[i] - places[len(places) // 2][i]]
+                if max(map(abs, path)) > .01:
+                    handles[p.name] = path
         return shapes, changed
 
     shapes, changed = sample()
@@ -408,7 +424,8 @@ def facial_grids(arm, face):
         if not control or not objects:
             continue
         limits = mouth_grid(arm) if extent is None else [(-extent, 0., extent)] * 2
-        shapes, bounds = facial_shapes(arm, [o for o in objects if o.name not in LASH_STYLES], name, limits)
+        handles = {}
+        shapes, bounds = facial_shapes(arm, [o for o in objects if o.name not in LASH_STYLES], name, limits, handles)
         # A lash style only has a mesh while it is the selected one
         chosen = arm.get("eyelashes")
         for obj in (o for o in objects if o.name in LASH_STYLES):
@@ -424,6 +441,7 @@ def facial_grids(arm, face):
         uv_only = name in UV_ONLY
         grid = dict(control=names.index(name), parent=names.index(control.parent.name) if control.parent else -1,
                     head=names.index("Head"), x=[v*16 for v in limits[0]], y=[v*16 for v in limits[1]],
+                    handles=[dict(bone=names.index(bone), path=path) for bone, path in handles.items()],
                     corners=[], slots=[], uv_only=uv_only, shapes=[[] for _ in range(len(limits[0]) * len(limits[1]))], bones=set())
         grids.append((name, grid, shapes))
     return grids, boxes
@@ -924,6 +942,9 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
             if not weights:
                 weights = sample(vertex.co)
         cache[vertex.index] = weights
+    for index, weights in enumerate((evaluated and blended_weights(obj, indices, len(mesh.vertices))) or []):
+        if weights:
+            cache[index] = weights
     faces = []
     # Pack each loop once. Most of the subdivided head never moves, and a
     # single loop can appear in several triangles and in multiple controls.
@@ -1124,8 +1145,7 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
                         "Eye Widen","Eye Widen Left","Eye Widen Right","Head Squish","Waist","Teeth Upper M","Teeth Lower M","Tongue Bendy Tail",
                         "Left Eye","Right Eye","Mouth Upper","Mouth Lower","Mouth Left","Mouth Right"}
                     tracks[i]["rig_tool"] = (2 if rotate and b.name != "Mouth Control" else 1) + 2*detail
-                tracks[i]["rig_color"] = (0xff9944 if b.name.startswith("Left ") else
-                                          0x5050ff if b.name.startswith("Right ") else 0x55dc86)
+                tracks[i]["rig_color"] = handle_color(pose)
         if chains or used:
             tracks[i]["rig_control"] = not ("rig_wire" in tracks[i] or (not chains and i in used))
         if chains and tracks[i]["rig_control"] and b.name != "root_scale":
@@ -1357,6 +1377,8 @@ def renumber_controls(profile, grids, order):
     change(profile.get("styles", {}).values(), "control", "parent")
     change(grids, "control", "parent", "head")
     for grid in grids:
+        change(grid["handles"], "bone")
+        grid["handles"] = [handle for handle in grid["handles"] if handle["bone"] >= 0]
         grid["bones"] = {order[i] for i in grid["bones"]}
     profile["drivers"] = {name: order[i] for name, i in profile["drivers"].items()}
 
@@ -1378,6 +1400,48 @@ def bone_template(template, name):
     return dict(id=template, type="cube", name=name, shape=dict(
         tex="null", tex_material="null", tex_normal="null", closed=True,
         tex_hrepeat=1, tex_vrepeat=1, detail=32))
+
+
+def blended_weights(obj, indices, count):
+    """Weights of a mesh that is subdivided after its armature, or None.
+
+    Subdivision smooths the posed points, but only spreads weights evenly. The
+    weights that lead to the same points are found by smoothing them instead.
+    """
+    # A probe updates the depsgraph, invalidating references to evaluated modifiers.
+    shown = [(m.name, m.type) for m in obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).modifiers
+             if m.show_viewport]
+    kinds = [kind for _, kind in shown]
+    if "ARMATURE" not in kinds or "SUBSURF" not in kinds[kinds.index("ARMATURE"):]:
+        return None
+    first = kinds.index("ARMATURE")
+    groups = {g.index: indices[g.name] for g in obj.vertex_groups if g.name in indices}
+    if not groups:
+        return None
+    bones = sorted(set(groups.values()))
+    columns = {group: i for i, group in enumerate(bones)}
+    probe = BlenderMesh.Probe(obj)
+    try:
+        probe.enable([name for name, _ in shown[:first]])
+        mesh = probe.mesh()
+    finally:
+        probe.remove()
+    weights = np.zeros((len(mesh.vertices), -(-len(bones) // 3) * 3))
+    for vertex in mesh.vertices:
+        for g in vertex.groups:
+            if g.group in groups:
+                weights[vertex.index, columns[groups[g.group]]] += g.weight
+    total = weights.sum(axis=1, keepdims=True)
+    weights /= np.where(total > 0, total, 1)
+    smooth = BlenderMesh.Probe(obj, mesh)
+    try:
+        smooth.enable([name for name, kind in shown[first+1:] if kind == "SUBSURF"])
+        found = np.hstack([smooth.points(weights[:, k:k+3]) for k in range(0, weights.shape[1], 3)])
+    finally:
+        smooth.remove()
+    if len(found) != count:
+        return None
+    return [[(bones[k], float(row[k])) for k in np.flatnonzero(row > 1e-4)] for row in found]
 
 
 def is_ice_cube(arm):
