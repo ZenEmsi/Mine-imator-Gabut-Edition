@@ -493,6 +493,11 @@ class Graph:
         entry = dict(parent=self.index[bone.parent.name] if bone.parent else -1, rest=flat(bone.matrix_local),
                      flags=flags, length=bone.length, order=rotation_order(pose.rotation_mode),
                      constraints=self.constraints(pose))
+        # Keep unconnected axes editable when only one component is driven
+        path = pose.path_from_id("location")
+        driven = [self.value(self.arm, path, pose.location[i], i) for i in range(3)]
+        if any(isinstance(v, dict) for v in driven):
+            entry["location"] = driven
         locks = [a for a in "xyz" if getattr(pose, f"lock_ik_{a}")]
         limits = {a: [getattr(pose, f"ik_min_{a}"), getattr(pose, f"ik_max_{a}")] for a in "xyz"
                   if getattr(pose, f"use_ik_limit_{a}")}
@@ -601,11 +606,13 @@ class Graph:
             if kind == "bone":
                 if bones[i]["parent"] >= 0:
                     yield bone_node(bones[i]["parent"])
+                yield from refs(bones[i].get("location"))
                 yield from refs(bones[i]["constraints"])
             elif kind == "chain":
                 for b in sorted(merged[i]["bones"]):
                     if bones[b]["parent"] >= 0:
                         yield bone_node(bones[b]["parent"])
+                    yield from refs(bones[b].get("location"))
                     yield from refs(bones[b]["constraints"])
                 for _, tip, c in merged[i]["solves"]:
                     yield from refs(bones[tip]["constraints"][c])

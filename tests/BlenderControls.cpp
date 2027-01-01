@@ -73,8 +73,29 @@ static bool skinTest()
     return (skin.groups[1].vertices[int(skin.groups[1].indices[1])].position-V(3,0,3)).length()<.0001f;
 }
 
+// A custom property drives only X. Manual edits to Y must survive evaluation.
+static bool locationTest()
+{
+    CppProject::BlenderGraph graph;
+    const auto data=QJsonDocument::fromJson(R"json({
+        "bones":[{"parent":-1,"length":1,"location":[{"d":0},0,0]}],
+        "properties":[{"name":"Lift","bone":-1,"min":0,"max":1,"value":0.75}],
+        "drivers":[{"expression":["*",["var",0],0.5],"variables":[{"kind":"property","property":0}]}],
+        "order":[["driver",0],["bone",0]]
+    })json").object();
+    if (!graph.load(data)) return false;
+    graph.basis[0].m[13]=2;
+    graph.evaluate();
+    if (std::abs(graph.pose[0].at().x-.375)>.0001) return false;
+    graph.propertyValues[0]=.5;
+    graph.evaluate();
+    return std::abs(graph.pose[0].at().x-.25)<.0001 && graph.pose[0].at().y==2;
+}
+
 int main()
 {
+    if (!locationTest()) return 48;
+    std::puts("PASS Blender property-driven location and manual axes");
     if (!constraintTest()) return 40;
     if (!skinTest()) return 47;
     std::puts("PASS shared skin vertices, partial rebuilds, lash styles and compressed data");

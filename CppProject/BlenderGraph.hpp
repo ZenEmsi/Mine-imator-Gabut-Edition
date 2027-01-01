@@ -326,6 +326,7 @@ struct BlenderGraph
         double length=0;
         M4 rest, local; // In armature space and relative to the parent
         M4 restInverse;
+        Number location[3];
         QVector<Constraint> constraints;
         Limits ik;
     };
@@ -542,6 +543,9 @@ struct BlenderGraph
             bone.restInverse=bone.rest.inverse();
             bone.local=bone.parent>=0 ? bones[bone.parent].restInverse*bone.rest : bone.rest;
             bone.flags=b["flags"].toInt();
+            const auto location=b["location"].toArray();
+            for (int axis=0;axis<3 && axis<location.size();++axis)
+                bone.location[axis]=number(location[axis]);
             bone.length=b["length"].toDouble();
             bone.order=qBound(0,b["order"].toInt(),5);
             for (auto c : b["constraints"].toArray()) bone.constraints.append(constraint(c.toObject()));
@@ -697,7 +701,10 @@ private:
                 for (int b : c.chain) if (!isBone(b)) good=false;
             }
         };
-        for (const auto& b : bones) checkConstraints(b.constraints);
+        for (const auto& b : bones) {
+            checkConstraints(b.constraints);
+            for (const auto& n : b.location) checkNumber(n);
+        }
         for (const auto& o : objects) { checkRef(o.parent); checkConstraints(o.constraints); }
         for (const auto& b : bendies) {
             for (int h : b.handles) if (h>=bones.size()) good=false;
@@ -867,6 +874,10 @@ private:
     {
         M4 key=basis[i];
         if (bones[i].flags&1) key.set(3,{});
+        else for (int axis=0;axis<3;++axis) {
+            const Number& n=bones[i].location[axis];
+            if (n.driver>=0) key.m[12+axis]=get(n);
+        }
         pose[i]=toPose(i,key);
         if (!bones[i].constraints.isEmpty())
             pose[i]=worldInverse*constrained({Ref::Bone,i},world*pose[i],bones[i].constraints);
