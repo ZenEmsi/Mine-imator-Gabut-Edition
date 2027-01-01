@@ -297,6 +297,8 @@ private:
             }
         if (group.eyes) state.append(float(controls.eyeChoice.value));
         if (group.lashes) state.append(float(controls.shownLash()));
+        // Unweighted materials have no dependencies but still need a first upload
+        if (state.isEmpty()) state.append(0.f);
         bool same=state.size()==group.state.size();
         for (int i=0; same && i<state.size(); ++i)
             same=std::abs(state[i]-group.state[i])<=.000001f;

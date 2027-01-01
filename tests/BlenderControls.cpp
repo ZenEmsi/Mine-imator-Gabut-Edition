@@ -42,6 +42,11 @@ static bool skinTest()
         out << corners[i][0] << corners[i][1] << 0.f << 0.f << 0.f << 1.f << corners[i][0] << corners[i][1];
         out << quint32(i<6 ? 1 : 2) << quint32(1) << quint32(i<6 ? 0 : 1) << 1.f;
     }
+    // A separate unweighted material needs one initial upload
+    for (int i=0; i<3; ++i) {
+        out << corners[i][0] << corners[i][1] << 0.f << 0.f << 0.f << 1.f << corners[i][0] << corners[i][1];
+        out << quint32(3) << quint32(0);
+    }
     const QByteArray metadata=QJsonDocument(QJsonObject{{"controls",QJsonObject{{"styles",QJsonObject{
         {"lashes",QJsonObject{{"control",1},{"parent",0},{"default",1},
             {"ranges",QJsonArray{QJsonArray{6,9,1},QJsonArray{9,12,2}}}}}}}}}}).toJson();
@@ -49,12 +54,12 @@ static bool skinTest()
     if (Skin::check(bytes)!=2 || Skin::check(bytes.left(90)) || Skin::unpack(Skin::pack(bytes))!=bytes ||
         Skin::unpack(QString::fromLatin1(bytes.toBase64()))!=bytes) return false;
     Skin skin;
-    if (!skin.load(bytes,metadata) || skin.groups.size()!=2) return false;
+    if (!skin.load(bytes,metadata) || skin.groups.size()!=3) return false;
     if (skin.groups[0].vertices.size()!=4 || skin.groups[0].triangles.size()!=2) return false;
     QVector<Skin::Mat> pose(2);
     Skin::Mat world;
-    if (skin.update(pose,world)!=QVector<int>{0,1} || skin.groups[0].indices.size()!=6) return false;
-    if (skin.groups[1].indices.size()!=3) return false;
+    if (skin.update(pose,world)!=QVector<int>{0,1,2} || skin.groups[0].indices.size()!=6) return false;
+    if (skin.groups[1].indices.size()!=3 || skin.groups[2].indices.size()!=3) return false;
     world.translate(500,20,3);
     if (!skin.update(pose,world).isEmpty()) return false;
     pose[0].rotate(90,1,0,0);
