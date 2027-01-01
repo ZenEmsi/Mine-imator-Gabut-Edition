@@ -307,6 +307,13 @@ int main()
         (freePose[11].mapVector(V(1,0,0))-V(1,0,0)).length()<.1f) return 44;
     std::puts("PASS seven eye styles, eyelash switching and unlocked wrist under IK");
     std::puts("PASS 7x7 mouth interpolation, clamping and UV-only facial controls");
+    Rig::MouthBounds bounds;
+    bounds.include(V(-4,-6,38.55f));
+    bounds.include(V(4,-5,51));
+    if (bounds.clip(V(1,-5.5f,40))!=V(1,-5.5f,40) ||
+        bounds.clip(V(1,-7,35))!=V(1,-6,38.55f) ||
+        bounds.clip(V(-1,-4,52))!=V(-1,-5,51)) return 45;
+    std::puts("PASS dental clipping in head space");
     std::puts("PASS mouth position, UV and independent eye grids");
     return 0;
 }

@@ -7,6 +7,15 @@ function tl_save()
 	
 	save = true
 	
+	// Material textures on imported rigs are not ordinary keyframe references
+	if (rig_index = -1)
+		for (var slot = 0; slot < array_length(rig_material_textures); slot++)
+		{
+			var imageasset = save_id_find(rig_material_textures[slot])
+			if (imageasset != null && imageasset.object_index = obj_resource)
+				imageasset.save = true
+		}
+
 	// Save associated templates
 	if (temp)
 	{

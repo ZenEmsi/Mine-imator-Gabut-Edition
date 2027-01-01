@@ -693,6 +693,8 @@
 		"spot_light": "Spot light",
 		"area_light": "Area light",
 		"modifier": "Modifier",
+		"blender_rig": "Blender rig",
+		"blender_bone": "Blender bone",
 		"camera": "Camera",
 		"camera_effect": "Camera effect",
 		"effect": "%1 effect",

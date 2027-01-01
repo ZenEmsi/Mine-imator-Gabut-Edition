@@ -24,6 +24,23 @@ struct BlenderControls
         bool lockEnd=true; // IK target also turns the hand/foot
         QVector<int> hand; // Finger bones hanging from the wrist cage sample
     };
+    // Clip after adding manual and sampled offsets, in head rest space
+    struct MouthBounds {
+        V low, high;
+        bool valid=false;
+        void include(const V& point) {
+            if (!valid) { low=high=point; valid=true; return; }
+            for (int k=0;k<3;++k) {
+                low[k]=qMin(low[k],point[k]);
+                high[k]=qMax(high[k],point[k]);
+            }
+        }
+        V clip(V point) const {
+            if (valid)
+                for (int k=0;k<3;++k) point[k]=qBound(low[k],point[k],high[k]);
+            return point;
+        }
+    };
     struct MouthSegment {
         int bone, round;
         V sourceMin, sourceMax, targetMin, targetMax;
@@ -769,6 +786,7 @@ struct BlenderControls
                                   std::pair<const char*,const char*>("Teeth Lower","Teeth Lower M"),
                                   std::pair<const char*,const char*>("Tongue Bendy","Tongue Bendy Tail")}) {
                     const int source=drivers[pair.second], target=drivers[pair.first];
+                    if (sampled.contains(source)) continue;
                     Mat adjust;
                     adjust.translate(offset(source,source==drivers["Tongue Bendy Tail"] ? mouth : head));
                     Mat frame=raw[source]*rest[source];

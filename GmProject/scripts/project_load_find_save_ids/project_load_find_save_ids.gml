@@ -76,6 +76,16 @@ function project_load_find_save_ids(isproject = false)
 		if (loaded && rig_mode_target != "" && !is_undefined(save_id_map[?rig_mode_target]))
 			rig_mode_target = save_id_map[?rig_mode_target]
 	
+	// Keep material slots attached to the imported resources after ID collisions
+	with (obj_timeline)
+		if (loaded && rig_index = -1)
+			for (var slot = 0; slot < array_length(rig_material_textures); slot++)
+			{
+				var textureid = rig_material_textures[slot]
+				if (!is_undefined(save_id_map[?textureid]))
+					rig_material_textures[slot] = save_id_map[?textureid]
+			}
+
 	// Set template IDs and references
 	with (obj_template)
 	{

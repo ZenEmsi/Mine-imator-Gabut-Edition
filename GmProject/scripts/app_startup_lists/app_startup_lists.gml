@@ -544,7 +544,9 @@ function app_startup_lists()
 		"structure",
 		"folder",
 		"area_light",
-		"modifier"
+		"modifier",
+		"blender_rig",
+		"blender_bone"
 	)
 
 	modifier_name_list = ds_list_create()
@@ -831,7 +833,9 @@ function app_startup_lists()
 		icons.SCENERY,
 		icons.FOLDER,
 		icons.PLANE,
-		icons.SETTINGS_SMALL
+		icons.SETTINGS_SMALL,
+		icons.CHARACTER,
+		icons.PART
 	)
 	
 	timeline_icon_list_dark = ds_list_create()
@@ -862,7 +866,9 @@ function app_startup_lists()
 		icons.SCENERY,
 		icons.FOLDER,
 		icons.PLANE,
-		icons.SETTINGS_SMALL
+		icons.SETTINGS_SMALL,
+		icons.CHARACTER,
+		icons.PART
 	)
 	
 	// Transform spaces

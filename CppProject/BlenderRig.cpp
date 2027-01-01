@@ -47,6 +47,9 @@ struct Skin {
     QVector<Corner> corners;
     QVector<QPair<int,float>> weights;
     QMap<int,IntType> buffers;
+    QMap<int,QVector<int>> materialCorners;
+    QSet<int> teethGroups, tongueGroups;
+    BlenderControls::MouthBounds teethBounds;
     QSet<int> skinGroups;
     bool dirty = true;
 
@@ -82,6 +85,7 @@ struct Skin {
             if (separateMaterials) in >> material;
             in >> n;
             if (n>count || in.status()!=QDataStream::Ok) return false;
+            materialCorners[int(material)].append(int(corners.size()));
             corners.append(Corner{{a[0],a[1],a[2]}, {a[3],a[4],a[5]}, a[6],a[7],int(material),weights.size(),int(n)});
             float total = 0;
             for (quint32 j=0; j<n; ++j) {
@@ -512,10 +516,25 @@ BoolType blender_begin(IntType id, StringType data, StringType metadata)
                     for (auto slot : mesh.toObject()["materials"].toArray()) {
                         auto material=slot.toObject();
                         int group=material["group"].toInt(-1);
+                        const QString meshName=mesh.toObject()["name"].toString();
+                        if (group>0 && meshName=="Teeth") skin.teethGroups.insert(group);
+                        if (group>0 && meshName=="Tongue") skin.tongueGroups.insert(group);
                         if (group>0 && material["name"].toString().section('.',0,0)=="Skin")
                             skin.skinGroups.insert(group);
                     }
                 }
+                const auto box=controls["teeth_box"].toArray();
+                if (box.size()==2 && box[0].toArray().size()==3 && box[1].toArray().size()==3) {
+                    for (auto row : box) {
+                        const auto a=row.toArray();
+                        skin.teethBounds.include(QVector3D(a[0].toDouble(),a[1].toDouble(),a[2].toDouble()));
+                    }
+                }
+                // Use the unposed dental envelope for earlier exports
+                if (!skin.teethBounds.valid)
+                    for (int group : qAsConst(skin.teethGroups))
+                        for (int index : skin.materialCorners.value(group))
+                            skin.teethBounds.include(skin.corners.at(index).position);
             }
         }
     }
@@ -524,8 +543,10 @@ BoolType blender_begin(IntType id, StringType data, StringType metadata)
 
 BoolType blender_skin_material(IntType id, IntType material)
 {
-    const auto& groups=skins.at(id).skinGroups;
-    return groups.isEmpty() || groups.contains(int(material));
+    const auto& skin=skins.at(id);
+    const auto& groups=skin.skinGroups;
+    return !skin.tongueGroups.contains(int(material)) && !skin.teethGroups.contains(int(material))
+        && (groups.isEmpty() || groups.contains(int(material)));
 }
 
 void blender_pose(IntType id, IntType index, MatrixType matrix, IntType mode)
@@ -571,12 +592,12 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
     for (auto buffer : skin.buffers) vertex_delete_buffer(buffer);
     skin.buffers.clear();
     const auto headInverse=skin.controls.head>=0 ? skin.palette.at(skin.controls.head).inverted() : decltype(skin.world)();
-    QMap<int,QVector<const Corner*>> groups;
-    for (const Corner& c : qAsConst(skin.corners)) groups[c.material].append(&c);
-    for (auto group=groups.cbegin(); group!=groups.cend(); ++group) {
+    for (auto group=skin.materialCorners.cbegin(); group!=skin.materialCorners.cend(); ++group) {
     auto buffer=vertex_create_buffer();
-    for (const Corner* corner : group.value()) {
-        const Corner& c=*corner;
+    const bool teeth=skin.teethGroups.contains(group.key()) && skin.controls.head>=0;
+    const bool tongue=skin.tongueGroups.contains(group.key());
+    for (int index : group.value()) {
+        const Corner& c=skin.corners.at(index);
         QVector3D p,n;
         if (!c.count) { p=c.position; n=c.normal; }
         for (int j=c.first; j<c.first+c.count; ++j) {
@@ -601,14 +622,16 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
                     n[k]+=normal(k,axis)*c.normal[axis]*w.second;
         }
         QVector3D uv(c.u,c.v,0);
-        const int index=int(corner-skin.corners.constData());
+
         auto deform=[&](const BlenderControls::MorphGrid& grid) {
             if (grid.morphControl<0 || !grid.morphCorners.contains(index)) return;
             p+=skin.palette.at(grid.morphHead).mapVector(grid.morphOffset(index));
-            uv+=grid.morphUv(index);
+            if (!tongue) uv+=grid.morphUv(index);
         };
         deform(skin.controls.mouthGrid);
         for (const auto& grid : qAsConst(skin.controls.expressions)) deform(grid);
+        if (teeth)
+            p=skin.palette.at(skin.controls.head).map(skin.teethBounds.clip(headInverse.map(p)));
         // Keep the skin still while the face moves underneath it
         if (skin.controls.head>=0 && skin.controls.uvCorners.contains(index))
             skin.controls.projectUv(index,headInverse.map(p),uv);

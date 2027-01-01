@@ -28,7 +28,7 @@ def uid():
 
 def timeline(name, parent, index, template, rest):
     return dict(id=uid(), name=name, parent=parent, parent_tree_index=index,
-                type="cube", temp=template, has_temp=True, animated=True,
+                type="blender_rig" if parent == "root" else "blender_bone", temp=template, has_temp=True, animated=True,
                 tree_extend=True, scale_resize=False, default_values={}, keyframes={"0": {}},
                 inherit=dict(position=True, rotation=True, scale=True, rot_point=False),
                 rig_rest=json.dumps(flat(convert(rest)), allow_nan=False))
@@ -360,6 +360,7 @@ def facial_grids(arm, face):
         obj.name for obj in face if obj.name.startswith("Eyelashes"))
     for name, extent, parts in (
             ("Mouth Control", None, ("Head", "Mouth Inside", "Teeth", "Tongue", "Mouth opening", "Upper teeth", "Lower teeth")),
+            ("Tongue Bendy Tail", .1, ("Tongue",)),
             ("Left Eyebrow Bend", .12, ("Eyebrows",)),
             ("Right Eyebrow Bend", .12, ("Eyebrows",)),
             ("Eyebrows", .1, ("Eyebrows",)),
@@ -909,7 +910,7 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
             axes = np.array(bone.matrix_local.to_3x3())
             moved = np.array([axes @ (x, y, 0) for y in grid["y"] for x in grid["x"]])
             values[:, :, :3] -= share[indices_by_loop, None, None] * moved[None, :, :]
-        if uvs.shape[1]:
+        if uvs.shape[1] and obj.name != "Tongue":
             values[:, :, 3:] = uvs.transpose(1, 0, 2) * (1, -1)
         values = np.rint(values * 10000).astype(np.int32)
         moving = (np.abs(values) > 10).any(axis=(1, 2))
@@ -1344,6 +1345,8 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 profile["constraints"] = fingers
                 names = [b.name for b in bones]
                 profile["parents"] = [names.index(b.parent.name) if b.parent else -1 for b in bones]
+            if meshes and profile and "Teeth" in bpy.data.objects and bpy.data.objects["Teeth"] in boxes:
+                profile["teeth_box"] = [[float(v)*16 for v in row] for row in boxes[bpy.data.objects["Teeth"]]]
             if meshes and projection["corners"] and profile:
                 profile["projection"] = projection
             names = [b.name for b in bones]

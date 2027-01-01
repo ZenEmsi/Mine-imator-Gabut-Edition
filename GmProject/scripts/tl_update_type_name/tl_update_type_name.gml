@@ -28,6 +28,6 @@ function tl_update_type_name()
 		
 		type_name = text_get("timeline/part_of", type_name, string_remove_newline(part_of.display_name))
 	}
-	else if (has_temp && temp != null)
+	else if (rig_index < -1 && has_temp && temp != null)
 		type_name = text_get("timeline/instance_of", temp.display_name)
 }
