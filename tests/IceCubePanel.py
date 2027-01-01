@@ -27,8 +27,15 @@ with tempfile.TemporaryDirectory() as folder:
     filename = next(r["filename"] for r in doc["resources"] if r["id"] == eye_id)
     assert all(issue["filename"] != filename for issue in doc["texture_issues"])
     image = bpy.data.images.load(str(path / filename))
-    assert tuple(image.size) == (64, 64)
+    assert tuple(image.size) == (64 * 7, 64)  # Seven eye styles side by side
     pixels = image.pixels[:]
+    tiles = {tuple(pixels[row*448*4 + tile*64*4 + component]
+                   for row in range(64) for component in range(64*4)) for tile in range(7)}
+    assert len(tiles) == 7
+    styles = rig["controls"]["styles"]
+    assert styles["eyes"]["groups"] == [group] and styles["eyes"]["count"] == 7
+    assert styles["lashes"]["default"] == 2
+    assert {i for a,b,i in styles["lashes"]["ranges"] if b > a} == {1,2,3}
     # A solid fallback has neither the dark pupil nor the bright highlight
     visible = [pixels[i] for i in range(0, len(pixels), 4) if pixels[i+3] > .9]
     assert min(visible) < .05 and max(visible) > .9
@@ -46,6 +53,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert abs(chain["bend"] - 125 * 3.14159265 / 180) < .0001
         is_arm = "Arm" in rig["bones"][chain["upper"]]["name"]
         assert bool(chain["hand"]) == is_arm
+        assert chain["lock"] != is_arm
     mouth = rig["controls"]["morph"]
     assert len(mouth["x"]) == len(mouth["y"]) == 7
     assert len(mouth["shapes"]) == 49 and not any(mouth["shapes"][24])
@@ -60,10 +68,20 @@ with tempfile.TemporaryDirectory() as folder:
     start = 0
     for mesh in rig["meshes"]:
         end = start + mesh["triangles"] * 3
-        if mesh["name"] == "Eyelashes Andromeda":
+        if mesh["name"].startswith("Eyelashes"):
             blinks = [grid for grid in rig["controls"]["expressions"]
                       if rig["bones"][grid["control"]]["name"].endswith("Eye Blink")]
             assert len(blinks) == 2
             assert all(any(start <= i < end for i in grid["corners"]) for grid in blinks)
         start = end
-    print("PASS Ice Cube panel, procedural eye texture and blinking eyelashes")
+    arm = bpy.data.objects["Ice Cube"]
+    body = [bpy.data.objects[n] for n in ("Body", "Body Outer")]
+    for key in processor["BODY_SHAPES"]:
+        arm["breast_size"] = .6 if key == "breast_angle" else 0.
+        before = processor["body_shape_offsets"](arm, body)
+        arm[key] = .8
+        after = processor["body_shape_offsets"](arm, body)
+        assert all(o.name in after and before.get(o.name) != after[o.name] for o in body), key
+        arm[key] = 0.
+        arm["breast_size"] = 0.
+    print("PASS Ice Cube body shapes, eye styles, blinking lashes and IK locks")

@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QDataStream>
+#include <QDoubleSpinBox>
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
@@ -365,7 +366,26 @@ StringType blender_import(StringType filename, StringType snapshot)
     choice("Round jaw","round_jaw",{"Off","On"});
     choice("Left fingers","left_fingers",{"Off","On"});
     choice("Right fingers","right_fingers",{"Off","On"});
-    choice("Arm type","arm_type",{"Steve (4x4)","Alex (4x3 slim)","Thin (3x3)"});
+    choice("Arm type","arm_type",{"Wide / Steve (4x4)","Slim / Alex (4x3)","Thin (3x3)"});
+    // Body shape amounts; the lowest position keeps the value saved in the .blend
+    QVector<QPair<QString,QDoubleSpinBox*>> amounts;
+    auto amount = [&](QString label, QString key, double maximum) {
+        auto* row=new QHBoxLayout;
+        auto* box=new QDoubleSpinBox;
+        box->setRange(-0.05,maximum);
+        box->setSingleStep(0.05);
+        box->setSpecialValueText("From file");
+        box->setValue(box->minimum());
+        row->addWidget(new QLabel(label));
+        row->addWidget(box);
+        panelLayout->addLayout(row);
+        amounts.append(qMakePair(key,box));
+    };
+    amount("Hip size","hip",2.0);
+    amount("Breast size","breast_size",1.5);
+    amount("Breast angle","breast_angle",1.5);
+    amount("Upper body width","upper_body_width",1.0);
+    amount("Lower body width","lower_body_width",1.0);
     QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
     layout.addWidget(&buttons);
     QObject::connect(&buttons,&QDialogButtonBox::accepted,&options,&QDialog::accept);
@@ -378,6 +398,9 @@ StringType blender_import(StringType filename, StringType snapshot)
     for (const auto& item : qAsConst(panel))
         if (item.second->isEnabled() && item.second->currentIndex()>0)
             settingsPanel[item.first]=item.second->currentIndex()-1;
+    for (const auto& item : qAsConst(amounts))
+        if (item.second->isEnabled() && item.second->value()>=0)
+            settingsPanel[item.first]=item.second->value();
     QString script=dir.filePath("extract.py");
     if (!QFile::copy(":/BlenderRig.py",script)) return fail("Cannot unpack Blender processor.");
     QProcess process;
@@ -589,6 +612,9 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
         // Keep the skin still while the face moves underneath it
         if (skin.controls.head>=0 && skin.controls.uvCorners.contains(index))
             skin.controls.projectUv(index,headInverse.map(p),uv);
+        uv.setX(skin.controls.styledU(c.material,uv.x()));
+        // Lash styles not chosen collapse into empty triangles
+        if (skin.controls.hiddenCorner(index)) p=QVector3D();
         n.normalize();
         vertex_position_3d(buffer,p.x(),p.y(),p.z());
         vertex_normal(buffer,n.x(),n.y(),n.z());

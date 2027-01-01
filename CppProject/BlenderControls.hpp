@@ -6,6 +6,7 @@
 #include <QMatrix4x4>
 #include <QQuaternion>
 #include <QVector>
+#include <QSet>
 #include <cmath>
 #include <utility>
 
@@ -20,6 +21,7 @@ struct BlenderControls
         bool ik, stretch;
         QVector<int> spline;
         float maxBend=3.14159265f;
+        bool lockEnd=true; // IK target also turns the hand/foot
         QVector<int> hand; // Finger bones hanging from the wrist cage sample
     };
     struct MouthSegment {
@@ -302,6 +304,69 @@ struct BlenderControls
         }
     }
 
+    // Eye textures and lash meshes chosen by the depth (Z) of two panel bones,
+    // which nothing else reads, so the choice can be keyframed
+    struct Choice { int control=-1, parent=-1; Mat rest; int value=0; };
+    Choice eyeChoice, lashChoice;
+    QSet<int> eyeGroups;
+    int eyeCount=0, lashDefault=0;
+    struct LashRange { int start, end, style; };
+    QVector<LashRange> lashes;
+
+    void loadStyles(const QJsonObject& styles, const QVector<Mat>& bind)
+    {
+        auto choice=[&](const QJsonObject& item) {
+            Choice c;
+            const int control=item["control"].toInt(-1), parent=item["parent"].toInt(-1);
+            if (control>=0 && control<bind.size() && parent>=0 && parent<bind.size()) {
+                c.control=control;
+                c.parent=parent;
+                c.rest=bind[control].inverted();
+            }
+            return c;
+        };
+        const auto eyes=styles["eyes"].toObject(), lash=styles["lashes"].toObject();
+        eyeChoice=choice(eyes);
+        lashChoice=choice(lash);
+        eyeCount=eyes["count"].toInt(0);
+        eyeGroups.clear();
+        for (auto group : eyes["groups"].toArray()) eyeGroups.insert(group.toInt(-1));
+        lashDefault=lash["default"].toInt(0);
+        lashes.clear();
+        for (auto item : lash["ranges"].toArray()) {
+            const auto r=item.toArray();
+            if (r.size()==3 && r[0].toInt()>=0 && r[1].toInt()>r[0].toInt())
+                lashes.append({r[0].toInt(),r[1].toInt(),r[2].toInt()});
+        }
+    }
+
+    void readStyles(const QVector<Mat>& palette)
+    {
+        auto read=[&](Choice& c) {
+            if (c.control<0) return;
+            const Mat local=c.rest.inverted()*palette[c.parent].inverted()*palette[c.control]*c.rest;
+            c.value=qRound(local(2,3));
+        };
+        read(eyeChoice);
+        read(lashChoice);
+    }
+
+    // Lash choice 0 is the imported one, 1 is none, 2 to 4 are the three styles
+    bool hiddenCorner(int corner) const
+    {
+        const int style=lashChoice.value>0 ? qMin(3,lashChoice.value-1) : lashDefault;
+        for (const auto& r : lashes)
+            if (corner>=r.start && corner<r.end) return r.style!=style;
+        return false;
+    }
+
+    float styledU(int group, float u) const
+    {
+        if (eyeCount<2 || !eyeGroups.contains(group)) return u;
+        const int style=qBound(0,eyeChoice.value,eyeCount-1);
+        return (qBound(.001f,u,.999f)+style)/eyeCount;
+    }
+
     void load(const QJsonObject& profile, const QVector<Mat>& bind)
     {
         auto index = [&](QJsonValue value) {
@@ -311,6 +376,7 @@ struct BlenderControls
         mouthGrid.loadMorph(profile["morph"].toObject(),bind);
         loadConstraints(profile,bind);
         loadProjection(profile["projection"].toObject());
+        loadStyles(profile["styles"].toObject(),bind);
         if (mouthGrid.morphControl>=0) sampled.insert(mouthGrid.morphControl,true);
         for (auto item : profile["expressions"].toArray()) {
             MorphGrid grid;
@@ -324,7 +390,7 @@ struct BlenderControls
             auto c=value.toObject();
             Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),
                       index(c["end"]),index(c["twist"]),index(c["base"]),index(c["root"]),
-                      index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{},3.14159265f,{}};
+                      index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{},3.14159265f,c["lock"].toBool(true),{}};
             if (limb.upper<0 || limb.lower<0 || limb.target<0 || limb.pole<0 ||
                 limb.end<0 || limb.twist<0 || limb.base<0 || limb.root<0) continue;
             for (auto item : c["spline"].toArray())
@@ -461,6 +527,7 @@ struct BlenderControls
 
     void evaluate(QVector<Mat>& palette, const Mat& world)
     {
+        readStyles(palette);
         mouthGrid.weighMorph(palette);
         for (auto& grid : expressions) grid.weighMorph(palette);
         applyConstraints(palette);
@@ -559,7 +626,7 @@ struct BlenderControls
                 show(c.lower,lower);
             }
             Mat extremity=lower*wrist;
-            if (useIK) {
+            if (useIK && c.lockEnd) {
                 Mat orient=goal*foot;
                 Mat offset;
                 offset.translate(lower.map(tip)-orient.map(tip));

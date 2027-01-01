@@ -278,6 +278,34 @@ int main()
     if (!handRig.projectUv(7,V(2,0,.25f),mappedUv) ||
         (mappedUv-V(.8f,.75f,0)).length()>.001f || handRig.projectUv(8,V(),mappedUv)) return 39;
     std::puts("PASS finger offsets under IK and head skin UV projection");
+    // Style selectors use local depth even when the panel is animated
+    QJsonObject eyeStyles{{"control",1},{"parent",0},{"groups",QJsonArray{7}},{"count",7}};
+    QJsonObject lashStyles{{"control",2},{"parent",1},{"default",2},
+        {"ranges",QJsonArray{QJsonArray{0,3,1},QJsonArray{3,6,2},QJsonArray{6,9,3}}}};
+    Rig styled;
+    styled.loadStyles(QJsonObject{{"eyes",eyeStyles},{"lashes",lashStyles}},QVector<Mat>(3));
+    QVector<Mat> stylePose(3,parent);
+    styled.readStyles(stylePose);
+    if (!styled.hiddenCorner(0) || styled.hiddenCorner(3) || !styled.hiddenCorner(6)) return 42;
+    for (int i=0; i<7; ++i) {
+        stylePose[1]=parent;
+        stylePose[1].translate(0,0,i);
+        stylePose[2]=stylePose[1];
+        stylePose[2].translate(0,-3,4);
+        styled.readStyles(stylePose);
+        if (std::abs(styled.styledU(7,.5f)-(i+.5f)/7.f)>.0001f ||
+            styled.styledU(2,.5f)!=.5f || !styled.hiddenCorner(3) || styled.hiddenCorner(6)) return 43;
+    }
+    auto unlocked=limb;
+    unlocked["lock"]=false;
+    Rig armFree;
+    armFree.load(QJsonObject{{"chains",QJsonArray{unlocked}}},bind);
+    QVector<Mat> freePose(bind.size());
+    freePose[2].translate(-1,0,0);
+    armFree.evaluate(freePose,Mat());
+    if ((freePose[11].map(V(2,0,0))-V(1,0,0)).length()>.001f ||
+        (freePose[11].mapVector(V(1,0,0))-V(1,0,0)).length()<.1f) return 44;
+    std::puts("PASS seven eye styles, eyelash switching and unlocked wrist under IK");
     std::puts("PASS 7x7 mouth interpolation, clamping and UV-only facial controls");
     std::puts("PASS mouth position, UV and independent eye grids");
     return 0;

@@ -343,6 +343,15 @@ def facial_shapes(arm, objects, control_name, grid):
     return shapes, boxes
 
 
+def select_lash_style(arm, style):
+    # Drivers read the registered property, which is not the custom property
+    arm["eyelashes"] = style
+    if hasattr(arm, "eyelashes"):
+        arm.eyelashes = style
+    arm.update_tag()
+    bpy.context.view_layer.update()
+
+
 def facial_grids(arm, face):
     """Record Blender deformations once, in the same order as the exported mesh."""
     grids, boxes = [], {}
@@ -368,7 +377,17 @@ def facial_grids(arm, face):
         if not control or not objects:
             continue
         limits = mouth_grid(arm) if extent is None else [(-extent, 0., extent)] * 2
-        shapes, bounds = facial_shapes(arm, objects, name, limits)
+        shapes, bounds = facial_shapes(arm, [o for o in objects if o.name not in LASH_STYLES], name, limits)
+        # A lash style only has a mesh while it is the selected one
+        chosen = arm.get("eyelashes")
+        for obj in (o for o in objects if o.name in LASH_STYLES):
+            if chosen is not None:
+                select_lash_style(arm, LASH_STYLES.index(obj.name) + 1)
+            lash_shapes, lash_bounds = facial_shapes(arm, [obj], name, limits)
+            shapes.update(lash_shapes)
+            bounds.update(lash_bounds)
+        if chosen is not None:
+            select_lash_style(arm, chosen)
         boxes.update(bounds)
         # Preserve direct bone motion and add the residual shape and UV correction
         uv_only = name in UV_ONLY
@@ -630,6 +649,82 @@ def save_material_texture(mat, path):
     return ""
 
 
+# Keep the order in step with the eye style names in the editor. Sockets of the
+# eye node group: 9 pupil, 10/11 pupil size, 18 and 25 the two sparkles
+EYE_STYLES = (
+    ("Original", {}, None),
+    ("Double sparkle", {18: True, 25: True}, None),
+    ("Star sparkle", {18: False, 25: False}, "star"),
+    ("Big pupil", {10: .8, 11: .8}, None),
+    ("Small pupil", {10: .25, 11: .25}, None),
+    ("No pupil", {9: False}, None),
+    ("Heart", {9: False, 18: False, 25: False}, "heart"),
+)
+LASH_STYLES = ("Eyelashes", "Eyelashes Andromeda", "Eyelashes Bushy")
+
+
+def paint_eye(pixels, shape):
+    """Shapes the node group cannot draw. Pixels are rows from the bottom up."""
+    size = pixels.shape[0]
+    y, x = (np.mgrid[0:size, 0:size] + .5) / size
+    if shape == "star":
+        for cx, cy, radius in ((.68, .70, .24), (.32, .27, .13)):
+            pixels[np.abs(x-cx)**.6 + np.abs(y-cy)**.6 <= radius**.6] = (1, 1, 1, 1)
+    else:
+        u, v = (x-.5)*3.2, (y-.48)*3.2
+        pixels[(u*u + v*v - 1)**3 - u*u*v**3 <= 0] = (.75, .02, .12, 1)
+        pixels[(x-.34)**2 + (y-.66)**2 <= .07**2] = (1, 1, 1, 1)
+
+
+def bake_eye_styles(obj, mat, path, size=64):
+    """Bake every eye style side by side, so the editor can switch by moving U.
+
+    Returns the number of styles, or 0 when the material is not an Ice Cube eye.
+    """
+    tree = mat.node_tree if mat and mat.use_nodes else None
+    group = next((n for n in tree.nodes if n.type == "GROUP" and n.node_tree
+                  and n.node_tree.name.startswith("Ice Cube Eyes")), None) if tree else None
+    if not group or len(group.inputs) <= 25:
+        return 0
+    tiles = []
+    for _, settings, shape in EYE_STYLES:
+        saved = {i: group.inputs[i].default_value for i in settings}
+        try:
+            for i, value in settings.items():
+                group.inputs[i].default_value = value
+            if not bake_material(obj, mat, path, size):
+                return 0
+        finally:
+            for i, value in saved.items():
+                group.inputs[i].default_value = value
+        image = bpy.data.images.load(str(path.resolve()), check_existing=False)
+        pixels = np.empty(size*size*4, dtype=np.float32)
+        image.pixels.foreach_get(pixels)
+        bpy.data.images.remove(image)
+        pixels = pixels.reshape(size, size, 4)
+        if shape:
+            paint_eye(pixels, shape)
+        tiles.append(pixels)
+    atlas = bpy.data.images.new("MI eye styles", size*len(tiles), size, alpha=True)
+    atlas.pixels.foreach_set(np.concatenate(tiles, axis=1).ravel())
+    save_skin(atlas, path)
+    bpy.data.images.remove(atlas)
+    return len(tiles)
+
+
+def show_all_lashes(objects):
+    """Export every lash style. The editor hides the ones not chosen."""
+    for obj in objects:
+        if obj.name in LASH_STYLES:
+            # The rig hides a style by welding its mesh away
+            for mod in obj.modifiers:
+                if mod.type == "WELD":
+                    for prop in ("show_viewport", "show_render"):
+                        mod.driver_remove(prop)
+                        setattr(mod, prop, False)
+                    obj.update_tag()
+
+
 def bake_material(obj, mat, path, size=64):
     """Bake the base colour of a procedural material, such as the Ice Cube eyes.
 
@@ -691,7 +786,62 @@ def reshaped(obj):
     return "Fingers" in obj.name and any(m.type == "MASK" and m.show_viewport for m in obj.modifiers)
 
 
-def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None, evaluated=False, grids=(), first_corner=0, box=None, projection=None):
+BODY_SHAPES = ("hip", "breast_size", "breast_angle", "upper_body_width", "lower_body_width")
+
+
+def body_shape_offsets(arm, objects):
+    """Vertex offsets that the Ice Cube body lattices add for hips and breasts.
+
+    Body meshes are exported from their base vertices, so the lattice shape keys
+    these settings drive are evaluated separately: once as chosen, once at zero.
+    Returns {object name: offsets in armature space, editor pixels}.
+    """
+    chosen = {key: arm[key] for key in BODY_SHAPES if key in arm}
+    objects = [o for o in objects if any(m.type == "LATTICE" and m.object for m in o.modifiers)]
+    if not any(chosen.values()) or not objects:
+        return {}
+    # Drivers stored as invalid in the file stay off until they are touched
+    for shape_keys in bpy.data.shape_keys:
+        for curve in shape_keys.animation_data.drivers if shape_keys.animation_data else ():
+            targets = [t for v in curve.driver.variables for t in v.targets]
+            if any(key in t.data_path for t in targets for key in chosen):
+                for target in targets:
+                    target.data_path = target.data_path
+                curve.driver.type = curve.driver.type
+
+    shown = [(m, m.show_viewport) for o in objects for m in o.modifiers]
+    for modifier, visible in shown:
+        modifier.show_viewport = visible and modifier.type == "LATTICE"
+
+    def evaluate(values):
+        for key, value in values.items():
+            arm[key] = value
+        arm.update_tag()
+        bpy.context.view_layer.update()
+        graph = bpy.context.evaluated_depsgraph_get()
+        result = {}
+        for obj in objects:
+            source = obj.evaluated_get(graph)
+            mesh = source.to_mesh()
+            relative = arm.matrix_world.inverted() @ source.matrix_world
+            result[obj.name] = [relative @ v.co for v in mesh.vertices]
+            source.to_mesh_clear()
+        return result
+
+    flat_body = evaluate(dict.fromkeys(chosen, 0.0))
+    shaped = evaluate(chosen)
+    for modifier, visible in shown:
+        modifier.show_viewport = visible
+    bpy.context.view_layer.update()
+    offsets = {}
+    for name, points in shaped.items():
+        moved = [(a - b) * 16 for a, b in zip(points, flat_body[name])]
+        if len(points) == len(flat_body[name]) and any(v.length > 1e-4 for v in moved):
+            offsets[name] = moved
+    return offsets
+
+
+def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None, evaluated=False, grids=(), first_corner=0, box=None, projection=None, body_offsets=None):
     # Face meshes get their real shape from modifiers, shape keys and lattices,
     # so read them after evaluation. The armature is in rest position.
     final = evaluated or (arm.get("face_rig") and reshaped(obj))
@@ -787,6 +937,8 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
             loop = mesh.loops[i]
             vertex = mesh.vertices[loop.vertex_index]
             pos = clamped(relative @ vertex.co, box) * 16
+            if body_offsets and not final and len(body_offsets) == len(mesh.vertices):
+                pos = pos + body_offsets[vertex.index]
             normal = (normals @ loop.normal).normalized()
             u, v = baked[i] if len(baked) else uv.data[i].uv if uv else (0, 0)
             weights = cache[vertex.index]
@@ -884,7 +1036,9 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
         for axis in "xyz" if solver else "":
             if getattr(solver, "use_ik_limit_"+axis):
                 bend = max(abs(getattr(solver, "ik_min_"+axis)), abs(getattr(solver, "ik_max_"+axis)))
-        chains.append(dict(bend=bend, tip=index.get(prefix+" Tweak 6",-1), upper=upper, lower=lower, target=target, pole=pole,
+        # Unlocked wrists keep following the forearm while IK is on
+        lock = key.replace("_ik", "_wrist_lock" if "arm" in key else "_ankle_lock")
+        chains.append(dict(lock=bool(arm.get(lock, 1)), bend=bend, tip=index.get(prefix+" Tweak 6",-1), upper=upper, lower=lower, target=target, pole=pole,
                            pole_parent=index.get(bones[pole].parent.name,-1) if bones[pole].parent else -1, end=end,
                            twist=twist, base=base, root=index["Root"], roll=roll,
                            stretch=bool(arm.get(key.replace("_ik", "_stretch"), any(
@@ -901,7 +1055,7 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
         show = not b.hide and (not b.collections or any(c.is_visible_effectively for c in b.collections))
         if chains:
             face = has_face and (b.name in {"Mouth", "Mouth Upper", "Mouth Lower", "Mouth Left", "Mouth Right",
-                    "Eye Widen", "Eye Widen Left", "Eye Widen Right", "Eye Position", "Eyebrow Pos", "Eyebrows", "Eyelid Upper Control", "Eyelid Lower Control"}
+                    "Eyes", "Eye Widen", "Eye Widen Left", "Eye Widen Right", "Eye Position", "Eyebrow Pos", "Eyebrows", "Eyelid Upper Control", "Eyelid Lower Control"}
                     or b.name in {side+part for side in ("Left ", "Right ") for part in ("Eye", "Iris", "Eyebrow", "Eyebrow Bend")})
             face = face or (has_face and any(b.name == side + " Mouth " + part + " " + str(n)
                                       for side in ("Left", "Right") for part in ("Upper", "Lower") for n in range(1,4)))
@@ -967,13 +1121,27 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
                         break
         # Eyelid shape controls; Eye Widen L/R copy the scale of the shared Eye Widen
         widen = {"Eye Widen Left", "Eye Widen Right"}
-        for name in widen | {"Eyelid Upper Control", "Eyelid Lower Control", "Eye Widen"}:
+        for name in widen | {"Eyelid Upper Control", "Eyelid Lower Control", "Eye Widen", "Eyes"}:
             if name in index:
                 drivers[name] = index[name]
                 if index[name] not in facial:
                     facial.append(index[name])
         facial_sources = widen | {"Left Eye Blink", "Right Eye Blink", "Eyelid Upper Control",
-                          "Eyelid Lower Control", "Mouth Control", "Mouth Left", "Mouth Right", "Eyebrows"}
+                          "Eyelid Lower Control", "Mouth Control", "Mouth Left", "Mouth Right", "Eyebrows", "Eyes"}
+        # The shared Eyes control moves both irises with a Copy Location
+        for pose in arm.pose.bones:
+            for constraint in pose.constraints:
+                if (constraint.type != "COPY_LOCATION" or constraint.target != arm or
+                        constraint.subtarget != "Eyes" or "Eyes" not in drivers or constraint.influence <= 0):
+                    continue
+                source_index = drivers["Eyes"]
+                for axis, channel in enumerate("xyz"):
+                    if getattr(constraint, "use_" + channel):
+                        sign = -1.0 if getattr(constraint, "invert_" + channel) else 1.0
+                        facial_mappings.append(dict(bone=index[pose.name], source=source_index,
+                            parent=index.get(bones[source_index].parent.name, -1), input_type=0,
+                            input_axis=axis, output_axis=axis, source_min=0.0, source_max=1.0,
+                            target_min=0.0, target_max=sign*constraint.influence, extrapolate=True))
         for pose in arm.pose.bones:
             target_index = index[pose.name]
             for constraint in pose.constraints:
@@ -984,7 +1152,8 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
                     continue
                 # Only the eyelids are shaped by rotating or scaling a control
                 kind = ("LOCATION", "ROTATION", "SCALE").index(constraint.map_from)
-                if kind and not (constraint.subtarget in widen or constraint.subtarget.startswith("Eyelid ")):
+                if kind and not (constraint.subtarget in widen or constraint.subtarget == "Eyes" or
+                                 constraint.subtarget.startswith("Eyelid ")):
                     continue
                 suffix = ("", "_rot", "_scale")[kind]
                 # The six mouth-segment bones on each side are serialized in
@@ -1101,7 +1270,13 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
             if meshes:
                 objects = list(associated_meshes(scene, arm, warnings))
                 if arm.get("face_rig"):
+                    if hierarchy:
+                        # Styles not in use are empty right now, so the search skipped them
+                        objects += [o for o in arm.children_recursive
+                                    if o.name in LASH_STYLES and o not in objects]
                     face = {o for o in objects if head_mesh(o, arm)}
+                shaped = (body_shape_offsets(arm, [o for o in objects if o not in face])
+                          if arm.get("face_rig") else {})
                 # The viewport level leaves the lips polygonal
                 for obj in face:
                     for mod in obj.modifiers:
@@ -1111,8 +1286,14 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 projection = dict(planes=[], corners=[], ids=[])
                 if hierarchy and face:
                     grids, boxes = facial_grids(arm, sorted(face, key=lambda o: o.name))
+                if hierarchy and arm.get("face_rig"):
+                    # Only after recording: which lashes are welded away also
+                    # changes how far the rig blinks
+                    show_all_lashes(objects)
+                    bpy.context.view_layer.update()
                 first_corner = 0
                 material_groups = {}
+                eye_groups, eye_count = [], 0
                 if materials and textures and any(obj.material_slots for obj in objects):
                     tex_id = uid()
                     tex_filename = "rig_" + tex_id + ".png"
@@ -1128,7 +1309,12 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         tex_id = uid()
                         tex_filename = "rig_" + tex_id + ".png"
                         missing_image = missing_material_image(slot.material)
-                        if bake_material(obj, slot.material, folder / tex_filename):
+                        styles = (bake_eye_styles(obj, slot.material, folder / tex_filename)
+                                  if hierarchy and arm.get("face_rig") and "Face Panel" in arm.data.bones else 0)
+                        if styles:
+                            eye_groups.append(group)
+                            eye_count = styles
+                        if styles or bake_material(obj, slot.material, folder / tex_filename):
                             # The optional eye image may be absent even when the shader is complete
                             missing_image = None
                         else:
@@ -1145,7 +1331,8 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         warnings.add("Only base geometry is imported for shape keys.")
                     associated.append(mesh_data(obj, arm, indices, stream, materials, textures, used,
                                                 material_groups, obj in face,
-                                                grids, first_corner, boxes.get(obj), projection))
+                                                grids, first_corner, boxes.get(obj), projection,
+                                                shaped.get(obj.name)))
                     first_corner += associated[-1]["triangles"] * 3
                 if face:
                     warnings.add("Ice Cube facial materials are exported as separate textures; Blender drivers and constraints are approximated.")
@@ -1159,6 +1346,24 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 profile["parents"] = [names.index(b.parent.name) if b.parent else -1 for b in bones]
             if meshes and projection["corners"] and profile:
                 profile["projection"] = projection
+            names = [b.name for b in bones]
+            if meshes and profile and arm.get("face_rig"):
+                styles = {}
+                for key, control in (("eyes", "Face Panel"), ("lashes", "Left Eye Blink")):
+                    if control in names and arm.data.bones[control].parent:
+                        styles[key] = dict(control=names.index(control),
+                                           parent=names.index(arm.data.bones[control].parent.name))
+                if "eyes" in styles and eye_count:
+                    styles["eyes"].update(count=eye_count, groups=eye_groups)
+                if "lashes" in styles:
+                    ranges, start = [], 0
+                    for mesh in associated:
+                        end = start + mesh["triangles"] * 3
+                        if mesh["name"] in LASH_STYLES:
+                            ranges.append([start, end, LASH_STYLES.index(mesh["name"]) + 1])
+                        start = end
+                    styles["lashes"].update(ranges=ranges, default=int(arm.get("eyelashes", 0)))
+                profile["styles"] = styles
             for name, grid, _ in grids:
                 if not grid["corners"]:
                     continue

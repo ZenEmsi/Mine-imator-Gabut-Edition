@@ -283,6 +283,41 @@ function action_rig_face_preset(preset)
 	ds_map_destroy(rotz)
 }
 
+// Eye and lash styles are stored in the depth of two panel bones
+function rig_face_cycle(bonename, count)
+{
+	var roottrack = rig_root_for(tl_edit);
+	if (roottrack = null)
+		return 0
+	var bone = rig_find_bone(roottrack, bonename);
+	if (bone = null)
+		return 0
+	axis_edit = Z
+	rig_face_set(bonename, e_value.POS_Z, (round(bone.value[e_value.POS_Z]) + 1) mod count, false)
+}
+
+function action_rig_face_eye_style(unused)
+{
+	rig_face_cycle("Face Panel", 7)
+}
+
+function action_rig_face_lash_style(unused)
+{
+	rig_face_cycle("Left Eye Blink", 5)
+}
+
+function rig_face_eye_name(style)
+{
+	var names = ["Original", "Double sparkle", "Star sparkle", "Big pupil", "Small pupil", "No pupil", "Heart"];
+	return names[clamp(style, 0, 6)]
+}
+
+function rig_face_lash_name(style)
+{
+	var names = ["As imported", "None", "Standard", "Andromeda", "Bushy"];
+	return names[clamp(style, 0, 4)]
+}
+
 function tab_frame_editor_face()
 {
 	var roottrack = rig_root_for(tl_edit);
@@ -301,8 +336,20 @@ function tab_frame_editor_face()
 	dy += 24
 	draw_button_text("Surprised", dx, dy, action_rig_face_preset, 3)
 	draw_button_text("Sad", dx + dw / 3, dy, action_rig_face_preset, 4)
-	dy += 8
 	var bone;
+	bone = rig_find_bone(roottrack, "Face Panel")
+	if (bone != null)
+	{
+		dy += 24
+		draw_button_text("Eyes: " + rig_face_eye_name(round(bone.value[e_value.POS_Z])), dx, dy, action_rig_face_eye_style, 0)
+	}
+	bone = rig_find_bone(roottrack, "Left Eye Blink")
+	if (bone != null)
+	{
+		dy += 24
+		draw_button_text("Lashes: " + rig_face_lash_name(round(bone.value[e_value.POS_Z])), dx, dy, action_rig_face_lash_style, 0)
+	}
+	dy += 8
 	bone = rig_find_bone(roottrack, "Mouth Control")
 	if (bone != null)
 	{
