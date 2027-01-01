@@ -35,6 +35,10 @@ struct BlenderControls
                 high[k]=qMax(high[k],point[k]);
             }
         }
+        V clipTongue(V point) const {
+            if (valid) point.setZ(qBound(low.z(),point.z(),high.z()));
+            return point;
+        }
         V clip(V point) const {
             if (valid)
                 for (int k=0;k<3;++k) point[k]=qBound(low[k],point[k],high[k]);

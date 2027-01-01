@@ -313,7 +313,9 @@ int main()
     if (bounds.clip(V(1,-5.5f,40))!=V(1,-5.5f,40) ||
         bounds.clip(V(1,-7,35))!=V(1,-6,38.55f) ||
         bounds.clip(V(-1,-4,52))!=V(-1,-5,51)) return 45;
-    std::puts("PASS dental clipping in head space");
+    if (bounds.clipTongue(V(1,-7,35))!=V(1,-7,38.55f) ||
+        bounds.clipTongue(V(1,-7,41))!=V(1,-7,41)) return 46;
+    std::puts("PASS dental and tongue clipping in head space");
     std::puts("PASS mouth position, UV and independent eye grids");
     return 0;
 }

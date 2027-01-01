@@ -632,8 +632,12 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
         for (const auto& grid : qAsConst(skin.controls.expressions)) deform(grid);
         if (teeth)
             p=skin.palette.at(skin.controls.head).map(skin.teethBounds.clip(headInverse.map(p)));
+        else if (tongue && skin.controls.head>=0 && skin.teethBounds.valid) {
+            // Keep the tongue inside the jaw without limiting its forward motion
+            p=skin.palette.at(skin.controls.head).map(skin.teethBounds.clipTongue(headInverse.map(p)));
+        }
         // Keep the skin still while the face moves underneath it
-        if (skin.controls.head>=0 && skin.controls.uvCorners.contains(index))
+        if (!tongue && skin.controls.head>=0 && skin.controls.uvCorners.contains(index))
             skin.controls.projectUv(index,headInverse.map(p),uv);
         uv.setX(skin.controls.styledU(c.material,uv.x()));
         // Lash styles not chosen collapse into empty triangles
