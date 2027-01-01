@@ -92,8 +92,49 @@ static bool locationTest()
     return std::abs(graph.pose[0].at().x-.25)<.0001 && graph.pose[0].at().y==2;
 }
 
+// The eyelid slider, mesh UVs and its handles must respect each blink independently.
+static bool eyelidTest()
+{
+    using Rig = CppProject::BlenderControls;
+    Rig::MorphGrid grid;
+    QJsonArray shapes, path;
+    for (int i=0; i<8; ++i) {
+        const int y=i==3 ? 2 : 0;
+        shapes.append(QJsonArray{0,y,0,y,0, 0,y,0,y,0});
+        path.append(0); path.append(y); path.append(0);
+    }
+    QVector<Rig::Mat> pose(6);
+    grid.loadMorph(QJsonObject{{"control",0},{"head",1},{"x",QJsonArray{0,1}},{"y",QJsonArray{0,1}},
+        {"shapes",shapes},{"slots",QJsonArray{0,1}},{"corners",QJsonArray{0,1}},{"sides",QJsonArray{0,1}},
+        {"blinks",QJsonArray{QJsonArray{2,1},QJsonArray{3,1}}},
+        {"handles",QJsonArray{QJsonObject{{"bone",4},{"side",0},{"path",path}},
+                              QJsonObject{{"bone",5},{"side",1},{"path",path}}}}},pose);
+    pose[0].translate(1,1,0);
+    auto check=[&](float left,float right) {
+        grid.weighMorph(pose);
+        QHash<int,Rig::V> moved;
+        grid.addHandles(moved);
+        for (int i=0; i<2; ++i) {
+            const float expected=i ? right : left;
+            if (std::abs(grid.morphOffset(i).y()-expected)>.001f ||
+                std::abs(grid.morphUv(i).x()-expected)>.001f ||
+                std::abs(moved.value(i+4).y()-expected)>.001f) return false;
+        }
+        return true;
+    };
+    if (!check(2,2)) return false;
+    pose[2].translate(0,-3.2f,0);
+    pose[3].translate(0,-1.6f,0);
+    if (!check(0,1)) return false;
+    pose[2].setToIdentity();
+    pose[3].translate(0,-1.6f,0);
+    return check(2,0);
+}
+
 int main()
 {
+    if (!eyelidTest()) return 50;
+    std::puts("PASS independent eyelid deformation, UVs and control handles");
     if (!locationTest()) return 48;
     std::puts("PASS Blender property-driven location and manual axes");
     if (!constraintTest()) return 40;

@@ -56,6 +56,7 @@ struct BlenderControls
         bool extrapolate;
         int inputType; // 0 location, 1 rotation, 2 scale
         bool scale;    // Resizes the bone instead of moving it
+        int blink, blinkParent; // A blink of this control takes the movement away
     };
     QVector<Limb> limbs;
     QVector<MouthSegment> mouthSegments;
@@ -82,6 +83,12 @@ struct BlenderControls
         Mat morphRest;
         QVector<int> morphFollow;
         QHash<int,QVector<V>> morphHandles; // Where each shape puts the other controls
+        QVector<QPair<int,int>> morphBlinks; // Blink controls of both eyes and their parents
+        QHash<int,int> handleSides;
+        QVector<int> morphSides; // Eye that each slot belongs to
+        Mat blinkRest[2];
+        float shut[2]={0,0};     // How far both eyes are closed
+        int morphCount=0;        // Shapes with open eyes, those with shut eyes follow
 
         void loadMorph(const QJsonObject& morph, const QVector<Mat>& bind)
         {
@@ -90,7 +97,17 @@ struct BlenderControls
             auto corners=morph["corners"].toArray(), slotList=morph["slots"].toArray();
             if (control<0 || control>=bind.size() || parent>=bind.size() || owner<0 || owner>=bind.size() ||
                 x.size()<2 || y.size()<2 || x.size()>17 || y.size()>17 ||
-                shapes.size()!=x.size()*y.size() || corners.size()!=slotList.size()) return;
+                corners.size()!=slotList.size()) return;
+            morphCount=x.size()*y.size();
+            for (auto value : morph["blinks"].toArray()) {
+                const auto pair=value.toArray();
+                const int blink=pair[0].toInt(-1), frame=pair[1].toInt(-1);
+                if (blink<0 || frame<0 || blink>=bind.size() || frame>=bind.size() || morphBlinks.size()>1) return;
+                blinkRest[morphBlinks.size()]=bind[blink].inverted();
+                morphBlinks.append(qMakePair(blink,frame));
+            }
+            if (shapes.size()!=morphCount*(morphBlinks.isEmpty() ? 1 : 2)) return;
+            for (auto value : morph["sides"].toArray()) morphSides.append(qBound(0,value.toInt(),1));
             morphX.clear();
             morphY.clear();
             for (auto value : x) morphX.append(float(value.toDouble()));
@@ -99,11 +116,13 @@ struct BlenderControls
                 const auto path=value.toObject()["path"].toArray();
                 const int bone=value.toObject()["bone"].toInt(-1);
                 if (bone<0 || bone>=bind.size() || path.size()!=3*shapes.size()) continue;
+                handleSides[bone]=qBound(0,value.toObject()["side"].toInt(),1);
                 QVector<V>& places=morphHandles[bone];
                 for (int i=0; i+2<path.size(); i+=3)
                     places.append(V(path[i].toDouble(),path[i+1].toDouble(),path[i+2].toDouble()));
             }
             const int size=shapes[0].toArray().size();
+            if (morphBlinks.size()==1 || (!morphBlinks.isEmpty() && morphSides.size()!=size/5)) return;
             for (auto value : shapes) {
                 auto flat=value.toArray();
                 if (flat.size()!=size || size%5) { morphShapes.clear(); morphUvs.clear(); return; }
@@ -138,7 +157,7 @@ struct BlenderControls
         void addHandles(QHash<int,V>& moved) const
         {
             for (auto it=morphHandles.begin(); it!=morphHandles.end(); ++it)
-                for (const auto& shape : morphActive) moved[it.key()]+=it.value()[shape.first]*shape.second;
+                for (const auto& shape : morphActive) moved[it.key()]+=closed(it.value(),shape.first,handleSides.value(it.key()))*shape.second;
         }
 
         // Bilinear weights of the sampled shapes for the current control position
@@ -158,11 +177,17 @@ struct BlenderControls
                 weight[low+1]=t;
                 return weight;
             };
+            for (int i=0; i<morphBlinks.size(); ++i) {
+                const V at=blinkRest[i].column(3).toVector3D();
+                const Mat place=palette[morphBlinks[i].second]*blinkRest[i];
+                shut[i]=qBound(0.f,-place.inverted().map(palette[morphBlinks[i].first].map(at)).y()/3.2f,1.f);
+            }
             const auto x=axis(drag.x(),morphX), y=axis(drag.y(),morphY);
             morphActive.clear();
-            for (int i=0; i<morphStill.size(); ++i) {
+            for (int i=0; i<morphCount && i<morphStill.size(); ++i) {
                 const float weight=x[i%x.size()]*y[i/x.size()];
-                if (!morphStill[i] && weight>.00001f) morphActive.append(qMakePair(i,weight));
+                const bool still=morphStill[i] && (morphBlinks.isEmpty() || morphStill[i+morphCount]);
+                if (!still && weight>.00001f) morphActive.append(qMakePair(i,weight));
             }
         }
 
@@ -187,8 +212,18 @@ struct BlenderControls
         V blendSlot(const QVector<QVector<V>>& shapes,int slot) const
         {
             V offset;
-            for (const auto& shape : morphActive) offset+=shapes[shape.first][slot]*shape.second;
+            const int side=morphBlinks.isEmpty() ? 0 : morphSides[slot];
+            for (const auto& shape : morphActive) {
+                const V open=shapes[shape.first][slot];
+                offset+=(morphBlinks.isEmpty() ? open : open+(shapes[shape.first+morphCount][slot]-open)*shut[side])*shape.second;
+            }
             return offset;
+        }
+
+        // One of the recorded values for how far an eye is closed
+        V closed(const QVector<V>& values,int shape,int side) const
+        {
+            return morphBlinks.isEmpty() ? values[shape] : values[shape]+(values[shape+morphCount]-values[shape])*shut[side];
         }
 
     };
@@ -501,7 +536,8 @@ struct BlenderControls
                 const float out=scale ? 1.f : 16.f;
                 facialMappings.append({bone,source,parent,inputAxis,outputAxis,sourceMin*unit,sourceMax*unit,
                     float(item["target_min"].toDouble())*out,float(item["target_max"].toDouble())*out,
-                    item["extrapolate"].toBool(),type,scale});
+                    item["extrapolate"].toBool(),type,scale,
+                    index(item["blink"].toArray()[0]),index(item["blink"].toArray()[1])});
             }
         }
         for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",
@@ -812,7 +848,10 @@ struct BlenderControls
                 }
                 float t=(input-mapping.sourceMin)/(mapping.sourceMax-mapping.sourceMin);
                 if (!mapping.extrapolate) t=qBound(0.f,t,1.f);
-                return mapping.targetMin+(mapping.targetMax-mapping.targetMin)*t;
+                float out=mapping.targetMin+(mapping.targetMax-mapping.targetMin)*t;
+                if (mapping.blink>=0 && mapping.blinkParent>=0)
+                    out*=1-qBound(0.f,-offset(mapping.blink,mapping.blinkParent).y()/3.2f,1.f);
+                return out;
             };
             for (const FacialMapping& mapping : facialMappings) {
                 if (!mapping.inputType && sampled.contains(mapping.source)) continue;

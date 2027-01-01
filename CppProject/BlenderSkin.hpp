@@ -413,6 +413,8 @@ private:
             for (const auto& shape : grid(g).morphActive) {
                 state.append(float(g*1000+shape.first));
                 state.append(shape.second);
+                state.append(grid(g).shut[0]);
+                state.append(grid(g).shut[1]);
             }
         if (group.eyes) state.append(float(controls.eyeChoice.value));
         if (group.lashes) state.append(float(controls.shownLash()));

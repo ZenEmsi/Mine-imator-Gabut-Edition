@@ -86,6 +86,12 @@ with tempfile.TemporaryDirectory() as folder:
         # Only the small correction left after skinning, never the whole motion
         assert all(abs(v) < 2 for row in grid["shapes"] for i, v in enumerate(row) if i % 5 < 3)
     assert {"Eyelid Upper Control", "Eyelid Lower Control", "F_Emote"} <= controls.keys()
+    for name in ("Eyelid Upper Control", "Eyelid Lower Control"):
+        grid = controls[name]
+        # Open eyes first, then the same positions with both eyes shut
+        assert len(grid["blinks"]) == 2 and set(grid["sides"]) == {0, 1}
+        assert len(grid["shapes"]) == 2 * len(grid["x"]) * len(grid["y"])
+    assert any("blink" in m for m in rig["controls"]["facial_mappings"])
     start = 0
     for mesh in rig["meshes"]:
         end = start + mesh["triangles"] * 3

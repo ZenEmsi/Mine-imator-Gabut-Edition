@@ -293,13 +293,14 @@ def mouth_grid(arm):
     return grid
 
 
-def facial_shapes(arm, objects, control_name, grid, handles=None):
+def facial_shapes(arm, objects, control_name, grid, handles=None, closing=()):
     """Let Blender deform the face for a grid of control positions.
 
     Returns the grid and, per object, two lists for the sampled positions: vertex
     offsets from the neutral mouth (rest space, editor pixels) and offsets of
     each loop's texture coordinate, which UV Project modifiers recompute.
     handles receives how far the other controls move along, in the same space.
+    With closing blink controls, a second set of positions follows with shut eyes.
     """
     xs, ys = grid
     head = arm.data.bones["Head"]
@@ -340,8 +341,10 @@ def facial_shapes(arm, objects, control_name, grid, handles=None):
         own = {control.name, *(b.name for b in control.bone.children_recursive)}
         followers = [p for p in arm.pose.bones if p.custom_shape and p.name not in own]
         places = []
-        for y in ys:
-            for x in xs:
+        for shut in (False, True) if closing else (False,):
+            for name in closing:
+                arm.pose.bones[name].location = (0, -.2 if shut else 0, 0)
+            for x, y in ((x, y) for y in ys for x in xs):
                 control.location = (x, y, 0)
                 bpy.context.view_layer.update()
                 # Undo any scale or motion the pose gives the head itself
@@ -355,11 +358,14 @@ def facial_shapes(arm, objects, control_name, grid, handles=None):
                     if obj in boxes:
                         points = np.clip(points, *boxes[obj])
                     shapes[obj].append((points * 16, uvs))
-        control.location = (0, 0, 0)
+        for name in (control_name, *closing):
+            arm.pose.bones[name].location = (0, 0, 0)
         if handles is not None:
             handles.clear()
+            size = len(xs) * len(ys)
             for i, p in enumerate(followers):
-                path = [round(v, 3) + 0. for place in places for v in place[i] - places[len(places) // 2][i]]
+                path = [round(v, 3) + 0. for k, place in enumerate(places)
+                        for v in place[i] - places[k // size * size + size // 2][i]]
                 if max(map(abs, path)) > .01:
                     handles[p.name] = path
         return shapes, changed
@@ -383,9 +389,11 @@ def facial_shapes(arm, objects, control_name, grid, handles=None):
         if obj in changed:
             del shapes[obj]
         else:
-            points, uvs = shapes[obj][len(shapes[obj]) // 2]
-            shapes[obj] = (np.stack([shape[0] for shape in shapes[obj]]) - points,
-                           np.stack([shape[1] for shape in shapes[obj]]) - uvs)
+            # Every set is relative to its own neutral position
+            size = len(xs) * len(ys)
+            centers = [shapes[obj][k // size * size + size // 2] for k in range(len(shapes[obj]))]
+            shapes[obj] = tuple(np.stack([np.subtract(shape[k], center[k]) for shape, center in zip(shapes[obj], centers)])
+                                for k in (0, 1))
     return shapes, boxes
 
 
@@ -425,13 +433,16 @@ def facial_grids(arm, face):
             continue
         limits = mouth_grid(arm) if extent is None else [(-extent, 0., extent)] * 2
         handles = {}
-        shapes, bounds = facial_shapes(arm, [o for o in objects if o.name not in LASH_STYLES], name, limits, handles)
+        # A blink pulls the lids to one line, whatever their own controls do
+        blinks = [side + " Eye Blink" for side in ("Left", "Right")]
+        closing = blinks if name.startswith("Eyelid ") and all(b in names and arm.data.bones[b].parent for b in blinks) else ()
+        shapes, bounds = facial_shapes(arm, [o for o in objects if o.name not in LASH_STYLES], name, limits, handles, closing)
         # A lash style only has a mesh while it is the selected one
         chosen = arm.get("eyelashes")
         for obj in (o for o in objects if o.name in LASH_STYLES):
             if chosen is not None:
                 select_lash_style(arm, LASH_STYLES.index(obj.name) + 1)
-            lash_shapes, lash_bounds = facial_shapes(arm, [obj], name, limits)
+            lash_shapes, lash_bounds = facial_shapes(arm, [obj], name, limits, None, closing)
             shapes.update(lash_shapes)
             bounds.update(lash_bounds)
         if chosen is not None:
@@ -441,8 +452,11 @@ def facial_grids(arm, face):
         uv_only = name in UV_ONLY
         grid = dict(control=names.index(name), parent=names.index(control.parent.name) if control.parent else -1,
                     head=names.index("Head"), x=[v*16 for v in limits[0]], y=[v*16 for v in limits[1]],
-                    handles=[dict(bone=names.index(bone), path=path) for bone, path in handles.items()],
-                    corners=[], slots=[], uv_only=uv_only, shapes=[[] for _ in range(len(limits[0]) * len(limits[1]))], bones=set())
+                    handles=[dict(bone=names.index(bone), path=path, side=int(arm.data.bones[bone].head_local.x < 0))
+                             for bone, path in handles.items()],
+                    corners=[], slots=[], sides=[], uv_only=uv_only, bones=set(),
+                    blinks=[[names.index(b), names.index(arm.data.bones[b].parent.name)] for b in closing],
+                    shapes=[[] for _ in range(len(limits[0]) * len(limits[1]) * (2 if closing else 1))])
         grids.append((name, grid, shapes))
     return grids, boxes
 
@@ -982,9 +996,12 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
         slots, loop_slots = {}, {}
         for loop_index in np.flatnonzero(moving):
             samples = values[loop_index]
-            key = samples.tobytes()
+            side = int((relative @ mesh.vertices[indices_by_loop[loop_index]].co).x < 0) if grid["blinks"] else 0
+            key = samples.tobytes(), side
             if key not in slots:
                 slots[key] = len(grid["shapes"][0]) // 5
+                if grid["blinks"]:
+                    grid["sides"].append(side)
                 for target, row in zip(grid["shapes"], (samples / 10000).tolist()):
                     target.extend(row)
             loop_slots[int(loop_index)] = slots[key]
@@ -1218,6 +1235,18 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
                             parent=index.get(bones[source_index].parent.name, -1), input_type=0,
                             input_axis=axis, output_axis=axis, source_min=0.0, source_max=1.0,
                             target_min=0.0, target_max=sign*constraint.influence, extrapolate=True))
+        # The skin above the lids follows each eye halfway
+        for pose in arm.pose.bones:
+            for constraint in pose.constraints:
+                source = constraint.subtarget if constraint.type == "COPY_LOCATION" and constraint.target == arm else ""
+                if source in {"Left Eye", "Right Eye"} and source in drivers and constraint.use_offset and constraint.influence > 0:
+                    for axis, channel in enumerate("xyz"):
+                        if getattr(constraint, "use_" + channel):
+                            sign = -1.0 if getattr(constraint, "invert_" + channel) else 1.0
+                            facial_mappings.append(dict(bone=index[pose.name], source=drivers[source],
+                                parent=index.get(bones[drivers[source]].parent.name, -1), input_type=0,
+                                input_axis=axis, output_axis=axis, source_min=0.0, source_max=1.0,
+                                target_min=0.0, target_max=sign*constraint.influence, extrapolate=True))
         # Scaling the Eyes control resizes both pupils
         for pose in arm.pose.bones:
             for constraint in pose.constraints:
@@ -1279,6 +1308,16 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
                 parent = parent.parent
             if parent and i != head_index and bone.use_deform:
                 face_bones.append(i)
+    # Lids lose what moves them on their own while a blink closes them
+    for curve in arm.animation_data.drivers if arm.animation_data and facial_mappings else []:
+        blink = next((t.bone_target for v in curve.driver.variables for t in v.targets
+                      if t.bone_target.endswith(" Eye Blink")), None)
+        if blink in index and bones[index[blink]].parent and ".constraints[" in curve.data_path and curve.data_path.endswith(".influence"):
+            bone, constraint = curve.data_path.split('"')[1::2][:2]
+            if bone in index and arm.pose.bones[bone].constraints[constraint].type == "COPY_TRANSFORMS":
+                for mapping in facial_mappings:
+                    if mapping["bone"] == index[bone]:
+                        mapping["blink"] = [index[blink], index[bones[index[blink]].parent.name]]
     # The lower teeth follow the lower lip until they meet the upper ones
     teeth = {}
 
@@ -1320,6 +1359,7 @@ def live_bones(tracks, parents, used, profile, grids):
     sampled = set()
     for grid in grids:
         live.update((grid["control"], grid["parent"], grid["head"]))
+        live.update(bone for blink in grid["blinks"] for bone in blink)
         if not grid["uv_only"]:
             sampled.add(grid["control"])
     # A recorded shape replaces the movement mappings of its control
@@ -1327,7 +1367,7 @@ def live_bones(tracks, parents, used, profile, grids):
     profile["facial_mappings"] = [m for m in profile["facial_mappings"]
         if m["source"] in blinks or (m["bone"] in live and (m["input_type"] or m["source"] not in sampled))]
     for mapping in profile["facial_mappings"]:
-        live.update((mapping["bone"], mapping["source"], mapping["parent"]))
+        live.update((mapping["bone"], mapping["source"], mapping["parent"], *mapping.get("blink", ())))
 
     def with_parents():
         found = set()
@@ -1370,13 +1410,14 @@ def renumber_controls(profile, grids, order):
     change(profile["chains"], "upper", "lower", "target", "pole", "pole_parent", "end", "twist", "base",
            "root", "roll", "tip", "spline", "hand")
     change(profile["mouth_segments"], "bone", "round")
-    change(profile["facial_mappings"], "bone", "source", "parent")
+    change(profile["facial_mappings"], "bone", "source", "parent", "blink")
     change(profile.get("constraints", []), "bone")
     for joint in profile.get("constraints", []):
         change(joint["maps"], "source")
     change(profile.get("styles", {}).values(), "control", "parent")
     change(grids, "control", "parent", "head")
     for grid in grids:
+        grid["blinks"] = moved(grid["blinks"])
         change(grid["handles"], "bone")
         grid["handles"] = [handle for handle in grid["handles"] if handle["bone"] >= 0]
         grid["bones"] = {order[i] for i in grid["bones"]}

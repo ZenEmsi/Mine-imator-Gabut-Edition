@@ -1,12 +1,21 @@
 """Run with blender -b --factory-startup --python-exit-code 1 -P tests/BlenderRig.py."""
 import bpy
 import json
+import re
 import sys
 import runpy
 import struct
 import tempfile
 from pathlib import Path
 from mathutils import Matrix, Vector
+
+# Blender only sees the modules the editor embeds and unpacks beside the script
+source = Path(__file__).resolve().parents[1] / "CppProject"
+modules = set(re.findall(r"^(?:import|from) (Blender\w+)", "\n".join(
+    path.read_text("utf8") for path in source.glob("Blender*.py")), re.M))
+for name in ("BlenderRig.cpp", "CMakeLists.txt"):
+    text = (source / name).read_text("utf8", errors="replace")
+    assert all(module + ".py" in text for module in modules), name
 
 processor = runpy.run_path(str(Path(__file__).resolve().parents[1] / "CppProject/BlenderRig.py"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
