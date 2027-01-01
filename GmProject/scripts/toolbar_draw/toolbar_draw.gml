@@ -67,19 +67,4 @@ function toolbar_draw()
 		draw_button_icon("exitfullscreen", dx, dy, toolbar_size, toolbar_size, false, icons.MINIMIZE, window_toggle_fullscreen, false, "toolbar/view/exit_fullscreen")
 	}
 	
-	// "Simple mode" button label
-	if (!setting_advanced_mode)
-	{
-		if (draw_button_label("toolbar/simple_mode", dx, dy, null, null, e_button.TOOLBAR, null, e_anchor.RIGHT))
-		{
-			if (trial_version)
-			{
-				popup_show(popup_upgrade)
-				popup_upgrade.page = 1
-				popup_upgrade.open_advanced = true
-			}
-			else
-				popup_show(popup_advanced)
-		}
-	}
 }

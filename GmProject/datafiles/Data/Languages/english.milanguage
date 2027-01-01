@@ -681,8 +681,7 @@
 			"forums": "Visit the forums...",
 			"upgrade": "Upgrade"
 		},
-		"backup": "Backing up...",
-		"simple_mode": "Simple mode enabled"
+		"backup": "Backing up..."
 	},
 	"type/": {
 		"project": "Project",
