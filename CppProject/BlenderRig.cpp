@@ -305,9 +305,13 @@ StringType blender_import(StringType filename, StringType snapshot)
         row->addWidget(box);
         panelLayout->addLayout(row);
         panel.append(qMakePair(key,box));
+        return box;
     };
     choice("Eyelashes","eyelashes",{"None","Standard","Andromeda","Bushy"});
-    choice("Tongue","tongue",{"Off","On"});
+    // The bundled Ice Cube file hides the entire mesh by default
+    auto* tongue=choice("Tongue","tongue",{"Off","On"});
+    tongue->setCurrentIndex(2);
+    tongue->setToolTip("On imports the tongue mesh. From file follows the Blender visibility setting.");
     choice("Round jaw","round_jaw",{"Off","On"});
     choice("Left fingers","left_fingers",{"Off","On"});
     choice("Right fingers","right_fingers",{"Off","On"});

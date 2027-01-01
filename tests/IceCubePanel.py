@@ -22,6 +22,14 @@ with tempfile.TemporaryDirectory() as folder:
     rig = json.loads(root["rig_metadata"])
     meshes = {m["name"]: m for m in rig["meshes"] if m["triangles"]}
     assert {"Left Arm 4x3 Fingers", "Right Arm 4x3", "Tongue", "Eyelashes Andromeda"} <= meshes.keys()
+    tongue_group = meshes["Tongue"]["materials"][0]["group"]
+    tongue_id = root["rig_material_textures"][tongue_group]
+    assert tongue_id != root["rig_material_textures"][meshes["Head"]["materials"][0]["group"]]
+    assert any(item["id"] == tongue_id and (path / item["filename"]).is_file() for item in doc["resources"])
+    tongue_grid = next(g for g in rig["controls"]["expressions"]
+                       if rig["bones"][g["control"]]["name"] == "Tongue Bendy Tail")
+    assert tongue_grid["corners"] and any(any(row) for row in tongue_grid["shapes"])
+    assert all(v == 0 for row in tongue_grid["shapes"] for i, v in enumerate(row) if i % 5 >= 3)
     group = meshes["Eyes"]["materials"][0]["group"]
     eye_id = root["rig_material_textures"][group]
     filename = next(r["filename"] for r in doc["resources"] if r["id"] == eye_id)
