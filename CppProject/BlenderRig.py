@@ -1,12 +1,13 @@
 """Executed only by Blender in background mode."""
 import bpy
+import numpy as np
 import json
 import sys
 import struct
 import tempfile
 import uuid
 from pathlib import Path
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 
 def convert(matrix):
@@ -30,6 +31,274 @@ def timeline(name, parent, index, template, rest):
                 tree_extend=True, scale_resize=False, default_values={}, keyframes={"0": {}},
                 inherit=dict(position=True, rotation=True, scale=True, rot_point=False),
                 rig_rest=json.dumps(flat(convert(rest)), allow_nan=False))
+
+
+def register_rig_properties(arm):
+    """Stand in for the rig's add-on so that its drivers evaluate.
+
+    The add-on is not loaded under --factory-startup. Without its properties
+    the drivers that show, hide and shape the face are invalid.
+    """
+    for key, value in list(arm.items()):
+        kind = {bool: bpy.props.BoolProperty, int: bpy.props.IntProperty,
+                float: bpy.props.FloatProperty}.get(type(value))
+        if kind is None or not key.isidentifier() or key.startswith("_") or hasattr(bpy.types.Object, key):
+            continue
+        setattr(bpy.types.Object, key, kind())
+        setattr(arm, key, value)
+    for blocks in (bpy.data.objects, bpy.data.meshes, bpy.data.lattices, bpy.data.shape_keys,
+                   bpy.data.armatures, bpy.data.materials):
+        for block in blocks:
+            tree = getattr(block, "node_tree", None)
+            for owner in (block, tree):
+                animation = owner and owner.animation_data
+                for curve in (animation.drivers if animation else []):
+                    # Assigning the expression makes Blender validate it again
+                    if curve.driver.type == "SCRIPTED":
+                        curve.driver.expression = curve.driver.expression
+    for obj in bpy.data.objects:
+        obj.update_tag()
+
+
+def head_mesh(obj, arm):
+    """True for meshes deformed by the Head bone or one of its children."""
+    def under_head(bone):
+        while bone:
+            if bone.name == "Head":
+                return True
+            bone = bone.parent
+        return False
+    return any(under_head(arm.data.bones.get(g.name)) for g in obj.vertex_groups)
+
+
+def shader_uvs(mesh):
+    """Texture coordinate of every loop as the material's image node reads it.
+
+    Ice Cube keeps the skin still on a moving face by mixing UV maps in the
+    material, so the active UV map alone stretches with the mouth.
+    """
+    active = mesh.uv_layers.active
+    if not active:
+        return []
+    count = len(mesh.loops)
+
+    def numbers(items, name, width):
+        data = np.empty(len(items) * width, dtype=np.float32)
+        items.foreach_get(name, data)
+        return data.reshape(-1, width)
+
+    def uv_map(layer):
+        return np.hstack((numbers(layer.data, "uv", 2), np.zeros((count, 1), np.float32)))
+
+    def vector(value):
+        value = np.asarray(value, np.float32)
+        if value.ndim == 2:
+            return value
+        if value.ndim == 1 and len(value) == count:
+            return np.repeat(value[:, None], 3, axis=1)
+        return np.broadcast_to(np.resize(value, 3), (count, 3))
+
+    def number(value):
+        value = np.asarray(value, np.float32)
+        if value.ndim == 2:
+            return value[:, :3].mean(axis=1)
+        return value if value.ndim == 0 else value[:3].mean() if len(value) != count else value
+
+    cache = {}
+
+    def read(socket, stack):
+        if not socket.is_linked:
+            value = socket.default_value
+            return value if isinstance(value, (int, float)) else list(value)[:3]
+        link = socket.links[0]
+        node, out = link.from_node, link.from_socket
+        key = (node.as_pointer(), out.identifier, tuple(g.as_pointer() for g in stack))
+        if key not in cache:
+            cache[key] = output(node, out, stack)
+        return cache[key]
+
+    def output(node, out, stack):
+        kind = node.bl_idname
+        inputs = [s for s in node.inputs if s.enabled]
+
+        def value(index):
+            return read(inputs[index], stack)
+
+        if kind == "NodeReroute":
+            return value(0)
+        if kind == "ShaderNodeUVMap":
+            return uv_map(mesh.uv_layers.get(node.uv_map) or active)
+        if kind == "ShaderNodeAttribute":
+            attribute = mesh.attributes[node.attribute_name]
+            color = numbers(attribute.data, "color", 4)[:, :3]
+            if attribute.domain == "POINT":
+                color = color[numbers(mesh.loops, "vertex_index", 1).astype(int)[:, 0]]
+            return number(color) if out.name in {"Fac", "Alpha"} else color
+        if kind == "ShaderNodeGroup":
+            end = next(n for n in node.node_tree.nodes if n.bl_idname == "NodeGroupOutput" and n.is_active_output)
+            inner = next(s for s in end.inputs if s.identifier == out.identifier)
+            return read(inner, stack + [node])
+        if kind == "NodeGroupInput":
+            outer = next(s for s in stack[-1].inputs if s.identifier == out.identifier)
+            return read(outer, stack[:-1])
+        if kind == "ShaderNodeMix" and node.data_type == "VECTOR" and node.blend_type == "MIX":
+            factor = vector(np.clip(number(value(0)), 0, 1))
+            a, b = vector(value(1)), vector(value(2))
+            return a + (b - a) * factor
+        if kind == "ShaderNodeCombineXYZ":
+            return np.stack([np.broadcast_to(number(value(k)), count) for k in range(3)], axis=1)
+        if kind == "ShaderNodeMath" and node.operation == "ROUND":
+            return np.floor(number(value(0)) + 0.5)
+        if kind == "ShaderNodeMath" and node.operation == "SUBTRACT":
+            return number(value(0)) - number(value(1))
+        if kind == "ShaderNodeVectorMath":
+            # Clamped coordinates land exactly on a pixel border, where the
+            # editor would sample the neighbouring part of the skin
+            operation = dict(ADD=np.add, MULTIPLY=np.multiply,
+                             MINIMUM=lambda x, y: np.minimum(x, y - 1e-4),
+                             MAXIMUM=lambda x, y: np.maximum(x, y + 1e-4))
+            return operation[node.operation](vector(value(0)), vector(value(1)))
+        raise NotImplementedError(kind)
+
+    result = uv_map(active)[:, :2].copy()
+    material = np.zeros(len(mesh.polygons), np.int32)
+    mesh.polygons.foreach_get("material_index", material)
+    used = np.repeat(material, numbers(mesh.polygons, "loop_total", 1).astype(int)[:, 0])
+    for index, slot in enumerate(mesh.materials):
+        tree = slot.node_tree if slot and slot.use_nodes else None
+        image = next((n for n in tree.nodes if n.bl_idname == "ShaderNodeTexImage"), None) if tree else None
+        if not image or not image.inputs["Vector"].is_linked:
+            continue
+        try:
+            baked = vector(read(image.inputs["Vector"], []))
+        except (NotImplementedError, KeyError, StopIteration):
+            continue  # Unknown node setup: keep the active UV map
+        result[used == index] = baked[used == index, :2]
+    return [Vector(uv) for uv in result.tolist()]
+
+
+def clamped(point, box):
+    return Vector([min(box[1][k], max(box[0][k], point[k])) for k in range(3)]) if box else point
+
+
+MOUTH_PARTS = ("Mouth", "Jaw", "Teeth", "Tongue")
+
+
+def mouth_grid(arm):
+    """Mouth Control positions to sample: the limits its constraints respond to."""
+    grid = []
+    for axis in "xy":
+        limits = [getattr(c, end + axis) for p in arm.pose.bones for c in p.constraints
+                  if c.type == "TRANSFORM" and c.subtarget == "Mouth Control" and c.influence > 0
+                  for end in ("from_min_", "from_max_")]
+        low, high = min(limits, default=0), max(limits, default=0)
+        grid.append((low if low < 0 else -0.4, 0.0, high if high > 0 else 0.4))
+    return grid
+
+
+def facial_shapes(arm, objects, control_name, grid):
+    """Let Blender deform the face for a 3x3 grid of control positions.
+
+    Returns the grid and, per object, two lists for the nine positions: vertex
+    offsets from the neutral mouth (rest space, editor pixels) and offsets of
+    each loop's texture coordinate, which UV Project modifiers recompute.
+    """
+    xs, ys = grid
+    head = arm.data.bones["Head"]
+
+    def evaluated(obj):
+        graph = bpy.context.evaluated_depsgraph_get()
+        source = obj.evaluated_get(graph)
+        mesh = source.to_mesh()
+        matrix = arm.matrix_world.inverted() @ source.matrix_world
+        points = [matrix @ v.co for v in mesh.vertices]
+        uvs = shader_uvs(mesh)
+        source.to_mesh_clear()
+        return points, uvs
+
+    boxes = {}
+
+    def cutter_box(mod):
+        arm.data.pose_position = "REST"
+        bpy.context.view_layer.update()
+        points = evaluated(mod.object)[0]
+        # Stay just inside the cutter so the surfaces do not flicker
+        return ([min(p[k] for p in points) + 0.002 for k in range(3)],
+                [max(p[k] for p in points) - 0.002 for k in range(3)])
+
+    saved = [(p, p.matrix_basis.copy()) for p in arm.pose.bones]
+    for pose, _ in saved:
+        pose.matrix_basis = Matrix.Identity(4)
+
+    def sample():
+        arm.data.pose_position = "REST"
+        bpy.context.view_layer.update()
+        rest = {o: tuple(map(len, evaluated(o))) for o in objects}
+        arm.data.pose_position = "POSE"
+        control = arm.pose.bones[control_name]
+        shapes, changed = {o: [] for o in objects}, set()
+        for y in ys:
+            for x in xs:
+                control.location = (x, y, 0)
+                bpy.context.view_layer.update()
+                # Undo any scale or motion the pose gives the head itself
+                to_rest = (head.matrix_local @ arm.pose.bones["Head"].matrix.inverted())
+                for obj in objects:
+                    points, uvs = evaluated(obj)
+                    if (len(points), len(uvs)) != rest[obj]:
+                        changed.add(obj)
+                    shapes[obj].append(([clamped(to_rest @ p, boxes.get(obj)) * 16 for p in points], uvs))
+        control.location = (0, 0, 0)
+        return shapes, changed
+
+    shapes, changed = sample()
+    if changed and control_name == "Mouth Control":
+        # Merging and cutting depend on the pose, so leave the mesh whole instead
+        for obj in changed:
+            for mod in obj.modifiers:
+                if mod.type == "BOOLEAN" and mod.operation == "INTERSECT" and mod.object:
+                    boxes[obj] = cutter_box(mod)
+                if mod.type in {"WELD", "BOOLEAN"}:
+                    obj.driver_remove(f'modifiers["{mod.name}"].show_viewport')
+                    mod.show_viewport = False
+        shapes, changed = sample()
+    for pose, matrix in saved:
+        pose.matrix_basis = matrix
+    arm.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    for obj in objects:
+        if obj in changed:
+            del shapes[obj]
+        else:
+            points, uvs = shapes[obj][4]
+            shapes[obj] = ([[p - n for p, n in zip(shape[0], points)] for shape in shapes[obj]],
+                           [[u - n for u, n in zip(shape[1], uvs)] for shape in shapes[obj]])
+    return shapes, boxes
+
+
+def facial_grids(arm, face):
+    """Record Blender deformations once, in the same order as the exported mesh."""
+    grids, boxes = [], {}
+    names = list(arm.data.bones.keys())
+    for name, extent, parts in (
+            ("Mouth Control", None, ("Head", "Mouth Inside", "Teeth", "Tongue", "Mouth opening", "Upper teeth", "Lower teeth")),
+            ("Left Eyebrow Bend", .12, ("Eyebrows",)),
+            ("Right Eyebrow Bend", .12, ("Eyebrows",)),
+            ("Eyebrows", .1, ("Eyebrows",)),
+            ("Left Eye Blink", .2, ("Head", "Eyewhites", "Eyes", "Eyebrows")),
+            ("Right Eye Blink", .2, ("Head", "Eyewhites", "Eyes", "Eyebrows"))):
+        control = arm.data.bones.get(name)
+        objects = [obj for obj in face if obj.name in parts]
+        if not control or not objects:
+            continue
+        limits = mouth_grid(arm) if extent is None else [(-extent, 0., extent)] * 2
+        shapes, bounds = facial_shapes(arm, objects, name, limits)
+        boxes.update(bounds)
+        grid = dict(control=names.index(name), parent=names.index(control.parent.name) if control.parent else -1,
+                    head=names.index("Head"), x=[v*16 for v in limits[0]], y=[v*16 for v in limits[1]],
+                    corners=[], slots=[], shapes=[[] for _ in range(9)], bones=set())
+        grids.append((name, grid, shapes))
+    return grids, boxes
 
 
 def cages(obj, arm):
@@ -124,43 +393,6 @@ PANEL = ("Face Panel", "Left Eye Blink", "Right Eye Blink", "Mouth Control",
 BANDS = ("Teeth Upper", "Teeth Lower", "Tongue Bendy")
 
 
-def face_sources(arm):
-    """Choose the active Ice Cube face meshes from the rig's visibility properties."""
-    if not arm.get("face_rig") or bpy.context.scene.objects.get("Head Faceless") is None:
-        return {}
-    # The real Head object is an internal face driver centered at the armature
-    # origin. Mine-imator uses Head Faceless as the shell and offsets the face
-    # layers onto that shell. Blender's drivers hide these layers from render.
-    names = ["Eyewhites", "Eyes"]
-    if arm.get("eye_toggle", True):
-        names.append("Eyebrows")
-    if arm.get("mouth_toggle", True):
-        # "Mouth Inside" in the source rig is a hidden 1.9-unit black sphere
-        # used by Blender's face masking setup. Exporting it as a visible mesh
-        # makes a black shell around the much smaller 0.8-unit Minecraft head.
-        # Export only the actual mouth aperture and teeth surfaces.
-        names.extend(("Mouth opening", "Teeth", "Upper teeth", "Lower teeth"))
-        # Ice Cube 2.1.1 keeps the deformable mouth patch on the hidden
-        # internal Head mesh. Head Faceless is only the rigid outer shell and
-        # has no lip vertex weights, so export just Head triangles weighted to
-        # the mouth bones as a separate, animated face layer.
-        head = bpy.context.scene.objects.get("Head")
-        if head and any(g.name.startswith(("Left Mouth", "Right Mouth", "Center Mouth", "Mouth Upper", "Mouth Lower"))
-                        for g in head.vertex_groups):
-            names.append("Head")
-        if arm.get("tongue", False):
-            names.append("Tongue")
-    scene = bpy.context.scene
-    sources = []
-    for name in names:
-        obj = scene.objects.get(name)
-        if obj and obj.type == "MESH" and obj.find_armature() == arm:
-            sources.append(obj)
-    if any(obj.name in {"Head", "Mouth opening", "Teeth", "Upper teeth", "Lower teeth"} for obj in sources):
-        return sources
-    return {}
-
-
 def material_image(mat):
     if mat and mat.use_nodes:
         for node in mat.node_tree.nodes:
@@ -245,32 +477,18 @@ def save_white_texture(path):
     bpy.data.images.remove(image)
 
 
-def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None, face_offset=None):
-    mesh = obj.data
+def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None, evaluated=False, grids=(), first_corner=0, box=None):
+    # Face meshes get their real shape from modifiers, shape keys and lattices,
+    # so read them after evaluation. The armature is in rest position.
+    source = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()) if evaluated else None
+    mesh = source.to_mesh() if evaluated else obj.data
     mesh.calc_loop_triangles()
     if hasattr(mesh, "calc_normals_split"):
         mesh.calc_normals_split()
     relative = arm.matrix_world.inverted() @ obj.matrix_world
-    if face_offset is not None:
-        # Ice Cube parents detached face layers to the armature and stores
-        # their visible placement in matrix_basis, while matrix_parent_inverse
-        # cancels it in matrix_world. Preserve that local placement so eyes,
-        # brows and teeth stay on the front of Head Faceless.
-        if obj.parent == arm and obj.parent_type == "OBJECT":
-            # The internal deformable Head mesh is deliberately kept at the
-            # armature origin by its parent inverse. Its matrix_basis contains
-            # the canceled placement (2.8 units on the source rig), so using
-            # it here shifts the mouth skin away from its bind space and
-            # stretches the face when its weighted lip bones move.
-            if obj.name != "Head":
-                relative = obj.matrix_basis.copy()
-        else:
-            relative = face_offset @ relative
     normals = relative.to_3x3().inverted().transposed()
+    baked = shader_uvs(mesh) if evaluated else []
     groups = {g.index: indices[g.name] for g in obj.vertex_groups if g.name in indices}
-    mouth_groups = ({g.index for g in obj.vertex_groups
-                     if g.name.startswith(("Left Mouth", "Right Mouth", "Center Mouth", "Mouth Upper", "Mouth Lower"))}
-                    if obj.name == "Head" else set())
     uv = mesh.uv_layers.active
     materials = []
     for slot in (obj.material_slots if keep_materials else []):
@@ -279,8 +497,8 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
                   if n.type == "TEX_IMAGE" and n.image] if textures and mat and mat.use_nodes else []
         materials.append(dict(name=slot.name, images=images,
                               group=(material_groups or {}).get((obj.name, len(materials)), 0)))
-    samples = [cage_sampler(obj, lat, indices) for lat in cages(obj, arm)]
-    rigid = face_rigid_bone(obj, arm, indices, face_offset)
+    samples = [] if evaluated else [cage_sampler(obj, lat, indices) for lat in cages(obj, arm)]
+    rigid = face_rigid_bone(obj, arm, indices, evaluated)
     cache = {}
     for vertex in mesh.vertices:
         weights = [(groups[g.group],g.weight) for g in vertex.groups if g.group in groups and g.weight>0]
@@ -291,25 +509,54 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
                 weights = sample(vertex.co)
         cache[vertex.index] = weights
     faces = []
+    active = [(grid, shapes[obj], {}, name == "Mouth Control")
+              for name, grid, shapes in grids if obj in shapes and
+              len(shapes[obj][0][4]) == len(mesh.vertices) and
+              len(shapes[obj][1][4]) in (0, len(mesh.loops))]
+    mouth = {g.index for g in obj.vertex_groups if any(part in g.name for part in MOUTH_PARTS)}
+
+    def shape_slot(vertex, loop, morph, shape, slots, is_mouth):
+        """Index of this corner in the sampled shapes, or None if it never takes part."""
+        offsets, uvs = shape
+        values = []
+        for k in range(9):
+            u, v = uvs[k][loop] if uvs[k] else (0, 0)
+            # Texture V is flipped in the package
+            values.append(tuple(round(x, 4) for x in (*offsets[k][vertex.index], u, -v)))
+        if not (any(abs(x) > 0.001 for row in values for x in row) or
+                is_mouth and any(g.group in mouth and g.weight > 0 for g in vertex.groups)):
+            return None
+        key = tuple(values)
+        if key not in slots:
+            slots[key] = len(morph["shapes"][0]) // 5
+            for target, row in zip(morph["shapes"], values):
+                target.extend(row)
+        return slots[key]
+
     for tri in mesh.loop_triangles:
-        if mouth_groups:
-            if not any(group.group in mouth_groups and group.weight > 1e-6
-                       for vertex_index in tri.vertices for group in mesh.vertices[vertex_index].groups):
-                continue
         faces.append(tri.material_index)
         material_group = material_groups.get((obj.name, tri.material_index), 0) if material_groups else 0
         for i in tri.loops:
             loop = mesh.loops[i]
             vertex = mesh.vertices[loop.vertex_index]
-            pos = (relative @ vertex.co) * 16
+            pos = clamped(relative @ vertex.co, box) * 16
             normal = (normals @ loop.normal).normalized()
-            u, v = uv.data[i].uv if uv else (0, 0)
+            u, v = baked[i] if baked else uv.data[i].uv if uv else (0, 0)
             weights = cache[vertex.index]
             total = sum(w for _, w in weights)
+            for morph, shape, slots, is_mouth in active:
+                slot = shape_slot(vertex, i, morph, shape, slots, is_mouth)
+                if slot is not None:
+                    morph["bones"].update(bone for bone, _ in weights)
+                    morph["corners"].append(first_corner)
+                    morph["slots"].append(slot)
+            first_corner += 1
             stream.write(struct.pack("<8fII", *pos, *normal, u, 1-v, material_group, len(weights)))
             for bone, weight in weights:
                 used.add(bone)
                 stream.write(struct.pack("<If", bone, weight/total))
+    if evaluated:
+        source.to_mesh_clear()
     return dict(name=obj.name, transform=flat(convert(relative)), materials=materials,
                 triangles=len(faces), material_indices=faces)
 
@@ -329,11 +576,11 @@ def wire_control(pose):
     return [v for edge in shape.data.edges for i in edge.vertices for v in points[i]]
 
 
-def face_rigid_bone(obj, arm, indices, face_offset=None):
+def face_rigid_bone(obj, arm, indices, is_face=False):
     """Return the fallback deform bone for detached Ice Cube face meshes."""
     if obj.parent == arm and obj.parent_type == "BONE" and obj.parent_bone in indices:
         return indices[obj.parent_bone]
-    if obj.name == "Head" or face_offset is not None:
+    if obj.name == "Head" or is_face:
         return indices.get("Head")
     return None
 
@@ -399,7 +646,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
         if chains:
             face = has_face and (b.name in {"Mouth", "Mouth Upper", "Mouth Lower", "Mouth Left", "Mouth Right",
                     "Eye Position", "Eyebrow Pos", "Eyebrows", "Eyelid Upper Control", "Eyelid Lower Control"}
-                    or b.name in {side+part for side in ("Left ", "Right ") for part in ("Eye", "Iris", "Eyebrow")})
+                    or b.name in {side+part for side in ("Left ", "Right ") for part in ("Eye", "Iris", "Eyebrow", "Eyebrow Bend")})
             face = face or (has_face and any(b.name == side + " Mouth " + part + " " + str(n)
                                       for side in ("Left", "Right") for part in ("Upper", "Lower") for n in range(1,4)))
             face = face or (panel and b.name in PANEL)
@@ -413,7 +660,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
                 tracks[i]["rig_wire"] = points
                 if chains:
                     # 1 move, 2 rotate. Add 2 for secondary handles.
-                    rotate = b.name.endswith((" FK", " Twist", " Control", " Footroll", " Shoulder")) or b.name in {"Head","Waist","Hip"}
+                    rotate = not face and b.name.endswith((" FK", " Twist", " Control", " Footroll", " Shoulder")) or b.name in {"Head","Waist","Hip"}
                     detail = b.name.endswith((" Twist"," Footroll"," Shoulder"," Wrist Control"," Ankle Control")) or b.name in {
                         "Head Squish","Waist","Teeth Upper M","Teeth Lower M","Tongue Bendy Tail",
                         "Left Eye","Right Eye","Mouth Upper","Mouth Lower","Mouth Left","Mouth Right"}
@@ -516,6 +763,8 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
         raise ValueError("No armature with bones in the active scene")
     for arm in arms:
         arm.data.pose_position = "REST"
+        if "face_rig" in arm:
+            register_rig_properties(arm)
     bpy.context.view_layer.update()
     templates, resources = [], []
     texture_issues = []
@@ -569,17 +818,15 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                                      local_location=b.use_local_location, connected=b.use_connect, hidden=b.hide, deform=b.use_deform))
                 stream.write(struct.pack("<16f", *flat(convert(rest).inverted())))
             associated = []
-            sources = {}
+            face = set()
+            grids, boxes = [], {}
             if meshes:
                 objects = list(associated_meshes(scene, arm, warnings))
-                sources = face_sources(arm) if hierarchy and materials and textures else {}
-                # The internal Head is a hidden Blender driver cube at the
-                # origin. Exporting it creates the large black block around
-                # the real visible Head Faceless shell.
-                if sources:
-                    objects = [o for o in objects if o not in sources and o.name != "Head"] + sources
-                head_shell = scene.objects.get("Head Faceless") if sources else None
-                face_offset = arm.matrix_world.inverted() @ head_shell.matrix_world if head_shell else None
+                if arm.get("face_rig"):
+                    face = {o for o in objects if head_mesh(o, arm)}
+                if hierarchy and face:
+                    grids, boxes = facial_grids(arm, sorted(face, key=lambda o: o.name))
+                first_corner = 0
                 material_groups = {}
                 if materials and textures and any(obj.material_slots for obj in objects):
                     tex_id = uid()
@@ -602,19 +849,32 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                             texture_issues.append(dict(filename=tex_filename, object=obj.name,
                                 material=slot.name, source=bpy.path.abspath(missing_image.filepath)))
                         rig_material_textures.append(tex_id)
-                    if any(m.type != "ARMATURE" or m.use_deform_preserve_volume or
+                    if obj not in face and any(m.type != "ARMATURE" or m.use_deform_preserve_volume or
                            m.use_bone_envelopes or m.vertex_group for m in obj.modifiers):
                         warnings.add("Modifiers, masks, envelopes and preserve volume are not evaluated.")
-                    if obj.data.shape_keys:
+                    if obj not in face and obj.data.shape_keys:
                         warnings.add("Only base geometry is imported for shape keys.")
                     associated.append(mesh_data(obj, arm, indices, stream, materials, textures, used,
-                                                material_groups, face_offset if obj in sources else None))
-                if sources:
+                                                material_groups, obj in face,
+                                                grids, first_corner, boxes.get(obj)))
+                    first_corner += associated[-1]["triangles"] * 3
+                if face:
                     warnings.add("Ice Cube facial materials are exported as separate textures; Blender drivers and constraints are approximated.")
             if arm.animation_data or any(p.constraints for p in arm.pose.bones):
                 warnings.add("Actions and constraints are omitted. Bones start at rest.")
             profile = control_profile(arm, bones, tracks[-len(bones):], used,
                                       bool(arm.get("face_rig"))) if hierarchy else {}
+            for name, grid, _ in grids:
+                if not grid["corners"]:
+                    continue
+                weighted = grid.pop("bones")
+                if name == "Mouth Control":
+                    # Jaw bones are constrained to Head, outside its hierarchy.
+                    grid["follow"] = sorted(i for i in weighted if bones[i].name != "Head"
+                        and not any(p.name == "Head" for p in bones[i].parent_recursive))
+                    profile["morph"] = grid
+                else:
+                    profile.setdefault("expressions", []).append(grid)
             root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, meshes=associated, controls=profile),
                                               ensure_ascii=False, allow_nan=False)
             root["rig_material_textures"] = rig_material_textures
@@ -633,5 +893,4 @@ if __name__ == "__main__":
     except Exception as exc:
         Path(folder, "error.txt").write_text(str(exc), "utf8")
         raise
-
 

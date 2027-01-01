@@ -7,6 +7,7 @@
 #include <QQuaternion>
 #include <QVector>
 #include <cmath>
+#include <utility>
 
 namespace CppProject
 {
@@ -15,7 +16,7 @@ struct BlenderControls
     using Mat = QMatrix4x4;
     using V = QVector3D;
     struct Limb {
-        int upper, lower, target, pole, poleParent, end, twist, base, root, roll, tip;
+        int upper, lower, target, pole, end, twist, base, root, roll, tip;
         bool ik, stretch;
         QVector<int> spline;
     };
@@ -39,15 +40,123 @@ struct BlenderControls
     QHash<int,bool> stretchModes;
     int head=-1, squish=-1, chest=-1, torso=-1;
 
+    struct MorphGrid {
+        // Facial shapes evaluated by Blender for a 3x3 grid of control
+        // positions. Offsets are relative to the neutral pose, in rest space.
+        int morphControl=-1, morphParent=-1, morphHead=-1;
+        float morphX[3]={}, morphY[3]={}, morphWeight[9]={};
+        QHash<int,int> morphCorners;
+        QVector<QVector<V>> morphShapes, morphUvs; // UV offsets use x and y
+        Mat morphRest;
+        QVector<int> morphFollow;
+
+        void loadMorph(const QJsonObject& morph, const QVector<Mat>& bind)
+        {
+            int control=morph["control"].toInt(-1), parent=morph["parent"].toInt(-1), owner=morph["head"].toInt(-1);
+            auto x=morph["x"].toArray(), y=morph["y"].toArray(), shapes=morph["shapes"].toArray();
+            auto corners=morph["corners"].toArray(), slotList=morph["slots"].toArray();
+            if (control<0 || control>=bind.size() || parent>=bind.size() || owner<0 || owner>=bind.size() ||
+                x.size()!=3 || y.size()!=3 || shapes.size()!=9 || corners.size()!=slotList.size()) return;
+            for (int i=0; i<3; ++i) {
+                morphX[i]=float(x[i].toDouble());
+                morphY[i]=float(y[i].toDouble());
+            }
+            const int size=shapes[0].toArray().size();
+            for (auto value : shapes) {
+                auto flat=value.toArray();
+                if (flat.size()!=size || size%5) { morphShapes.clear(); morphUvs.clear(); return; }
+                QVector<V> shape(size/5), uv(size/5);
+                for (int i=0; i<shape.size(); ++i) {
+                    auto number=[&](int k) { return float(flat[5*i+k].toDouble()); };
+                    shape[i]=V(number(0),number(1),number(2));
+                    uv[i]=V(number(3),number(4),0);
+                }
+                morphShapes.append(shape);
+                morphUvs.append(uv);
+            }
+            for (int i=0; i<corners.size(); ++i) {
+                int slot=slotList[i].toInt(-1);
+                if (slot>=0 && slot<size/5) morphCorners.insert(corners[i].toInt(-1),slot);
+            }
+            for (auto value : morph["follow"].toArray()) {
+                int bone=value.toInt(-1);
+                if (bone>=0 && bone<bind.size()) morphFollow.append(bone);
+            }
+            morphControl=control;
+            morphParent=parent;
+            morphHead=owner;
+            morphRest=bind[control].inverted();
+        }
+
+        // Bilinear weights of the nine shapes for the current control position
+        void weighMorph(const QVector<Mat>& palette)
+        {
+            if (morphControl<0) return;
+            V pivot=morphRest.column(3).toVector3D();
+            Mat frame=(morphParent>=0 ? palette[morphParent] : Mat())*morphRest;
+            V drag=frame.inverted().map(palette[morphControl].map(pivot));
+            auto axis=[](float value,const float* grid,float* weight) {
+                weight[0]=weight[1]=weight[2]=0;
+                int low=value<grid[1] ? 0 : 1;
+                float span=grid[low+1]-grid[low];
+                float t=std::abs(span)<.00001f ? 0.f : qBound(0.f,(value-grid[low])/span,1.f);
+                weight[low]=1-t;
+                weight[low+1]=t;
+            };
+            float x[3], y[3];
+            axis(drag.x(),morphX,x);
+            axis(drag.y(),morphY,y);
+            for (int i=0; i<9; ++i) morphWeight[i]=x[i%3]*y[i/3];
+        }
+
+        // Call after evaluate: face bones outside the Head move rigidly with it
+        void followHead(QVector<Mat>& palette) const
+        {
+            for (int bone : morphFollow) palette[bone]=palette[morphHead];
+        }
+
+        // Rest space offset of one mesh corner, before it follows the head
+        V morphOffset(int corner) const { return blendMorph(morphShapes,corner); }
+
+        // Texture offset of one mesh corner, in x and y
+        V morphUv(int corner) const { return blendMorph(morphUvs,corner); }
+
+        V blendMorph(const QVector<QVector<V>>& shapes,int corner) const
+        {
+            V offset;
+            auto slot=morphCorners.constFind(corner);
+            if (slot==morphCorners.constEnd()) return offset;
+            for (int i=0; i<shapes.size(); ++i)
+                if (morphWeight[i]!=0) offset+=shapes[i][slot.value()]*morphWeight[i];
+            return offset;
+        }
+
+    };
+    MorphGrid mouthGrid;
+    QVector<MorphGrid> expressions;
+    QHash<int,bool> sampled;
+    void followHead(QVector<Mat>& palette) const { mouthGrid.followHead(palette); }
+    V morphOffset(int corner) const { return mouthGrid.morphOffset(corner); }
+    V morphUv(int corner) const { return mouthGrid.morphUv(corner); }
+
     void load(const QJsonObject& profile, const QVector<Mat>& bind)
     {
         auto index = [&](QJsonValue value) {
             int i=value.toInt(-1);
             return i>=0 && i<bind.size() ? i : -1;
         };
+        mouthGrid.loadMorph(profile["morph"].toObject(),bind);
+        if (mouthGrid.morphControl>=0) sampled.insert(mouthGrid.morphControl,true);
+        for (auto item : profile["expressions"].toArray()) {
+            MorphGrid grid;
+            grid.loadMorph(item.toObject(),bind);
+            if (grid.morphControl<0 || grid.morphCorners.isEmpty()) continue;
+            sampled.insert(grid.morphControl,true);
+            expressions.append(grid);
+        }
         for (auto value : profile["chains"].toArray()) {
             auto c=value.toObject();
-            Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),index(c["pole_parent"]),
+            Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),
                       index(c["end"]),index(c["twist"]),index(c["base"]),index(c["root"]),
                       index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{}};
             if (limb.upper<0 || limb.lower<0 || limb.target<0 || limb.pole<0 ||
@@ -180,6 +289,8 @@ struct BlenderControls
 
     void evaluate(QVector<Mat>& palette, const Mat& world)
     {
+        mouthGrid.weighMorph(palette);
+        for (auto& grid : expressions) grid.weighMorph(palette);
         if (limbs.isEmpty()) return;
         display.clear();
         const auto raw=palette;
@@ -193,9 +304,8 @@ struct BlenderControls
             Mat base=raw[c.base], invBase=base.inverted(), upper=raw[c.upper], lower=raw[c.lower];
             Mat goal=raw[c.root]*raw[c.target];
             Mat pole=raw[c.root]*raw[c.pole];
-            // Ice Cube's pole is a child of its IK target. Carry it through
-            // the target pose so the pole plane remains attached to the hand.
-            if (c.poleParent==c.target) pole=goal*raw[c.pole];
+            // The timeline has already composed the pole with its IK parent.
+            // Only the target's Child Of constraint to Root is absent.
             Mat foot;
             if (c.roll>=0) foot=raw[c.target].inverted()*raw[c.roll];
             bool fkEdited=changed(base.inverted()*upper) || changed(upper.inverted()*lower);
@@ -230,12 +340,12 @@ struct BlenderControls
                 float stretch=stretchEnabled && delta.length()>a+b ? delta.length()/(a+b) : 1.f;
                 if (stretch>1.f) joint=start+dir*(a*stretch);
                 V solvedEnd=start+dir*(stretch>1.f ? delta.length() : reach);
-                // The leg IK pole is a child of the foot control. Matching
+                // The pole sets the twist of both limb segments. Matching
                 // segment directions alone loses axial rotation when turning
                 // a straight leg. Match the bend plane normal as well.
                 auto orientSegment=[&](V origin,V from,V to) {
                     Mat swing=align(origin,from,to);
-                    if (c.roll<0) return swing;
+
                     V restNormal=V::crossProduct(axis,pivot(c.pole)-start);
                     V posedNormal=V::crossProduct(dir,side);
                     if (restNormal.lengthSquared()<1e-8f || posedNormal.lengthSquared()<1e-8f)
@@ -315,7 +425,7 @@ struct BlenderControls
                     mappedBlink[mapping.source]=true;
             for (QString side : {QString("Left "),QString("Right ")}) {
                 int blinkSource=drivers[side+"Eye Blink"];
-                if (mappedBlink.value(blinkSource)) continue;
+                if (sampled.contains(blinkSource) || mappedBlink.value(blinkSource)) continue;
                 int eye=drivers[side+"Eye"], iris=drivers[side+"Iris"];
                 float y=offset(blinkSource,panel).y();
                 float amount=qBound(-1.f,y/3.2f,1.f);
@@ -331,7 +441,8 @@ struct BlenderControls
                 show(iris,palette[iris]);
             }
             const int mouth=drivers["Mouth"];
-            V drag=offset(drivers["Mouth Control"],panel);
+            // Recorded mouth shapes replace the approximation of this control
+            V drag=mouthGrid.morphControl<0 ? offset(drivers["Mouth Control"],panel) : V();
             float open=qBound(0.f,-drag.y()/4.8f,1.f);
             float lift=qBound(0.f,drag.y()/3.2f,1.f);
             float width=.475f*qBound(-6.4f,drag.x(),5.12f)+.4f*lift;
@@ -362,6 +473,7 @@ struct BlenderControls
             }
             QHash<int,V> movements;
             for (const FacialMapping& mapping : facialMappings) {
+                if (sampled.contains(mapping.source)) continue;
                 int parent=mapping.parent>=0 ? mapping.parent : panel;
                 float input=offset(mapping.source,parent)[mapping.inputAxis];
                 float t=(input-mapping.sourceMin)/(mapping.sourceMax-mapping.sourceMin);
@@ -394,9 +506,23 @@ struct BlenderControls
                 move.translate(0,delta,0);
                 palette[i]=base*move*inv*palette[lip];
             };
-            band(drivers["Teeth Upper"],top,-upper);
-            band(drivers["Teeth Lower"],bottom,lower);
-            band(drivers["Tongue Bendy"],bottom,lower+tongue);
+            if (mouthGrid.morphControl>=0) {
+                // The grid already includes the automatic motion of the teeth
+                // and tongue. Keep their independent manual controls additive.
+                for (auto pair : {std::pair<const char*,const char*>("Teeth Upper","Teeth Upper M"),
+                                  std::pair<const char*,const char*>("Teeth Lower","Teeth Lower M"),
+                                  std::pair<const char*,const char*>("Tongue Bendy","Tongue Bendy Tail")}) {
+                    const int source=drivers[pair.second], target=drivers[pair.first];
+                    Mat adjust;
+                    adjust.translate(offset(source,source==drivers["Tongue Bendy Tail"] ? mouth : head));
+                    Mat frame=raw[source]*rest[source];
+                    palette[target]=frame*adjust*frame.inverted()*raw[target];
+                }
+            } else {
+                band(drivers["Teeth Upper"],top,-upper);
+                band(drivers["Teeth Lower"],bottom,lower);
+                band(drivers["Tongue Bendy"],bottom,lower+tongue);
+            }
         }
 
         if (head>=0 && squish>=0) {
@@ -421,5 +547,4 @@ struct BlenderControls
     }
 };
 }
-
 

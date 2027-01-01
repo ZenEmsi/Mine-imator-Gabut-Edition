@@ -491,6 +491,7 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
     for (int i=0; i<skin.pose.size(); ++i)
         skin.palette[i]=inverse*skin.pose[i]*skin.bind[i];
     skin.controls.evaluate(skin.palette,world);
+    skin.controls.followHead(skin.palette);
     for (int i=0; i<skin.palette.size(); ++i)
         skin.normals[i]=skin.palette[i].normalMatrix();
     for (auto buffer : skin.buffers) vertex_delete_buffer(buffer);
@@ -524,10 +525,19 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
                 for (int axis=0; axis<3; ++axis)
                     n[k]+=normal(k,axis)*c.normal[axis]*w.second;
         }
+        QVector3D uv(c.u,c.v,0);
+        const int index=int(corner-skin.corners.constData());
+        auto deform=[&](const BlenderControls::MorphGrid& grid) {
+            if (grid.morphControl<0 || !grid.morphCorners.contains(index)) return;
+            p+=skin.palette.at(grid.morphHead).mapVector(grid.morphOffset(index));
+            uv+=grid.morphUv(index);
+        };
+        deform(skin.controls.mouthGrid);
+        for (const auto& grid : qAsConst(skin.controls.expressions)) deform(grid);
         n.normalize();
         vertex_position_3d(buffer,p.x(),p.y(),p.z());
         vertex_normal(buffer,n.x(),n.y(),n.z());
-        vertex_texcoord(buffer,c.u,c.v);
+        vertex_texcoord(buffer,uv.x(),uv.y());
         vertex_float4(buffer,0,0,0,0);
     }
     vertex_end(buffer);
@@ -537,5 +547,4 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
     return skin.buffers.value(int(material),0);
 }
 }
-
 

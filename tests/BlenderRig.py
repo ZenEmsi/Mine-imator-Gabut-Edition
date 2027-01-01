@@ -174,7 +174,7 @@ def check_ik_wires_in_fk_mode():
     bpy.ops.object.armature_add()
     arm = bpy.context.object
     arm["face_rig"] = True
-    arm["tongue"] = True
+    arm["tongue"] = False
     bpy.ops.object.mode_set(mode="EDIT")
     arm.data.edit_bones[0].name = "Mouth"
     arm.data.edit_bones["Mouth"].tail = (0, 0, 0.1)
@@ -184,6 +184,7 @@ def check_ik_wires_in_fk_mode():
     for i, name in enumerate(("Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower",
                               "Left Eye", "Right Eye", "Left Eyebrow", "Right Eyebrow"), 1):
         bone = arm.data.edit_bones.new(name)
+        bone.parent = head
         bone.head = (0, i, 0)
         bone.tail = (0, i, 0.1)
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -193,55 +194,55 @@ def check_ik_wires_in_fk_mode():
         data.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [], [(0, 1, 2)])
         obj = bpy.data.objects.new(name, data)
         scene.collection.objects.link(obj)
+        obj.vertex_groups.new(name="Head").add([0, 1, 2], 1.0, "REPLACE")
         obj.modifiers.new("Armature", "ARMATURE").object = arm
         return obj
 
-    objects = {name: mesh(name) for name in (
-        "Head Faceless", "Head", "Eyewhites", "Eyes", "Eyebrows",
-        "Mouth Inside", "Mouth opening", "Upper teeth", "Lower teeth", "Tongue")}
-    objects["Head Faceless"].location.z = 2.8
-    # Mirror the source rig: parent-inverse cancels the face object's world
-    # matrix, but matrix_basis still contains its placement on the head.
-    eye = objects["Eyes"]
-    eye.parent = arm
-    eye.location = (0, -.4, 2.75)
-    eye.matrix_parent_inverse = eye.matrix_basis.inverted()
-    head_index = next(i for i,b in enumerate(arm.data.bones) if b.name == "Head")
-    assert processor["face_rigid_bone"](objects["Eyes"], arm, {"Head": head_index}, Matrix.Identity(4)) == head_index
-    for name, obj in objects.items():
-        if name != "Head Faceless":
-            obj.hide_render = True
-    sources = processor["face_sources"](arm)
-    assert {obj.name for obj in sources} == {
-        "Eyewhites", "Eyes", "Eyebrows", "Mouth opening",
-        "Upper teeth", "Lower teeth", "Tongue"}
-    assert "Mouth Inside" not in {obj.name for obj in sources}
-    assert "Head" not in {obj.name for obj in sources}
-    objects["Head"].hide_render = False
-    assert "Head" not in {obj.name for obj in processor["face_sources"](arm)}
-    objects["Head"].hide_render = True
-    mouth_group = objects["Head"].vertex_groups.new(name="Mouth Upper")
-    mouth_group.add([0, 1, 2], 1.0, "REPLACE")
-    # The hidden source mouth mesh has a parent-inverse-canceled placement.
-    # Export must use matrix_world for it, not the stale matrix_basis offset.
-    internal_head = objects["Head"]
+    internal_head = mesh("Head")
     internal_head.parent = arm
     internal_head.location = (0, 0, 2.8)
     internal_head.matrix_parent_inverse = internal_head.matrix_basis.inverted()
-    assert "Head" in {obj.name for obj in processor["face_sources"](arm)}
+    internal_head.shape_key_add(name="Basis")
+    raised = internal_head.shape_key_add(name="Raised")
+    for point in raised.data:
+        point.co.z += 2
+    raised.value = 0.5
+    move = internal_head.modifiers.new("Displace", "DISPLACE")
+    move.direction = "Z"
+    move.mid_level = 0
+    move.strength = 1
+    faceless = mesh("Head Faceless")
+    mesh("Mouth Inside").hide_render = True
+    tongue = mesh("Tongue")
+    for obj, prop, expression in ((internal_head, "face_rig", "not face_rig"),
+                                  (faceless, "face_rig", "face_rig"),
+                                  (tongue, "tongue", "not tongue")):
+        curve = obj.driver_add("hide_render")
+        curve.driver.type = "SCRIPTED"
+        variable = curve.driver.variables.new()
+        variable.name = prop
+        variable.targets[0].id = arm
+        variable.targets[0].data_path = prop
+        curve.driver.expression = expression
     with tempfile.TemporaryDirectory() as folder:
         processor["export"](Path(folder))
         doc = json.loads((Path(folder)/"rig.json").read_text("utf8"))
         root = next(t for t in doc["timelines"] if t["rig_index"] == -1)
         meshes = json.loads(root["rig_metadata"])["meshes"]
-        by_name = {mesh["name"]: mesh for mesh in meshes}
-        assert "Head" in by_name and by_name["Head"]["triangles"] == 1
-        assert abs(matrix(by_name["Head"]["transform"])[2][3]) < 1e-5
-        assert "Head Faceless" in by_name and "Eyes" in by_name
-        assert abs(matrix(by_name["Head Faceless"]["transform"])[2][3] - 44.8) < 1e-5
-        eye_transform = matrix(by_name["Eyes"]["transform"])
-        assert abs(eye_transform[1][3] + 6.4) < 1e-5
-        assert abs(eye_transform[2][3] - 44.0) < 1e-5
+        assert [item["name"] for item in meshes] == ["Head"], [item["name"] for item in meshes]
+        assert meshes[0]["triangles"] == 1
+        assert abs(matrix(meshes[0]["transform"])[2][3]) < 1e-5
+        data = (Path(folder)/"0.bin").read_bytes()
+        first = struct.unpack_from("<3f", data, 8 + 64*len(arm.data.bones))
+        assert abs(first[2] - 32) < 1e-4, first
+    setattr(arm, "tongue", True)
+    bpy.context.view_layer.update()
+    with tempfile.TemporaryDirectory() as folder:
+        processor["export"](Path(folder))
+        doc = json.loads((Path(folder)/"rig.json").read_text("utf8"))
+        root = next(t for t in doc["timelines"] if t["rig_index"] == -1)
+        names = [item["name"] for item in json.loads(root["rig_metadata"])["meshes"]]
+        assert "Tongue" in names and "Mouth Inside" not in names
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
 
@@ -264,4 +265,3 @@ with tempfile.TemporaryDirectory() as folder:
     assert all(not json.loads(r["rig_metadata"])["meshes"] for r in roots)
     assert all(t["parent"] in [r["id"] for r in roots] for t in flat["timelines"] if t["rig_index"] >= 0)
     print("PASS options, rest, hierarchy and all 34 single-bone rotations")
-

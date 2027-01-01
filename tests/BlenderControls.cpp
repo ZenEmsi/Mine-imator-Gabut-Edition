@@ -52,7 +52,9 @@ int main()
     pose.fill(Mat());
     pose[2].translate(1.5f,-2.f,0);
     pose[2].rotate(90,0,0,1);
+    pose[3]=pose[2]; // Child timeline already includes the hand rotation.
     linked.evaluate(pose,Mat());
+    if ((linked.display.value(3).map(V())-pose[2].map(V(1,2,0))).length()>.001f) return 26;
     if (linked.display.value(1).map(V()).y()>-.5f) return 25;
     pose.fill(Mat());
     pose[2].translate(8,0,0);
@@ -166,7 +168,24 @@ int main()
     if (std::abs(mappedY("Left Eye")+8.f)>.001f || std::abs(mappedY("Left Iris"))>.001f ||
         std::abs(mappedY("Right Iris")+.776f)>.001f) return 21;
     std::puts("PASS limb IK/FK, face mappings, independent blink and mouth panel under rotation");
+    // Recorded mouth shapes: bone 0 is the control, bone 1 the head. The first
+    // corner moves down when the control is halfway to the bottom row.
+    QVector<Mat> mouthBind(2);
+    QJsonArray shapes;
+    for (int i=0; i<9; ++i)
+        shapes.append(QJsonArray{0,0,i<3 ? -2 : 0,i<3 ? .5 : 0,0});
+    Rig mouth;
+    mouth.load(QJsonObject{{"morph",QJsonObject{{"control",0},{"parent",-1},{"head",1},
+        {"x",QJsonArray{-4,0,4}},{"y",QJsonArray{-4,0,4}},{"corners",QJsonArray{0}},
+        {"slots",QJsonArray{0}},{"shapes",shapes}}}},mouthBind);
+    QVector<Mat> mouthPose(2);
+    mouth.evaluate(mouthPose,Mat());
+    if (mouth.morphOffset(0).length()>.0001f) return 30;
+    mouthPose[0].translate(0,-2,0);
+    mouth.evaluate(mouthPose,Mat());
+    if ((mouth.morphOffset(0)-V(0,0,-1)).length()>.0001f) return 31;
+    if (std::abs(mouth.morphUv(0).x()-.25f)>.0001f) return 32;
+    if (mouth.morphOffset(1).length()>.0001f) return 33;
     return 0;
 }
-
 
