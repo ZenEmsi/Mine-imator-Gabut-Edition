@@ -186,6 +186,22 @@ int main()
     if ((mouth.morphOffset(0)-V(0,0,-1)).length()>.0001f) return 31;
     if (std::abs(mouth.morphUv(0).x()-.25f)>.0001f) return 32;
     if (mouth.morphOffset(1).length()>.0001f) return 33;
+    // A moving panel must not trigger a blink. Each eye reads its own
+    // control in the panel frame and leaves the other eye unchanged.
+    QJsonArray eyes;
+    for (int i=0; i<2; ++i)
+        eyes.append(QJsonObject{{"control",i},{"parent",2},{"head",2},
+            {"x",QJsonArray{-4,0,4}},{"y",QJsonArray{-4,0,4}},
+            {"corners",QJsonArray{i}},{"slots",QJsonArray{0}},{"shapes",shapes}});
+    Rig blink;
+    blink.load(QJsonObject{{"expressions",eyes}},QVector<Mat>(3));
+    QVector<Mat> eyePose(3,parent);
+    eyePose[0].translate(0,-4,0);
+    blink.evaluate(eyePose,Mat());
+    if (blink.expressions.size()!=2 ||
+        (blink.expressions[0].morphOffset(0)-V(0,0,-2)).length()>.001f ||
+        blink.expressions[1].morphOffset(1).length()>.001f) return 34;
+    std::puts("PASS mouth position, UV and independent eye grids");
     return 0;
 }
 

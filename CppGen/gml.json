@@ -406,6 +406,7 @@
         "blender_control_matrix": { "return": "matrix", "args": ["int","int","matrix"] },
         "blender_pose": { "return": "void", "args": ["int","int","matrix","int"] },
         "blender_stretch": { "return": "void", "args": ["int","int","int"] },
+        "blender_skin_material": { "return": "bool", "args": ["int","int"] },
         "blender_buffer": { "return": "int", "args": ["int","matrix","int"] },
         "blender_release": { "return": "void", "args": ["int"] },
         "file_exists": { "return": "bool", "args": [ "string" ] },

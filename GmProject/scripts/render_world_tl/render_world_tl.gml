@@ -30,7 +30,7 @@ function rig_render_shape(textures)
 					var material_buffer = blender_buffer(id, matrix, material)
 					if (material_buffer != 0)
 						render_world_shape(temp.type, material_buffer, false,
-							[ override_texture != spr_shape ? override_texture : source_texture, 0, 0 ])
+							[ override_texture != spr_shape && blender_skin_material(id, material) ? override_texture : source_texture, 0, 0 ])
 				}
 			}
 			else

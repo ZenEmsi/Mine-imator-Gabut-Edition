@@ -21,6 +21,7 @@
 #include "BlenderPose.hpp"
 #include <QMatrix4x4>
 #include <QMap>
+#include <QSet>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QProgressDialog>
@@ -43,6 +44,7 @@ struct Skin {
     QVector<Corner> corners;
     QVector<QPair<int,float>> weights;
     QMap<int,IntType> buffers;
+    QSet<int> skinGroups;
     bool dirty = true;
 
     bool load(const QByteArray& bytes)
@@ -448,10 +450,29 @@ BoolType blender_begin(IntType id, StringType data, StringType metadata)
         if (!skin.load(QByteArray::fromBase64(data.QStr().toLatin1()))) skin=Skin();
         else {
             auto doc=QJsonDocument::fromJson(QByteArray::fromBase64(metadata.QStr().toLatin1()));
-            skin.controls.load(doc.object()["controls"].toObject(),skin.bind);
+            auto controls=doc.object()["controls"].toObject();
+            skin.controls.load(controls,skin.bind);
+            // Ice Cube stores its skin and facial materials separately. A
+            // timeline texture override should only replace the skin groups.
+            if (controls["drivers"].toObject().contains("Face Panel")) {
+                for (auto mesh : doc.object()["meshes"].toArray()) {
+                    for (auto slot : mesh.toObject()["materials"].toArray()) {
+                        auto material=slot.toObject();
+                        int group=material["group"].toInt(-1);
+                        if (group>0 && material["name"].toString().section('.',0,0)=="Skin")
+                            skin.skinGroups.insert(group);
+                    }
+                }
+            }
         }
     }
     return !skins[id].corners.isEmpty();
+}
+
+BoolType blender_skin_material(IntType id, IntType material)
+{
+    const auto& groups=skins.at(id).skinGroups;
+    return groups.isEmpty() || groups.contains(int(material));
 }
 
 void blender_pose(IntType id, IntType index, MatrixType matrix, IntType mode)
