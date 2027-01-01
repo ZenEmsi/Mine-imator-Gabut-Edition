@@ -110,7 +110,7 @@ static bool stageTextures(QJsonObject& doc, const QDir& dir, bool restoring)
     for (const auto resource : doc["resources"].toArray()) {
         auto item = resource.toObject();
         QString name = item["filename"].toString();
-        if (item["type"].toString() != "texture" ||
+        if ((item["type"].toString() != "texture" && item["type"].toString() != "skin") ||
             !QRegularExpression("^rig_[A-F0-9]{16}\\.png$").match(name).hasMatch())
             return false;
         auto path = dir.filePath(name);

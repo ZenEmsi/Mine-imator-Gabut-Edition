@@ -62,6 +62,8 @@ with tempfile.TemporaryDirectory() as folder:
     skins = {root["rig_material_textures"][m["group"]] for mesh in rig["meshes"]
              for m in mesh["materials"] if m["name"] == "Skin"}
     assert len(skins) == 1
+    assert {a["id"] for a in doc["resources"] if a["type"] == "skin" and a["player_skin"]} == skins
+    assert all(a["type"] == "texture" for a in doc["resources"] if a["id"] not in skins)
     projection = rig["controls"]["projection"]
     assert len(projection["planes"]) == 3 and set(projection["ids"]) == {0, 1, 2}
     assert len(projection["corners"]) == len(projection["ids"])

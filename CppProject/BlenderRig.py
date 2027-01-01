@@ -1425,7 +1425,11 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                             missing_image = None
                         else:
                             save_material_texture(slot.material, folder / tex_filename)
-                        resources.append(dict(id=tex_id, type="texture", filename=tex_filename))
+                        resource = dict(id=tex_id, type="texture", filename=tex_filename)
+                        # Only the player material uses the Minecraft UV layout
+                        if "face_rig" in arm and slot.name.partition(".")[0] == "Skin":
+                            resource.update(type="skin", player_skin=True)
+                        resources.append(resource)
                         if missing_image:
                             texture_issues.append(dict(filename=tex_filename, object=obj.name,
                                 material=slot.name, source=bpy.path.abspath(missing_image.filepath)))

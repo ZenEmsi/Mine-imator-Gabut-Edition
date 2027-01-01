@@ -12,6 +12,21 @@ function rig_collect_pose(rootid)
 			}
 }
 
+function rig_is_skin(asset)
+{
+	return asset != null && instance_exists(asset) && asset.object_index = obj_resource &&
+		(asset.type = e_res_type.SKIN || asset.type = e_res_type.DOWNLOADED_SKIN)
+}
+
+function rig_material_image(asset)
+{
+	if (asset = null)
+		return spr_shape
+	var resource = res_eval(asset)
+	var imageid = rig_is_skin(resource) ? resource.model_texture : resource.texture
+	return imageid != null ? imageid : spr_shape
+}
+
 function rig_render_shape(textures)
 {
 	if (rig_index = -1)
@@ -26,7 +41,7 @@ function rig_render_shape(textures)
 				for (var material = 0; material < array_length(rig_material_textures); material++)
 				{
 					var texture_object = save_id_find(rig_material_textures[material])
-					var source_texture = texture_object != null ? res_eval(texture_object).texture : spr_shape
+					var source_texture = rig_material_image(texture_object)
 					var material_buffer = blender_buffer(id, matrix, material)
 					if (material_buffer != 0)
 						render_world_shape(temp.type, material_buffer, false,
@@ -487,7 +502,11 @@ function render_world_tl()
 				var tex, matres, normres, texmat, normtex;
 				with (temp)
 				{
-					tex = temp_get_shape_tex(temp_get_shape_texobj(other.value_inherit[e_value.TEXTURE_OBJ]))
+					var diffuseasset = other.value_inherit[e_value.TEXTURE_OBJ]
+					if (other.rig_index = -1 && diffuseasset != 0 && rig_is_skin(diffuseasset))
+						tex = rig_material_image(diffuseasset)
+					else
+						tex = temp_get_shape_tex(temp_get_shape_texobj(diffuseasset))
 					
 					matres = temp_get_shape_tex_material_obj(other.value_inherit[e_value.TEXTURE_MATERIAL_OBJ])
 					texmat = matres != null ? temp_get_shape_tex(matres) : 0
