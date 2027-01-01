@@ -1,8 +1,32 @@
 #include "../CppProject/BlenderControls.hpp"
 #include <cstdio>
 
+// A finger joint curls from a controller that sits at rest, and its tip follows
+static bool constraintTest()
+{
+    using Rig = CppProject::BlenderControls;
+    using V = Rig::V;
+    QVector<Rig::Mat> bind(3);
+    QJsonObject map{{"source",0},{"source_rotation",false},{"rotation",true},{"extrapolate",false},
+        {"influence",1.},{"axes",QJsonArray{1,1,1}},
+        {"source_min",QJsonArray{0,0,0}},{"source_max",QJsonArray{0,1,0}},
+        {"target_min",QJsonArray{0,0,-1.5707963}},{"target_max",QJsonArray{0,0,0}}};
+    Rig rig;
+    rig.load(QJsonObject{{"parents",QJsonArray{-1,-1,1}},
+        {"constraints",QJsonArray{QJsonObject{{"bone",1},{"maps",QJsonArray{map}}}}}},bind);
+    QVector<Rig::Mat> pose(3);
+    rig.evaluate(pose,Rig::Mat());
+    if ((pose[2].map(V(1,0,0))-V(0,-1,0)).length()>.001f) return false;
+    // Moving the controller by one Blender unit straightens the joint again
+    pose.fill(Rig::Mat());
+    pose[0].translate(0,16,0);
+    rig.evaluate(pose,Rig::Mat());
+    return (pose[2].map(V(1,0,0))-V(1,0,0)).length()<.001f;
+}
+
 int main()
 {
+    if (!constraintTest()) return 40;
     using Rig = CppProject::BlenderControls;
     using V = Rig::V;
     using Mat = Rig::Mat;
@@ -224,6 +248,15 @@ int main()
     Rig correction;
     correction.load(QJsonObject{{"expressions",QJsonArray{detail}}},mouthBind);
     if (correction.sampled.contains(0) || correction.expressions.size()!=1) return 37;
+    auto limitedChain=limb;
+    limitedChain["bend"]=1.5707963268;
+    Rig limited;
+    limited.load(QJsonObject{{"chains",QJsonArray{limitedChain}}},bind);
+    QVector<Mat> closePose(bind.size());
+    closePose[2].translate(-1.9f,0,0);
+    limited.evaluate(closePose,Mat());
+    if (std::abs(closePose[11].map(V(2,0,0)).length()-std::sqrt(2.f))>.001f) return 41;
+    std::puts("PASS IK minimum reach and finger constraint hierarchy");
     // A keyed finger keeps its own offset relative to the solved wrist
     QJsonObject handChain=limb;
     handChain["hand"]=QJsonArray{12};

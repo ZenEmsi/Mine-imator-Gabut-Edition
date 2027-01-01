@@ -2,6 +2,7 @@
 import bpy
 import numpy as np
 import json
+import math
 import sys
 import struct
 import tempfile
@@ -369,17 +370,94 @@ def facial_grids(arm, face):
         limits = mouth_grid(arm) if extent is None else [(-extent, 0., extent)] * 2
         shapes, bounds = facial_shapes(arm, objects, name, limits)
         boxes.update(bounds)
-        # These bones already move the skin through its weights. Blender then
-        # projects the skin texture again, so only record that correction
+        # Preserve direct bone motion and add the residual shape and UV correction
         uv_only = name in UV_ONLY
-        if uv_only:
-            for offsets, _ in shapes.values():
-                offsets.fill(0)
         grid = dict(control=names.index(name), parent=names.index(control.parent.name) if control.parent else -1,
                     head=names.index("Head"), x=[v*16 for v in limits[0]], y=[v*16 for v in limits[1]],
                     corners=[], slots=[], uv_only=uv_only, shapes=[[] for _ in range(len(limits[0]) * len(limits[1]))], bones=set())
         grids.append((name, grid, shapes))
     return grids, boxes
+
+
+def display_scale(arm):
+    """The uniform scale the rig shows itself at when posed.
+
+    Ice Cube shrinks itself to Minecraft proportions through a constraint,
+    which the rest position leaves out.
+    """
+    head = arm.data.bones.get("Head")
+    if not arm.get("face_rig") or not head:
+        return Matrix.Identity(4)
+    saved = [(p, p.matrix_basis.copy()) for p in arm.pose.bones]
+    for pose, _ in saved:
+        pose.matrix_basis = Matrix.Identity(4)
+    arm.data.pose_position = "POSE"
+    bpy.context.view_layer.update()
+    shown = arm.pose.bones["Head"].matrix @ head.matrix_local.inverted()
+    for pose, matrix in saved:
+        pose.matrix_basis = matrix
+    arm.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    scale = shown.to_scale()
+    uniform = Matrix.Scale(scale.x, 4)
+    # Anything other than a plain resize about the origin is left alone
+    if max(abs(shown[r][c] - uniform[r][c]) for r in range(4) for c in range(4)) > 1e-4:
+        return Matrix.Identity(4)
+    return uniform
+
+
+def shown_world(arm):
+    """Where the armature appears when posed, following the rig it belongs to."""
+    top = arm
+    while top.parent and top.parent.type == "ARMATURE":
+        top = top.parent
+    return top.matrix_world @ display_scale(top) @ top.matrix_world.inverted() @ arm.matrix_world
+
+
+def finger_constraints(arm):
+    """Transformation constraints that pose the fingers, in evaluation order."""
+    names = [b.name for b in arm.data.bones]
+    index = {name: i for i, name in enumerate(names)}
+    found = {}
+    for pose in arm.pose.bones:
+        maps = []
+        for c in pose.constraints:
+            if (c.type != "TRANSFORM" or c.target != arm or "Finger" not in c.subtarget or c.subtarget not in index
+                    or c.mute or c.influence <= 0 or c.owner_space != "LOCAL" or c.target_space != "LOCAL"
+                    or c.map_from not in {"LOCATION", "ROTATION"} or c.map_to not in {"LOCATION", "ROTATION"}
+                    or (c.mix_mode_rot if c.map_to == "ROTATION" else c.mix_mode) != "ADD"):
+                continue
+            ends = []
+            for side, kind in (("from", c.map_from), ("to", c.map_to)):
+                suffix = "_rot" if kind == "ROTATION" else ""
+                for limit in ("min", "max"):
+                    ends.append([getattr(c, f"{side}_{limit}_{axis}{suffix}") for axis in "xyz"])
+            source = arm.data.bones[c.subtarget]
+            maps.append(dict(source=index[source.name],
+                             source_rotation=c.map_from == "ROTATION", rotation=c.map_to == "ROTATION",
+                             axes=["XYZ".index(getattr(c, f"map_to_{axis}_from")) for axis in "xyz"],
+                             source_min=ends[0], source_max=ends[1], target_min=ends[2], target_max=ends[3],
+                             extrapolate=c.use_motion_extrapolate, influence=c.influence))
+        if maps:
+            found[pose.name] = maps
+    # A bone is posed after its controls and after its parents
+    ordered, visited = [], set()
+
+    def visit(name):
+        if name in visited:
+            return
+        visited.add(name)
+        bone = arm.data.bones[name]
+        if bone.parent:
+            visit(bone.parent.name)
+        for item in found.get(name, []):
+            visit(names[item["source"]])
+        if name in found:
+            ordered.append(dict(bone=index[name], maps=found[name]))
+
+    for name in found:
+        visit(name)
+    return ordered
 
 
 def cages(obj, arm):
@@ -608,11 +686,17 @@ def save_white_texture(path):
     bpy.data.images.remove(image)
 
 
+def reshaped(obj):
+    """Fingers are trimmed by masks and cages, so their stored shape is wrong."""
+    return "Fingers" in obj.name and any(m.type == "MASK" and m.show_viewport for m in obj.modifiers)
+
+
 def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None, evaluated=False, grids=(), first_corner=0, box=None, projection=None):
     # Face meshes get their real shape from modifiers, shape keys and lattices,
     # so read them after evaluation. The armature is in rest position.
-    source = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()) if evaluated else None
-    mesh = source.to_mesh() if evaluated else obj.data
+    final = evaluated or (arm.get("face_rig") and reshaped(obj))
+    source = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()) if final else None
+    mesh = source.to_mesh() if final else obj.data
     mesh.calc_loop_triangles()
     if hasattr(mesh, "calc_normals_split"):
         mesh.calc_normals_split()
@@ -665,6 +749,16 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
         mesh.loops.foreach_get("vertex_index", indices_by_loop)
         values = np.zeros((len(mesh.loops), len(offsets), 5))
         values[:, :, :3] = offsets[:, indices_by_loop].transpose(1, 0, 2)
+        if grid["uv_only"]:
+            # Skinning already moves these points with the control's bones.
+            # Record what is left over after the armature and subdivision.
+            bone = arm.data.bones[name]
+            family = {indices[b.name] for b in (bone, *bone.children_recursive) if b.name in indices}
+            share = np.array([sum(w for i, w in cache[v.index] if i in family) /
+                              (sum(w for _, w in cache[v.index]) or 1) for v in mesh.vertices])
+            axes = np.array(bone.matrix_local.to_3x3())
+            moved = np.array([axes @ (x, y, 0) for y in grid["y"] for x in grid["x"]])
+            values[:, :, :3] -= share[indices_by_loop, None, None] * moved[None, :, :]
         if uvs.shape[1]:
             values[:, :, 3:] = uvs.transpose(1, 0, 2) * (1, -1)
         values = np.rint(values * 10000).astype(np.int32)
@@ -708,7 +802,7 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
             for bone, weight in weights:
                 used.add(bone)
                 stream.write(struct.pack("<If", bone, weight/total))
-    if evaluated:
+    if final:
         source.to_mesh_clear()
     return dict(name=obj.name, transform=flat(convert(relative)), materials=materials,
                 triangles=len(faces), material_indices=faces)
@@ -738,11 +832,13 @@ def face_rigid_bone(obj, arm, indices, is_face=False):
     return None
 
 
-def control_profile(arm, bones, tracks, used, has_face=False):
+def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
     index = {b.name:i for i,b in enumerate(bones)}
     chains = []
     visible = set()
     facial = []
+    finger_controls = {m["source"] for joint in fingers for m in joint["maps"]
+                       if arm.get(bones[m["source"]].name.split()[0].lower() + "_fingers")}
     panel = has_face and all(n in index for n in PANEL + BANDS)
     # Recognize the Ice Cube constraint layout, independent of object names.
     # Other armatures retain their original vertex groups and rest transforms.
@@ -782,7 +878,13 @@ def control_profile(arm, bones, tracks, used, has_face=False):
             tracks[i]["rig_mode_role"] = role
             tracks[i]["rig_mode_hidden"] = bool(arm[key]) != (role == 1)
         hand = [i for i,b in enumerate(bones) if prefix.endswith("Arm") and any(p.name == prefix+" Tweak 6" for p in b.parent_recursive)]
-        chains.append(dict(tip=index.get(prefix+" Tweak 6",-1), upper=upper, lower=lower, target=target, pole=pole,
+        # Closest reach comes from the rig's elbow or knee limit
+        bend = math.pi
+        solver = arm.pose.bones.get(prefix+" Lower IK")
+        for axis in "xyz" if solver else "":
+            if getattr(solver, "use_ik_limit_"+axis):
+                bend = max(abs(getattr(solver, "ik_min_"+axis)), abs(getattr(solver, "ik_max_"+axis)))
+        chains.append(dict(bend=bend, tip=index.get(prefix+" Tweak 6",-1), upper=upper, lower=lower, target=target, pole=pole,
                            pole_parent=index.get(bones[pole].parent.name,-1) if bones[pole].parent else -1, end=end,
                            twist=twist, base=base, root=index["Root"], roll=roll,
                            stretch=bool(arm.get(key.replace("_ik", "_stretch"), any(
@@ -806,7 +908,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
             face = face or (panel and b.name in PANEL)
             if face:
                 facial.append(i)
-            show = face or i in visible or b.name in {"Head","Root","Body","Body Top Bend","Waist",
+            show = face or i in finger_controls or i in visible or b.name in {"Head","Root","Body","Body Top Bend","Waist",
                                               "Hip","Left Shoulder","Right Shoulder","Head Squish"}
         if show:
             points = wire_control(pose)
@@ -815,7 +917,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
                 if chains:
                     # 1 move, 2 rotate. Add 2 for secondary handles.
                     rotate = not face and b.name.endswith((" FK", " Twist", " Control", " Footroll", " Shoulder")) or b.name in {"Head","Waist","Hip"}
-                    detail = b.name.endswith((" Twist"," Footroll"," Shoulder"," Wrist Control"," Ankle Control")) or b.name in {
+                    detail = (i in finger_controls and not b.name.endswith("Fingers Main")) or b.name.endswith((" Twist"," Footroll"," Shoulder"," Wrist Control"," Ankle Control")) or b.name in {
                         "Eye Widen","Eye Widen Left","Eye Widen Right","Head Squish","Waist","Teeth Upper M","Teeth Lower M","Tongue Bendy Tail",
                         "Left Eye","Right Eye","Mouth Upper","Mouth Lower","Mouth Left","Mouth Right"}
                     tracks[i]["rig_tool"] = (2 if rotate and b.name != "Mouth Control" else 1) + 2*detail
@@ -949,7 +1051,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
         template = uid()
         used = set()
         rig_material_textures = []
-        root = timeline(arm.name, "root", number, template, arm.matrix_world if transforms else Matrix.Identity(4))
+        root = timeline(arm.name, "root", number, template, shown_world(arm) if transforms else Matrix.Identity(4))
         # Minecraft skin maps use transparent pixels for empty UV regions.
         # The app's project-wide alpha default may treat those as opaque black,
         # so Blender rig instances use the explicit blend alpha mode.
@@ -992,6 +1094,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                                      inherit_scale=b.inherit_scale, inherit_rotation=b.use_inherit_rotation,
                                      local_location=b.use_local_location, connected=b.use_connect, hidden=b.hide, deform=b.use_deform))
                 stream.write(struct.pack("<16f", *flat(convert(rest).inverted())))
+            fingers = finger_constraints(arm) if arm.get("face_rig") and hierarchy else []
             associated = []
             face = set()
             grids, boxes = [], {}
@@ -1049,7 +1152,11 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
             if arm.animation_data or any(p.constraints for p in arm.pose.bones):
                 warnings.add("Actions and constraints are omitted. Bones start at rest.")
             profile = control_profile(arm, bones, tracks[-len(bones):], used,
-                                      bool(arm.get("face_rig"))) if hierarchy else {}
+                                      bool(arm.get("face_rig")), fingers) if hierarchy else {}
+            if fingers and profile:
+                profile["constraints"] = fingers
+                names = [b.name for b in bones]
+                profile["parents"] = [names.index(b.parent.name) if b.parent else -1 for b in bones]
             if meshes and projection["corners"] and profile:
                 profile["projection"] = projection
             for name, grid, _ in grids:

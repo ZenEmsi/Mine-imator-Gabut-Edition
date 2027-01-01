@@ -19,6 +19,7 @@ struct BlenderControls
         int upper, lower, target, pole, end, twist, base, root, roll, tip;
         bool ik, stretch;
         QVector<int> spline;
+        float maxBend=3.14159265f;
         QVector<int> hand; // Finger bones hanging from the wrist cage sample
     };
     struct MouthSegment {
@@ -187,6 +188,120 @@ struct BlenderControls
     V morphOffset(int corner) const { return mouthGrid.morphOffset(corner); }
     V morphUv(int corner) const { return mouthGrid.morphUv(corner); }
 
+    // Blender Transformation constraints, used to pose the fingers
+    struct ConstraintMap {
+        int source, axes[3];
+        bool sourceRotation, rotation, extrapolate;
+        float sourceMin[3], sourceMax[3], targetMin[3], targetMax[3], influence;
+    };
+    struct Constrained {
+        int bone;
+        QVector<ConstraintMap> maps;
+    };
+    QVector<Constrained> constrained;
+    QVector<int> parents;
+
+    void loadConstraints(const QJsonObject& profile, const QVector<Mat>& bind)
+    {
+        parents.clear();
+        constrained.clear();
+        const auto list=profile["parents"].toArray();
+        if (list.size()!=bind.size()) return;
+        for (int i=0; i<list.size(); ++i) {
+            int parent=list[i].toInt(-1);
+            parents.append(parent>=0 && parent<bind.size() && parent!=i ? parent : -1);
+        }
+        for (auto item : profile["constraints"].toArray()) {
+            auto data=item.toObject();
+            Constrained bone{data["bone"].toInt(-1),{}};
+            if (bone.bone<0 || bone.bone>=bind.size()) continue;
+            for (auto value : data["maps"].toArray()) {
+                auto entry=value.toObject();
+                ConstraintMap map{};
+                map.source=entry["source"].toInt(-1);
+                map.sourceRotation=entry["source_rotation"].toBool();
+                map.rotation=entry["rotation"].toBool();
+                map.extrapolate=entry["extrapolate"].toBool();
+                map.influence=float(entry["influence"].toDouble(1.));
+                for (int k=0; k<3; ++k) {
+                    map.axes[k]=qBound(0,entry["axes"].toArray()[k].toInt(),2);
+                    map.sourceMin[k]=float(entry["source_min"].toArray()[k].toDouble());
+                    map.sourceMax[k]=float(entry["source_max"].toArray()[k].toDouble());
+                    map.targetMin[k]=float(entry["target_min"].toArray()[k].toDouble());
+                    map.targetMax[k]=float(entry["target_max"].toArray()[k].toDouble());
+                }
+                if (map.source>=0 && map.source<bind.size()) bone.maps.append(map);
+            }
+            constrained.append(bone);
+        }
+    }
+
+    // A bone pose relative to its parent, split like Blender's channels.
+    // Rotation uses XYZ Euler angles in radians.
+    struct Channels { V location, rotation, scale; };
+    Channels channels(const QVector<Mat>& palette, int bone) const
+    {
+        Mat basis=rest[bone];
+        int parent=parents[bone];
+        Mat local=(parent>=0 ? palette[parent]*basis : basis).inverted()*(palette[bone]*basis);
+        Channels result;
+        result.location=local.column(3).toVector3D();
+        for (int axis=0; axis<3; ++axis) {
+            V column=local.column(axis).toVector3D();
+            float length=column.length();
+            result.scale[axis]=length;
+            if (length>.000001f) local.setColumn(axis,QVector4D(column/length,0));
+        }
+        result.rotation=V(std::atan2(local(2,1),local(2,2)),
+                          std::asin(qBound(-1.f,-local(2,0),1.f)),
+                          std::atan2(local(1,0),local(0,0)));
+        return result;
+    }
+
+    bool below(int bone, int ancestor) const
+    {
+        for (int i=parents[bone], steps=0; i>=0 && steps<parents.size(); i=parents[i], ++steps)
+            if (i==ancestor) return true;
+        return false;
+    }
+
+    void applyConstraints(QVector<Mat>& palette) const
+    {
+        if (parents.size()!=palette.size() || rest.size()!=palette.size()) return;
+        for (const Constrained& item : constrained) {
+            V move, turn;
+            for (const ConstraintMap& map : item.maps) {
+                Channels source=channels(palette,map.source);
+                // Locations are stored in Blender units, the palette in pixels
+                V input=map.sourceRotation ? source.rotation : source.location/16.f;
+                for (int axis=0; axis<3; ++axis) {
+                    int from=map.axes[axis];
+                    float range=map.sourceMax[from]-map.sourceMin[from];
+                    float t=std::abs(range)>.000001f ? (input[from]-map.sourceMin[from])/range : 0.f;
+                    if (!map.extrapolate) t=qBound(0.f,t,1.f);
+                    float value=(map.targetMin[axis]+(map.targetMax[axis]-map.targetMin[axis])*t)*map.influence;
+                    if (map.rotation) turn[axis]+=value;
+                    else move[axis]+=value*16.f;
+                }
+            }
+            if (move.length()<.0001f && turn.length()<.0001f) continue;
+            const int i=item.bone, parent=parents[i];
+            Channels own=channels(palette,i);
+            Mat local;
+            local.translate(own.location+move);
+            V angle=(own.rotation+turn)*57.2957795f;
+            local.rotate(angle.z(),0,0,1);
+            local.rotate(angle.y(),0,1,0);
+            local.rotate(angle.x(),1,0,0);
+            local.scale(own.scale);
+            Mat posed=(parent>=0 ? palette[parent]*rest[i] : rest[i])*local*rest[i].inverted();
+            Mat delta=posed*palette[i].inverted();
+            for (int child=0; child<palette.size(); ++child)
+                if (below(child,i)) palette[child]=delta*palette[child];
+            palette[i]=posed;
+        }
+    }
+
     void load(const QJsonObject& profile, const QVector<Mat>& bind)
     {
         auto index = [&](QJsonValue value) {
@@ -194,6 +309,7 @@ struct BlenderControls
             return i>=0 && i<bind.size() ? i : -1;
         };
         mouthGrid.loadMorph(profile["morph"].toObject(),bind);
+        loadConstraints(profile,bind);
         loadProjection(profile["projection"].toObject());
         if (mouthGrid.morphControl>=0) sampled.insert(mouthGrid.morphControl,true);
         for (auto item : profile["expressions"].toArray()) {
@@ -208,17 +324,18 @@ struct BlenderControls
             auto c=value.toObject();
             Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),
                       index(c["end"]),index(c["twist"]),index(c["base"]),index(c["root"]),
-                      index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{},{}};
+                      index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{},3.14159265f,{}};
             if (limb.upper<0 || limb.lower<0 || limb.target<0 || limb.pole<0 ||
                 limb.end<0 || limb.twist<0 || limb.base<0 || limb.root<0) continue;
             for (auto item : c["spline"].toArray())
                 if (index(item)>=0) limb.spline.append(index(item));
+            limb.maxBend=qBound(0.f,float(c["bend"].toDouble(3.14159265)),3.14159265f);
             for (auto item : c["hand"].toArray())
                 if (index(item)>=0) limb.hand.append(index(item));
             limbs.append(limb);
         }
-        if (limbs.isEmpty()) return;
         for (const auto& m : bind) rest.append(m.inverted());
+        if (limbs.isEmpty()) return;
         head=index(profile["head"]);
         for (auto item : profile["face"].toArray())
             if (index(item)>=0 && index(item)!=head) face.append(index(item));
@@ -346,6 +463,7 @@ struct BlenderControls
     {
         mouthGrid.weighMorph(palette);
         for (auto& grid : expressions) grid.weighMorph(palette);
+        applyConstraints(palette);
         if (limbs.isEmpty()) return;
         display.clear();
         const auto raw=palette;
@@ -376,7 +494,8 @@ struct BlenderControls
                 // Solve the triangle in the shoulder/hip space, preserving parent scale
                 Mat local=base.inverted()*goal*foot;
                 V delta=local.map(tip)-start;
-                float reach=qBound(std::abs(a-b)+0.00001f,delta.length(),a+b);
+                const float closest=std::sqrt(qMax(0.f,a*a+b*b+2*a*b*std::cos(c.maxBend)));
+                float reach=qBound(qMax(std::abs(a-b)+0.00001f,closest),delta.length(),a+b);
                 V dir=delta.lengthSquared()<1e-9f ? axis.normalized() : delta.normalized();
                 V side=base.inverted().map(pole.map(pivot(c.pole)))-start;
                 side-=dir*V::dotProduct(dir,side);
@@ -450,8 +569,13 @@ struct BlenderControls
             if (c.tip>=0)
                 palette[c.tip]=extremity*turn*raw[c.end].inverted()*raw[c.tip];
             // Fingers move with the wrist, keeping their own keyed pose
-            for (int i : c.hand)
-                palette[i]=extremity*turn*raw[c.end].inverted()*raw[i];
+            if (!c.hand.isEmpty()) {
+                const Mat handFrame=extremity*turn*raw[c.end].inverted();
+                for (int i : c.hand) {
+                    palette[i]=handFrame*raw[i];
+                    show(i,palette[i]);
+                }
+            }
             show(c.end,extremity);
             show(c.twist,extremity*turn);
             V forward=axis.normalized();

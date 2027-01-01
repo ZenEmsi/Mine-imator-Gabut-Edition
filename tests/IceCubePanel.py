@@ -33,11 +33,17 @@ with tempfile.TemporaryDirectory() as folder:
     visible = [pixels[i] for i in range(0, len(pixels), 4) if pixels[i+3] > .9]
     assert min(visible) < .05 and max(visible) > .9
     bpy.data.images.remove(image)
+    assert abs(json.loads(root["rig_rest"])[0] - .6) < .0001
+    assert rig["controls"]["constraints"]
+    tracks = {t["name"]: t for t in doc["timelines"]}
+    assert tracks["Left Fingers Main"]["rig_wire"] and tracks["Left Finger Index"]["rig_wire"]
+    assert not tracks["Right Fingers Main"].get("rig_wire")
     projection = rig["controls"]["projection"]
     assert len(projection["planes"]) == 3 and set(projection["ids"]) == {0, 1, 2}
     assert len(projection["corners"]) == len(projection["ids"])
     assert {m["input_type"] for m in rig["controls"]["facial_mappings"]} == {0, 1, 2}
     for chain in rig["controls"]["chains"]:
+        assert abs(chain["bend"] - 125 * 3.14159265 / 180) < .0001
         is_arm = "Arm" in rig["bones"][chain["upper"]]["name"]
         assert bool(chain["hand"]) == is_arm
     mouth = rig["controls"]["morph"]
@@ -48,7 +54,8 @@ with tempfile.TemporaryDirectory() as folder:
     for name in ("Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower"):
         grid = controls[name]
         assert grid["uv_only"] and any(any(row) for row in grid["shapes"])
-        assert all(not v for row in grid["shapes"] for i, v in enumerate(row) if i % 5 < 3)
+        # Only the small correction left after skinning, never the whole motion
+        assert all(abs(v) < 2 for row in grid["shapes"] for i, v in enumerate(row) if i % 5 < 3)
     assert {"Eyelid Upper Control", "Eyelid Lower Control", "F_Emote"} <= controls.keys()
     start = 0
     for mesh in rig["meshes"]:
