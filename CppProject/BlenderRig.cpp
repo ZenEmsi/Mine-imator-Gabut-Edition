@@ -547,6 +547,7 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
         skin.normals[i]=skin.palette[i].normalMatrix();
     for (auto buffer : skin.buffers) vertex_delete_buffer(buffer);
     skin.buffers.clear();
+    const auto headInverse=skin.controls.head>=0 ? skin.palette.at(skin.controls.head).inverted() : decltype(skin.world)();
     QMap<int,QVector<const Corner*>> groups;
     for (const Corner& c : qAsConst(skin.corners)) groups[c.material].append(&c);
     for (auto group=groups.cbegin(); group!=groups.cend(); ++group) {
@@ -585,6 +586,9 @@ IntType blender_buffer(IntType id, MatrixType root, IntType material)
         };
         deform(skin.controls.mouthGrid);
         for (const auto& grid : qAsConst(skin.controls.expressions)) deform(grid);
+        // Keep the skin still while the face moves underneath it
+        if (skin.controls.head>=0 && skin.controls.uvCorners.contains(index))
+            skin.controls.projectUv(index,headInverse.map(p),uv);
         n.normalize();
         vertex_position_3d(buffer,p.x(),p.y(),p.z());
         vertex_normal(buffer,n.x(),n.y(),n.z());

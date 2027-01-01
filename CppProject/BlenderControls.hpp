@@ -19,6 +19,7 @@ struct BlenderControls
         int upper, lower, target, pole, end, twist, base, root, roll, tip;
         bool ik, stretch;
         QVector<int> spline;
+        QVector<int> hand; // Finger bones hanging from the wrist cage sample
     };
     struct MouthSegment {
         int bone, round;
@@ -28,6 +29,7 @@ struct BlenderControls
         int bone, source, parent, inputAxis, outputAxis;
         float sourceMin, sourceMax, targetMin, targetMax;
         bool extrapolate;
+        int inputType; // 0 location, 1 rotation, 2 scale
     };
     QVector<Limb> limbs;
     QVector<MouthSegment> mouthSegments;
@@ -134,6 +136,50 @@ struct BlenderControls
         }
 
     };
+    // Skin UV projected from the front/sides of the head, like Blender's UV Project
+    struct UvPlane { float u[4], v[4], low[2], high[2]; };
+    QVector<UvPlane> uvPlanes;
+    QHash<int,int> uvCorners;
+
+    void loadProjection(const QJsonObject& projection)
+    {
+        uvPlanes.clear();
+        uvCorners.clear();
+        for (auto item : projection["planes"].toArray()) {
+            const auto o=item.toObject();
+            if (o["u"].toArray().size()!=4 || o["v"].toArray().size()!=4 ||
+                o["min"].toArray().size()!=2 || o["max"].toArray().size()!=2) return;
+            UvPlane plane;
+            for (int i=0; i<4; ++i) {
+                plane.u[i]=float(o["u"].toArray()[i].toDouble());
+                plane.v[i]=float(o["v"].toArray()[i].toDouble());
+            }
+            for (int i=0; i<2; ++i) {
+                plane.low[i]=float(o["min"].toArray()[i].toDouble());
+                plane.high[i]=float(o["max"].toArray()[i].toDouble());
+                if (plane.low[i]>plane.high[i]) return;
+            }
+            uvPlanes.append(plane);
+        }
+        const auto corners=projection["corners"].toArray(), ids=projection["ids"].toArray();
+        for (int i=0; i<qMin(corners.size(),ids.size()); ++i) {
+            const int id=ids[i].toInt(-1);
+            if (id>=0 && id<uvPlanes.size()) uvCorners.insert(corners[i].toInt(-1),id);
+        }
+    }
+
+    // point is the deformed position in head rest space. Texture V is flipped.
+    bool projectUv(int corner,const V& point,V& uv) const
+    {
+        const auto found=uvCorners.constFind(corner);
+        if (found==uvCorners.constEnd()) return false;
+        const UvPlane& plane=uvPlanes[found.value()];
+        auto map=[&](const float* m) { return m[0]*point.x()+m[1]*point.y()+m[2]*point.z()+m[3]; };
+        uv=V(qBound(plane.low[0],map(plane.u),plane.high[0]),
+             1.f-qBound(plane.low[1],map(plane.v),plane.high[1]),0);
+        return true;
+    }
+
     MorphGrid mouthGrid;
     QVector<MorphGrid> expressions;
     QHash<int,bool> sampled;
@@ -148,6 +194,7 @@ struct BlenderControls
             return i>=0 && i<bind.size() ? i : -1;
         };
         mouthGrid.loadMorph(profile["morph"].toObject(),bind);
+        loadProjection(profile["projection"].toObject());
         if (mouthGrid.morphControl>=0) sampled.insert(mouthGrid.morphControl,true);
         for (auto item : profile["expressions"].toArray()) {
             MorphGrid grid;
@@ -161,11 +208,13 @@ struct BlenderControls
             auto c=value.toObject();
             Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),
                       index(c["end"]),index(c["twist"]),index(c["base"]),index(c["root"]),
-                      index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{}};
+                      index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{},{}};
             if (limb.upper<0 || limb.lower<0 || limb.target<0 || limb.pole<0 ||
                 limb.end<0 || limb.twist<0 || limb.base<0 || limb.root<0) continue;
             for (auto item : c["spline"].toArray())
                 if (index(item)>=0) limb.spline.append(index(item));
+            for (auto item : c["hand"].toArray())
+                if (index(item)>=0) limb.hand.append(index(item));
             limbs.append(limb);
         }
         if (limbs.isEmpty()) return;
@@ -194,10 +243,13 @@ struct BlenderControls
             float sourceMin=float(item["source_min"].toDouble()), sourceMax=float(item["source_max"].toDouble());
             if (bone>=0 && source>=0 && (parent>=0 || item["parent"].toInt(-1)<0) &&
                 inputAxis>=0 && inputAxis<3 && outputAxis>=0 && outputAxis<3 &&
-                std::abs(sourceMax-sourceMin)>0.00001f)
-                facialMappings.append({bone,source,parent,inputAxis,outputAxis,sourceMin*16.f,sourceMax*16.f,
+                std::abs(sourceMax-sourceMin)>0.00001f) {
+                const int type=item["input_type"].toInt(0);
+                const float unit=type==0 ? 16.f : 1.f; // Angles and scales have no pixel unit
+                facialMappings.append({bone,source,parent,inputAxis,outputAxis,sourceMin*unit,sourceMax*unit,
                     float(item["target_min"].toDouble())*16.f,float(item["target_max"].toDouble())*16.f,
-                    item["extrapolate"].toBool()});
+                    item["extrapolate"].toBool(),type});
+            }
         }
         for (const char* key : {"Face Panel","Left Eye","Left Iris","Right Eye","Right Iris",
                 "Left Eye Blink","Right Eye Blink","Mouth Control","Mouth","Mouth Upper",
@@ -397,6 +449,9 @@ struct BlenderControls
             // End cage samples are parented to the wrist/ankle, not the spline
             if (c.tip>=0)
                 palette[c.tip]=extremity*turn*raw[c.end].inverted()*raw[c.tip];
+            // Fingers move with the wrist, keeping their own keyed pose
+            for (int i : c.hand)
+                palette[i]=extremity*turn*raw[c.end].inverted()*raw[i];
             show(c.end,extremity);
             show(c.twist,extremity*turn);
             V forward=axis.normalized();
@@ -476,9 +531,16 @@ struct BlenderControls
             }
             QHash<int,V> movements;
             for (const FacialMapping& mapping : facialMappings) {
-                if (sampled.contains(mapping.source)) continue;
+                if (!mapping.inputType && sampled.contains(mapping.source)) continue;
                 int parent=mapping.parent>=0 ? mapping.parent : panel;
                 float input=offset(mapping.source,parent)[mapping.inputAxis];
+                if (mapping.inputType) {
+                    // The control's own rotation and scale, relative to its rest
+                    const Mat local=(raw[parent]*rest[mapping.source]).inverted()*raw[mapping.source]*rest[mapping.source];
+                    const int a=mapping.inputAxis, b=(a+1)%3, c=(a+2)%3;
+                    input=mapping.inputType==1 ? std::atan2(local(c,b),local(b,b))
+                                               : local.column(a).toVector3D().length();
+                }
                 float t=(input-mapping.sourceMin)/(mapping.sourceMax-mapping.sourceMin);
                 if (!mapping.extrapolate) t=qBound(0.f,t,1.f);
                 V& move=movements[mapping.bone];

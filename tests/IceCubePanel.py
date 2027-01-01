@@ -33,6 +33,13 @@ with tempfile.TemporaryDirectory() as folder:
     visible = [pixels[i] for i in range(0, len(pixels), 4) if pixels[i+3] > .9]
     assert min(visible) < .05 and max(visible) > .9
     bpy.data.images.remove(image)
+    projection = rig["controls"]["projection"]
+    assert len(projection["planes"]) == 3 and set(projection["ids"]) == {0, 1, 2}
+    assert len(projection["corners"]) == len(projection["ids"])
+    assert {m["input_type"] for m in rig["controls"]["facial_mappings"]} == {0, 1, 2}
+    for chain in rig["controls"]["chains"]:
+        is_arm = "Arm" in rig["bones"][chain["upper"]]["name"]
+        assert bool(chain["hand"]) == is_arm
     mouth = rig["controls"]["morph"]
     assert len(mouth["x"]) == len(mouth["y"]) == 7
     assert len(mouth["shapes"]) == 49 and not any(mouth["shapes"][24])

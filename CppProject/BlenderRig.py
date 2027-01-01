@@ -177,6 +177,65 @@ def shader_uvs(mesh):
     return result
 
 
+def skin_projection(obj, mesh, relative):
+    """UV Project planes of the Ice Cube skin, so the editor can redo them on any pose.
+
+    Each plane maps a rest position (armature space, editor pixels) to the skin
+    UV, followed by the clamp the material applies. Returns the planes and the
+    plane of every loop (-1 for loops that keep their stored UV).
+    """
+    tree = next((n.node_tree for slot in obj.material_slots if slot.material and slot.material.use_nodes
+                 for n in slot.material.node_tree.nodes
+                 if n.type == "GROUP" and n.node_tree and n.node_tree.name.startswith(".SkinUV")), None)
+    if not tree:
+        return [], []
+
+    def source(socket):
+        node = socket.links[0].from_node
+        seen = set()
+        while node.type == "REROUTE" and node not in seen:
+            seen.add(node)
+            node = node.inputs[0].links[0].from_node
+        return node
+
+    limits = {}
+    for node in tree.nodes:
+        if node.type == "GROUP" and node.node_tree and node.node_tree.name.startswith(".UVLimits"):
+            # The input called Minimum feeds a MINIMUM node: it is the upper bound
+            try:
+                limits[source(node.inputs["UV"]).uv_map] = (
+                    list(node.inputs["Maximum"].default_value)[:2], list(node.inputs["Minimum"].default_value)[:2])
+            except (IndexError, KeyError, AttributeError, TypeError):
+                continue
+
+    if not mesh.loops:
+        return [], []
+    points = np.array([relative @ v.co for v in mesh.vertices]) * 16
+    loops = np.array([loop.vertex_index for loop in mesh.loops])
+    rows = np.c_[points[loops], np.ones(len(loops))]
+    planes, owner = [], np.full(len(loops), -1)
+    # Same order as the Mix chain in the material: the last mask wins
+    for mask_name, uv_name in (("FrontUV", "UVMap.001"), ("LeftUV", "UVMap.002"), ("RightUV", "UVMap.003")):
+        mask = mesh.attributes.get(mask_name)
+        layer = mesh.uv_layers.get(uv_name)
+        if not mask or not layer or uv_name not in limits:
+            continue
+        if mask.domain != "CORNER" or mask.data_type not in {"FLOAT_COLOR", "BYTE_COLOR"}:
+            continue
+        used = np.array([item.color[0] > .5 for item in mask.data])
+        if not used.any():
+            continue
+        uvs = np.array([item.uv[:] for item in layer.data])
+        matrix = np.linalg.lstsq(rows[used], uvs[used], rcond=None)[0]
+        if np.abs(rows[used] @ matrix - uvs[used]).max() * 64 > .05:
+            continue  # Not a flat projection: keep the stored UVs
+        low, high = limits[uv_name]
+        owner[used] = len(planes)
+        planes.append(dict(u=matrix[:, 0].tolist(), v=matrix[:, 1].tolist(),
+                           min=[x + 1e-4 for x in low], max=[x - 1e-4 for x in high]))
+    return planes, owner.tolist()
+
+
 def clamped(point, box):
     return Vector([min(box[1][k], max(box[0][k], point[k])) for k in range(3)]) if box else point
 
@@ -549,7 +608,7 @@ def save_white_texture(path):
     bpy.data.images.remove(image)
 
 
-def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None, evaluated=False, grids=(), first_corner=0, box=None):
+def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, material_groups=None, evaluated=False, grids=(), first_corner=0, box=None, projection=None):
     # Face meshes get their real shape from modifiers, shape keys and lattices,
     # so read them after evaluation. The armature is in rest position.
     source = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()) if evaluated else None
@@ -558,6 +617,17 @@ def mesh_data(obj, arm, indices, stream, keep_materials, textures, used, materia
     if hasattr(mesh, "calc_normals_split"):
         mesh.calc_normals_split()
     relative = arm.matrix_world.inverted() @ obj.matrix_world
+    if evaluated and projection is not None:
+        planes, owner = skin_projection(obj, mesh, relative)
+        if planes:
+            corner = first_corner
+            for triangle in mesh.loop_triangles:
+                for loop in triangle.loops:
+                    if owner[loop] >= 0:
+                        projection["corners"].append(corner)
+                        projection["ids"].append(len(projection["planes"]) + owner[loop])
+                    corner += 1
+            projection["planes"].extend(planes)
     normals = relative.to_3x3().inverted().transposed()
     baked = shader_uvs(mesh) if evaluated else []
     groups = {g.index: indices[g.name] for g in obj.vertex_groups if g.name in indices}
@@ -711,13 +781,14 @@ def control_profile(arm, bones, tracks, used, has_face=False):
             tracks[i]["rig_mode_target"] = tracks[target]["id"]
             tracks[i]["rig_mode_role"] = role
             tracks[i]["rig_mode_hidden"] = bool(arm[key]) != (role == 1)
+        hand = [i for i,b in enumerate(bones) if prefix.endswith("Arm") and any(p.name == prefix+" Tweak 6" for p in b.parent_recursive)]
         chains.append(dict(tip=index.get(prefix+" Tweak 6",-1), upper=upper, lower=lower, target=target, pole=pole,
                            pole_parent=index.get(bones[pole].parent.name,-1) if bones[pole].parent else -1, end=end,
                            twist=twist, base=base, root=index["Root"], roll=roll,
                            stretch=bool(arm.get(key.replace("_ik", "_stretch"), any(
                                c.type == "IK" and c.use_stretch for p in arm.pose.bones
                                if p.name.startswith(prefix) for c in p.constraints))),
-                           ik=bool(arm[key]), spline=spline))
+                           ik=bool(arm[key]), spline=spline, hand=hand))
         visible.update([upper,lower,end,twist])
         # Export both mode controllers even when this limb starts in FK.
         # Visibility flags hide the inactive mode, but its wires must exist so
@@ -728,7 +799,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
         show = not b.hide and (not b.collections or any(c.is_visible_effectively for c in b.collections))
         if chains:
             face = has_face and (b.name in {"Mouth", "Mouth Upper", "Mouth Lower", "Mouth Left", "Mouth Right",
-                    "Eye Position", "Eyebrow Pos", "Eyebrows", "Eyelid Upper Control", "Eyelid Lower Control"}
+                    "Eye Widen", "Eye Widen Left", "Eye Widen Right", "Eye Position", "Eyebrow Pos", "Eyebrows", "Eyelid Upper Control", "Eyelid Lower Control"}
                     or b.name in {side+part for side in ("Left ", "Right ") for part in ("Eye", "Iris", "Eyebrow", "Eyebrow Bend")})
             face = face or (has_face and any(b.name == side + " Mouth " + part + " " + str(n)
                                       for side in ("Left", "Right") for part in ("Upper", "Lower") for n in range(1,4)))
@@ -745,7 +816,7 @@ def control_profile(arm, bones, tracks, used, has_face=False):
                     # 1 move, 2 rotate. Add 2 for secondary handles.
                     rotate = not face and b.name.endswith((" FK", " Twist", " Control", " Footroll", " Shoulder")) or b.name in {"Head","Waist","Hip"}
                     detail = b.name.endswith((" Twist"," Footroll"," Shoulder"," Wrist Control"," Ankle Control")) or b.name in {
-                        "Head Squish","Waist","Teeth Upper M","Teeth Lower M","Tongue Bendy Tail",
+                        "Eye Widen","Eye Widen Left","Eye Widen Right","Head Squish","Waist","Teeth Upper M","Teeth Lower M","Tongue Bendy Tail",
                         "Left Eye","Right Eye","Mouth Upper","Mouth Lower","Mouth Left","Mouth Right"}
                     tracks[i]["rig_tool"] = (2 if rotate and b.name != "Mouth Control" else 1) + 2*detail
                 tracks[i]["rig_color"] = (0xff9944 if b.name.startswith("Left ") else
@@ -792,37 +863,54 @@ def control_profile(arm, bones, tracks, used, has_face=False):
                         if mapped:
                             mouth_segments.append(segment)
                         break
-        facial_sources = {"Left Eye Blink", "Right Eye Blink", "Eyelid Upper Control",
+        # Eyelid shape controls; Eye Widen L/R copy the scale of the shared Eye Widen
+        widen = {"Eye Widen Left", "Eye Widen Right"}
+        for name in widen | {"Eyelid Upper Control", "Eyelid Lower Control", "Eye Widen"}:
+            if name in index:
+                drivers[name] = index[name]
+                if index[name] not in facial:
+                    facial.append(index[name])
+        facial_sources = widen | {"Left Eye Blink", "Right Eye Blink", "Eyelid Upper Control",
                           "Eyelid Lower Control", "Mouth Control", "Mouth Left", "Mouth Right", "Eyebrows"}
         for pose in arm.pose.bones:
             target_index = index[pose.name]
             for constraint in pose.constraints:
                 if (constraint.type != "TRANSFORM" or constraint.target != arm or
                         constraint.subtarget not in facial_sources or constraint.subtarget not in drivers or
-                        constraint.map_from != "LOCATION" or constraint.map_to != "LOCATION"):
+                        constraint.map_from not in {"LOCATION", "ROTATION", "SCALE"} or
+                        constraint.map_to != "LOCATION" or constraint.influence <= 0):
                     continue
+                # Only the eyelids are shaped by rotating or scaling a control
+                kind = ("LOCATION", "ROTATION", "SCALE").index(constraint.map_from)
+                if kind and not (constraint.subtarget in widen or constraint.subtarget.startswith("Eyelid ")):
+                    continue
+                suffix = ("", "_rot", "_scale")[kind]
                 # The six mouth-segment bones on each side are serialized in
                 # mouth_segments with their round-control blend. Do not also
                 # apply the same Mouth Control constraints as generic mappings.
                 if constraint.subtarget == "Mouth Control" and pose.name.startswith(("Left Mouth ", "Right Mouth ")):
                     continue
-                source_index = drivers[constraint.subtarget]
-                source_parent = index.get(bones[source_index].parent.name, -1) if bones[source_index].parent else -1
-                for output_axis, channel in enumerate("xyz"):
-                    source_channel = getattr(constraint, "map_to_" + channel + "_from").lower()
-                    if source_channel not in "xyz":
-                        continue
-                    input_axis = "xyz".index(source_channel)
-                    lo = getattr(constraint, "from_min_" + source_channel)
-                    hi = getattr(constraint, "from_max_" + source_channel)
-                    out_lo = getattr(constraint, "to_min_" + channel)
-                    out_hi = getattr(constraint, "to_max_" + channel)
-                    if abs(hi - lo) < 1e-6 or abs(out_hi - out_lo) < 1e-6:
-                        continue
-                    facial_mappings.append(dict(bone=target_index, source=source_index, parent=source_parent,
-                        input_axis=input_axis, output_axis=output_axis, source_min=lo, source_max=hi,
-                        target_min=out_lo, target_max=out_hi,
-                        extrapolate=constraint.use_motion_extrapolate))
+                sources = [constraint.subtarget]
+                if constraint.subtarget in widen and "Eye Widen" in drivers:
+                    sources.append("Eye Widen")
+                for source_name in sources:
+                    source_index = drivers[source_name]
+                    source_parent = index.get(bones[source_index].parent.name, -1) if bones[source_index].parent else -1
+                    for output_axis, channel in enumerate("xyz"):
+                        source_channel = getattr(constraint, "map_to_" + channel + "_from").lower()
+                        if source_channel not in "xyz":
+                            continue
+                        input_axis = "xyz".index(source_channel)
+                        lo = getattr(constraint, "from_min_" + source_channel + suffix)
+                        hi = getattr(constraint, "from_max_" + source_channel + suffix)
+                        out_lo = getattr(constraint, "to_min_" + channel)
+                        out_hi = getattr(constraint, "to_max_" + channel)
+                        if abs(hi - lo) < 1e-6 or abs(out_hi - out_lo) < 1e-6:
+                            continue
+                        facial_mappings.append(dict(bone=target_index, source=source_index, parent=source_parent,
+                            input_type=kind, input_axis=input_axis, output_axis=output_axis, source_min=lo, source_max=hi,
+                            target_min=out_lo, target_max=out_hi,
+                            extrapolate=constraint.use_motion_extrapolate))
     face_bones = []
     head_index = index.get("Head", -1)
     if has_face and head_index >= 0:
@@ -911,13 +999,13 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 objects = list(associated_meshes(scene, arm, warnings))
                 if arm.get("face_rig"):
                     face = {o for o in objects if head_mesh(o, arm)}
-                # Blender clamps the skin coordinates per pixel but the editor
-                # can only do it per vertex, so give the head more vertices
+                # The viewport level leaves the lips polygonal
                 for obj in face:
                     for mod in obj.modifiers:
-                        if obj.name == "Head" and mod.type == "SUBSURF":
+                        if mod.type == "SUBSURF":
                             mod.levels = max(mod.levels, min(mod.render_levels, 2))
                 bpy.context.view_layer.update()
+                projection = dict(planes=[], corners=[], ids=[])
                 if hierarchy and face:
                     grids, boxes = facial_grids(arm, sorted(face, key=lambda o: o.name))
                 first_corner = 0
@@ -954,7 +1042,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                         warnings.add("Only base geometry is imported for shape keys.")
                     associated.append(mesh_data(obj, arm, indices, stream, materials, textures, used,
                                                 material_groups, obj in face,
-                                                grids, first_corner, boxes.get(obj)))
+                                                grids, first_corner, boxes.get(obj), projection))
                     first_corner += associated[-1]["triangles"] * 3
                 if face:
                     warnings.add("Ice Cube facial materials are exported as separate textures; Blender drivers and constraints are approximated.")
@@ -962,6 +1050,8 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 warnings.add("Actions and constraints are omitted. Bones start at rest.")
             profile = control_profile(arm, bones, tracks[-len(bones):], used,
                                       bool(arm.get("face_rig"))) if hierarchy else {}
+            if meshes and projection["corners"] and profile:
+                profile["projection"] = projection
             for name, grid, _ in grids:
                 if not grid["corners"]:
                     continue

@@ -224,6 +224,27 @@ int main()
     Rig correction;
     correction.load(QJsonObject{{"expressions",QJsonArray{detail}}},mouthBind);
     if (correction.sampled.contains(0) || correction.expressions.size()!=1) return 37;
+    // A keyed finger keeps its own offset relative to the solved wrist
+    QJsonObject handChain=limb;
+    handChain["hand"]=QJsonArray{12};
+    QVector<Mat> handBind=bind.mid(0,12);
+    handBind.append(Mat());
+    Rig handRig;
+    handRig.load(QJsonObject{{"chains",QJsonArray{handChain}}},handBind);
+    QVector<Mat> handPose(13);
+    handPose[2].translate(-1,0,0);
+    handPose[12].translate(0,.3f,0);
+    handRig.evaluate(handPose,Mat());
+    if ((handPose[12].map(V(2,0,0))-handPose[11].map(V(2,.3f,0))).length()>.001f ||
+        !Rig::changed(handPose[11])) return 38;
+    QJsonObject plane{{"u",QJsonArray{1,0,0,0}},{"v",QJsonArray{0,0,1,0}},
+        {"min",QJsonArray{.1,.2}},{"max",QJsonArray{.8,.9}}};
+    handRig.loadProjection(QJsonObject{{"planes",QJsonArray{plane}},
+        {"corners",QJsonArray{7}},{"ids",QJsonArray{0}}});
+    V mappedUv;
+    if (!handRig.projectUv(7,V(2,0,.25f),mappedUv) ||
+        (mappedUv-V(.8f,.75f,0)).length()>.001f || handRig.projectUv(8,V(),mappedUv)) return 39;
+    std::puts("PASS finger offsets under IK and head skin UV projection");
     std::puts("PASS 7x7 mouth interpolation, clamping and UV-only facial controls");
     std::puts("PASS mouth position, UV and independent eye grids");
     return 0;
