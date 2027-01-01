@@ -43,10 +43,14 @@ function action_rig_details(unused)
     }
 }
 
-function action_rig_mode(mode)
+function action_rig_mode(mode, target = null)
 {
-	var mode_track = tl_edit;
-	if (tl_edit.rig_mode_target != "")
+	var mode_track = tl_edit
+	if (history_undo || history_redo)
+		mode_track = save_id_find(history_data.save_var_save_id[0])
+	else if (target != null)
+		mode_track = target
+	else if (tl_edit.rig_mode_target != "")
 		mode_track = save_id_find(tl_edit.rig_mode_target)
 	if (mode_track = null || mode_track = noone)
 		return 0
@@ -73,10 +77,14 @@ function action_rig_mode(mode)
 	render_world_changed()
 }
 
-function action_rig_stretch(unused)
+function action_rig_stretch(unused, target = null)
 {
-	var mode_track = tl_edit;
-	if (tl_edit.rig_mode_target != "")
+	var mode_track = tl_edit
+	if (history_undo || history_redo)
+		mode_track = save_id_find(history_data.save_var_save_id[0])
+	else if (target != null)
+		mode_track = target
+	else if (tl_edit.rig_mode_target != "")
 		mode_track = save_id_find(tl_edit.rig_mode_target)
 	if (mode_track = null || mode_track = noone || mode_track.rig_solver < 0)
 		return 0
@@ -210,11 +218,6 @@ function action_rig_face_brow_right(value, add)
 	rig_face_set("Right Eyebrow", e_value.ROT_Z, value, add)
 }
 
-function action_rig_face_toggle(unused)
-{
-	tab.transform.show_face = !tab.transform.show_face
-}
-
 // A preset writes the three channels together so Undo restores the entire expression
 function rig_face_preset_channel(vid, values)
 {
@@ -283,29 +286,6 @@ function action_rig_face_preset(preset)
 	ds_map_destroy(rotz)
 }
 
-// Eye and lash styles are stored in the depth of two panel bones
-function rig_face_cycle(bonename, count)
-{
-	var roottrack = rig_root_for(tl_edit);
-	if (roottrack = null)
-		return 0
-	var bone = rig_find_bone(roottrack, bonename);
-	if (bone = null)
-		return 0
-	axis_edit = Z
-	rig_face_set(bonename, e_value.POS_Z, (round(bone.value[e_value.POS_Z]) + 1) mod count, false)
-}
-
-function action_rig_face_eye_style(unused)
-{
-	rig_face_cycle("Face Panel", 7)
-}
-
-function action_rig_face_lash_style(unused)
-{
-	rig_face_cycle("Left Eye Blink", 5)
-}
-
 function rig_face_eye_name(style)
 {
 	var names = ["Original", "Double sparkle", "Star sparkle", "Big pupil", "Small pupil", "No pupil", "Heart"];
@@ -318,116 +298,422 @@ function rig_face_lash_name(style)
 	return names[clamp(style, 0, 4)]
 }
 
-function tab_frame_editor_face()
+function action_ice_lookx(value, add)
 {
-	var roottrack = rig_root_for(tl_edit);
-	if (roottrack = null || rig_find_bone(roottrack, "Mouth Control") = null)
-		return 0
+	axis_edit = X
+	rig_face_set("Eyes", e_value.POS_X, value, add)
+}
 
-	dy += 24
-	draw_button_text(tab.transform.show_face ? "Face controls (hide)" : "Face controls (show)", dx, dy, action_rig_face_toggle, 0)
-	if (!tab.transform.show_face)
-		return 0
+function action_ice_looky(value, add)
+{
+	axis_edit = Y
+	rig_face_set("Eyes", e_value.POS_Y, value, add)
+}
 
-	dy += 24
-	draw_button_text("Neutral", dx, dy, action_rig_face_preset, 0)
-	draw_button_text("Angry", dx + dw / 3, dy, action_rig_face_preset, 1)
-	draw_button_text("Happy", dx + dw * 2 / 3, dy, action_rig_face_preset, 2)
-	dy += 24
-	draw_button_text("Surprised", dx, dy, action_rig_face_preset, 3)
-	draw_button_text("Sad", dx + dw / 3, dy, action_rig_face_preset, 4)
-	var bone;
-	bone = rig_find_bone(roottrack, "Face Panel")
-	if (bone != null)
+function action_ice_bendleft(value, add)
+{
+	axis_edit = Y
+	rig_face_set("Left Eyebrow Bend", e_value.POS_Y, value, add)
+}
+
+function action_ice_bendright(value, add)
+{
+	axis_edit = Y
+	rig_face_set("Right Eyebrow Bend", e_value.POS_Y, value, add)
+}
+
+function action_ice_tongue(value, add)
+{
+	axis_edit = Y
+	rig_face_set("Tongue Bendy Tail", e_value.POS_Y, value, add)
+}
+
+function action_ice_torso(value, add)
+{
+	axis_edit = X
+	rig_face_set("Body Top Bend", e_value.ROT_X, value, add)
+}
+
+function action_ice_side(value, add)
+{
+	axis_edit = Z
+	rig_face_set("Body Top Bend", e_value.ROT_Z, value, add)
+}
+
+function action_ice_twist(value, add)
+{
+	axis_edit = Y
+	rig_face_set("Body Top Bend", e_value.ROT_Y, value, add)
+}
+
+function action_ice_hip(value, add)
+{
+	axis_edit = Y
+	rig_face_set("Hip", e_value.ROT_Y, value, add)
+}
+
+function action_ice_upperlid(value, add)
+{
+	axis_edit = Y
+	rig_face_set("Eyelid Upper Control", e_value.POS_Y, value, add)
+}
+
+function action_ice_lowerlid(value, add)
+{
+	axis_edit = Y
+	rig_face_set("Eyelid Lower Control", e_value.POS_Y, value, add)
+}
+
+function action_ice_page(page)
+{
+	app.frame_editor.ice_panel.ice_page = page
+}
+
+function ice_section(key)
+{
+	tab_control_switch()
+	draw_button_collapse(key, collapse_map[?key], null, true, key)
+	tab_next()
+	return collapse_map[?key]
+}
+
+function action_ice_detail(level)
+{
+	var roottrack = rig_root_for(tl_edit)
+	if (roottrack != null && roottrack.rig_details != level)
+		action_rig_details(0)
+}
+
+function action_ice_eye(style)
+{
+	axis_edit = Z
+	rig_face_set("Face Panel", e_value.POS_Z, style, false)
+}
+
+function action_ice_lash(style)
+{
+	axis_edit = Z
+	rig_face_set("Left Eye Blink", e_value.POS_Z, style, false)
+}
+
+function ice_select_button(roottrack, bonename, caption)
+{
+	var bone = rig_find_bone(roottrack, bonename)
+	if (bone != null && !bone.lock && !bone.hide)
+		togglebutton_add(caption, null, bone, bone = tl_edit, action_tl_select_single)
+}
+
+function ice_limb(roottrack, prefix, caption)
+{
+	var target = rig_find_bone(roottrack, prefix + " IK")
+	if (target = null || target.rig_solver < 0)
+		return 0
+	var mode = target.rig_solver
+	var useik = mode = 2 || (mode = 0 && target.rig_ik_default)
+	var stretch = target.rig_stretch > 0
+	tab_control_togglebutton()
+	togglebutton_add("icauto", null, [target, 0], mode = 0, action_ice_limb)
+	togglebutton_add("icfk", null, [target, 1], mode = 1, action_ice_limb)
+	togglebutton_add("icik", null, [target, 2], mode = 2, action_ice_limb)
+	draw_togglebutton(caption, dx, dy)
+	tab_next()
+	tab_control(ui_large_height)
+	if (useik)
 	{
-		dy += 24
-		draw_button_text("Eyes: " + rig_face_eye_name(round(bone.value[e_value.POS_Z])), dx, dy, action_rig_face_eye_style, 0)
+		ice_select_button(roottrack, prefix + " IK", "ictarget")
+		ice_select_button(roottrack, prefix + " IK Pole", "icpole")
+	}
+	else
+	{
+		ice_select_button(roottrack, prefix + " Upper FK", "icupper")
+		ice_select_button(roottrack, prefix + " Lower FK", "iclower")
+	}
+	draw_togglebutton(caption + "/pose", dx, dy, true, false)
+	tab_next()
+	tab_control_switch()
+	if (draw_switch(caption + "stretch", dx, dy, stretch, null))
+		action_rig_stretch(0, target)
+	tab_next()
+}
+
+function action_ice_limb(choice)
+{
+	action_rig_mode(choice[1], choice[0])
+}
+
+function ice_workflow(roottrack)
+{
+	tab_control_togglebutton()
+	togglebutton_add("icbasic", null, false, !roottrack.rig_details, action_ice_detail)
+	togglebutton_add("icall", null, true, roottrack.rig_details, action_ice_detail)
+	draw_togglebutton("icbones", dx, dy)
+	tab_next()
+	if (ice_section("icarms"))
+	{
+		ice_limb(roottrack, "Left Arm", "icarmleft")
+		ice_limb(roottrack, "Right Arm", "icarmright")
+		tab_control(ui_large_height)
+		ice_select_button(roottrack, "Left Fingers Main", "iclefthand")
+		ice_select_button(roottrack, "Right Fingers Main", "icrighthand")
+		if (array_length(togglebutton_group) > 0)
+		{
+			draw_togglebutton("icfingers", dx, dy, true, false)
+			tab_next()
+		}
+	}
+	if (ice_section("iclegs"))
+	{
+		ice_limb(roottrack, "Left Leg", "iclegleft")
+		ice_limb(roottrack, "Right Leg", "iclegright")
+	}
+	if (ice_section("icbody"))
+	{
+		tab_control(ui_large_height)
+		ice_select_button(roottrack, "Body Top Bend", "icbend")
+		ice_select_button(roottrack, "Waist", "icwaist")
+		ice_select_button(roottrack, "Head", "ichead")
+		draw_togglebutton("icpose", dx, dy, true, false)
+		tab_next()
+		var bone
+		bone = rig_find_bone(roottrack, "Body Top Bend")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("ictorso", dx, dy, dw, bone.value[e_value.ROT_X], -90, 90, 0, 1, tab.ice_panel.tbx_ictorso, action_ice_torso)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Body Top Bend")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("icside", dx, dy, dw, bone.value[e_value.ROT_Z], -90, 90, 0, 1, tab.ice_panel.tbx_icside, action_ice_side)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Body Top Bend")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("ictwist", dx, dy, dw, bone.value[e_value.ROT_Y], -90, 90, 0, 1, tab.ice_panel.tbx_ictwist, action_ice_twist)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Hip")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("ichip", dx, dy, dw, bone.value[e_value.ROT_Y], -90, 90, 0, 1, tab.ice_panel.tbx_ichip, action_ice_hip)
+			tab_next()
+		}
+	}
+	tab_control(ui_large_height)
+	if (tl_edit.rig_index >= 0)
+		togglebutton_add("icresetbone", null, false, false, action_rig_reset)
+	togglebutton_add("icreset", null, true, false, action_rig_reset)
+	draw_togglebutton("icresetbuttons", dx, dy, true, false)
+	tab_next()
+}
+
+function ice_style(roottrack)
+{
+	var bone = rig_find_bone(roottrack, "Face Panel")
+	if (bone != null && ice_section("iclook"))
+	{
+		tab_control(ui_large_height * 4)
+		for (var i = 0; i < 7; i++)
+			togglebutton_add("iceye" + string(i), null, i, round(bone.value[e_value.POS_Z]) = i, action_ice_eye, Z, rig_face_eye_name(i))
+		draw_togglebutton("iclook", dx, dy, true, false)
+		tab_next()
 	}
 	bone = rig_find_bone(roottrack, "Left Eye Blink")
-	if (bone != null)
+	if (bone != null && ice_section("iclashes"))
 	{
-		dy += 24
-		draw_button_text("Lashes: " + rig_face_lash_name(round(bone.value[e_value.POS_Z])), dx, dy, action_rig_face_lash_style, 0)
-	}
-	dy += 8
-	bone = rig_find_bone(roottrack, "Mouth Control")
-	if (bone != null)
-	{
-		tab_control_meter()
-		draw_meter("rigfacemouth_open", dx, dy, dw, bone.value[e_value.POS_Y], -4.8, 3.2, 0, 0.1, tab.transform.tbx_face_mouth_open, action_rig_face_mouth_open)
+		tab_control(ui_large_height * 3)
+		for (var i = 0; i < 5; i++)
+			togglebutton_add("iclash" + string(i), null, i, round(bone.value[e_value.POS_Z]) = i, action_ice_lash, Z, rig_face_lash_name(i))
+		draw_togglebutton("iclashes", dx, dy, true, false)
 		tab_next()
 	}
-	bone = rig_find_bone(roottrack, "Mouth Control")
-	if (bone != null)
+	if (ice_section("icskin"))
 	{
-		tab_control_meter()
-		draw_meter("rigfacemouth_wide", dx, dy, dw, bone.value[e_value.POS_X], -6.4, 6.4, 0, 0.1, tab.transform.tbx_face_mouth_wide, action_rig_face_mouth_wide)
-		tab_next()
-	}
-	bone = rig_find_bone(roottrack, "Mouth Left")
-	if (bone != null)
-	{
-		tab_control_meter()
-		draw_meter("rigfacecorner_left", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.transform.tbx_face_corner_left, action_rig_face_corner_left)
-		tab_next()
-	}
-	bone = rig_find_bone(roottrack, "Mouth Right")
-	if (bone != null)
-	{
-		tab_control_meter()
-		draw_meter("rigfacecorner_right", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.transform.tbx_face_corner_right, action_rig_face_corner_right)
-		tab_next()
-	}
-	bone = rig_find_bone(roottrack, "Teeth Upper M")
-	if (bone != null)
-	{
-		tab_control_meter()
-		draw_meter("rigfaceteeth_upper", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.transform.tbx_face_teeth_upper, action_rig_face_teeth_upper)
-		tab_next()
-	}
-	bone = rig_find_bone(roottrack, "Teeth Lower M")
-	if (bone != null)
-	{
-		tab_control_meter()
-		draw_meter("rigfaceteeth_lower", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.transform.tbx_face_teeth_lower, action_rig_face_teeth_lower)
-		tab_next()
-	}
-	bone = rig_find_bone(roottrack, "Left Eye Blink")
-	if (bone != null)
-	{
-		tab_control_meter()
-		draw_meter("rigfaceblink_left", dx, dy, dw, -bone.value[e_value.POS_Y], -3.2, 3.2, 0, 0.1, tab.transform.tbx_face_blink_left, action_rig_face_blink_left)
-		tab_next()
-	}
-	bone = rig_find_bone(roottrack, "Right Eye Blink")
-	if (bone != null)
-	{
-		tab_control_meter()
-		draw_meter("rigfaceblink_right", dx, dy, dw, -bone.value[e_value.POS_Y], -3.2, 3.2, 0, 0.1, tab.transform.tbx_face_blink_right, action_rig_face_blink_right)
-		tab_next()
-	}
-	bone = rig_find_bone(roottrack, "Eyebrows")
-	if (bone != null)
-	{
-		tab_control_meter()
-		draw_meter("rigfacebrow_height", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.transform.tbx_face_brow_height, action_rig_face_brow_height)
-		tab_next()
-	}
-	bone = rig_find_bone(roottrack, "Left Eyebrow")
-	if (bone != null)
-	{
-		tab_control_meter()
-		draw_meter("rigfacebrow_left", dx, dy, dw, -bone.value[e_value.ROT_Z], -30, 30, 0, 0.1, tab.transform.tbx_face_brow_left, action_rig_face_brow_left)
-		tab_next()
-	}
-	bone = rig_find_bone(roottrack, "Right Eyebrow")
-	if (bone != null)
-	{
-		tab_control_meter()
-		draw_meter("rigfacebrow_right", dx, dy, dw, bone.value[e_value.ROT_Z], -30, 30, 0, 0.1, tab.transform.tbx_face_brow_right, action_rig_face_brow_right)
-		tab_next()
+		frame_editor_inline_begin(tl_edit, roottrack)
+		tab_frame_editor_texture()
+		frame_editor_inline_end()
 	}
 }
+
+function tab_frame_editor_ice_cube()
+{
+	if (tl_edit = null || frame_inline_target != null)
+		return 0
+	var roottrack = rig_root_for(tl_edit)
+	if (roottrack = null)
+		return 0
+	var page = tab.ice_panel.ice_page
+	tab_control(ui_large_height)
+	togglebutton_add("icworkflow", null, 0, page = 0, action_ice_page)
+	togglebutton_add("icface", null, 1, page = 1, action_ice_page)
+	togglebutton_add("icstyle", null, 2, page = 2, action_ice_page)
+	draw_togglebutton("icpages", dx, dy, true, false)
+	tab_next()
+	if (page = 0)
+		ice_workflow(roottrack)
+	else if (page = 1)
+		tab_frame_editor_face()
+	else
+		ice_style(roottrack)
+}
+
+function tab_frame_editor_face()
+{
+	var roottrack = rig_root_for(tl_edit)
+	var bone
+	if (ice_section("icpresets"))
+	{
+		tab_control(ui_large_height * 3)
+		togglebutton_add("icneutral", null, 0, false, action_rig_face_preset)
+		togglebutton_add("icangry", null, 1, false, action_rig_face_preset)
+		togglebutton_add("ichappy", null, 2, false, action_rig_face_preset)
+		togglebutton_add("icsurprised", null, 3, false, action_rig_face_preset)
+		togglebutton_add("icsad", null, 4, false, action_rig_face_preset)
+		draw_togglebutton("icpresetbuttons", dx, dy, true, false)
+		tab_next()
+	}
+	if (ice_section("iceyes"))
+	{
+		bone = rig_find_bone(roottrack, "Eyes")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("iclookx", dx, dy, dw, bone.value[e_value.POS_X], -2, 2, 0, 0.1, tab.ice_panel.tbx_iclookx, action_ice_lookx)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Eyes")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("iclooky", dx, dy, dw, bone.value[e_value.POS_Y], -2, 2, 0, 0.1, tab.ice_panel.tbx_iclooky, action_ice_looky)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Left Eye Blink")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfaceblink_left", dx, dy, dw, -bone.value[e_value.POS_Y], -3.2, 3.2, 0, 0.1, tab.ice_panel.tbx_face_blink_left, action_rig_face_blink_left)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Right Eye Blink")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfaceblink_right", dx, dy, dw, -bone.value[e_value.POS_Y], -3.2, 3.2, 0, 0.1, tab.ice_panel.tbx_face_blink_right, action_rig_face_blink_right)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Eyelid Upper Control")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("icupperlid", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.ice_panel.tbx_icupperlid, action_ice_upperlid)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Eyelid Lower Control")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("iclowerlid", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.ice_panel.tbx_iclowerlid, action_ice_lowerlid)
+			tab_next()
+		}
+	}
+	if (ice_section("icbrows"))
+	{
+		bone = rig_find_bone(roottrack, "Eyebrows")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfacebrow_height", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.ice_panel.tbx_face_brow_height, action_rig_face_brow_height)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Left Eyebrow")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfacebrow_left", dx, dy, dw, -bone.value[e_value.ROT_Z], -30, 30, 0, 0.1, tab.ice_panel.tbx_face_brow_left, action_rig_face_brow_left)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Right Eyebrow")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfacebrow_right", dx, dy, dw, bone.value[e_value.ROT_Z], -30, 30, 0, 0.1, tab.ice_panel.tbx_face_brow_right, action_rig_face_brow_right)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Left Eyebrow Bend")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("icbendleft", dx, dy, dw, bone.value[e_value.POS_Y], -1.92, 1.92, 0, 0.1, tab.ice_panel.tbx_icbendleft, action_ice_bendleft)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Right Eyebrow Bend")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("icbendright", dx, dy, dw, bone.value[e_value.POS_Y], -1.92, 1.92, 0, 0.1, tab.ice_panel.tbx_icbendright, action_ice_bendright)
+			tab_next()
+		}
+	}
+	if (ice_section("icmouth"))
+	{
+		bone = rig_find_bone(roottrack, "Mouth Control")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfacemouth_open", dx, dy, dw, bone.value[e_value.POS_Y], -4.8, 3.2, 0, 0.1, tab.ice_panel.tbx_face_mouth_open, action_rig_face_mouth_open)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Mouth Control")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfacemouth_wide", dx, dy, dw, bone.value[e_value.POS_X], -6.4, 6.4, 0, 0.1, tab.ice_panel.tbx_face_mouth_wide, action_rig_face_mouth_wide)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Mouth Left")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfacecorner_left", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.ice_panel.tbx_face_corner_left, action_rig_face_corner_left)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Mouth Right")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfacecorner_right", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.ice_panel.tbx_face_corner_right, action_rig_face_corner_right)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Teeth Upper M")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfaceteeth_upper", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.ice_panel.tbx_face_teeth_upper, action_rig_face_teeth_upper)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Teeth Lower M")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("rigfaceteeth_lower", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.ice_panel.tbx_face_teeth_lower, action_rig_face_teeth_lower)
+			tab_next()
+		}
+		bone = rig_find_bone(roottrack, "Tongue Bendy Tail")
+		if (bone != null)
+		{
+			tab_control_meter()
+			draw_meter("ictongue", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.ice_panel.tbx_ictongue, action_ice_tongue)
+			tab_next()
+		}
+	}
+}
+
 
 function tab_frame_editor_transform()
 {
@@ -440,7 +726,7 @@ function tab_frame_editor_transform()
 			draw_button_text("Reset bones", dx, dy, action_rig_reset, false)
 		draw_button_text("Reset rig", dx + dw / 2, dy, action_rig_reset, true)
 		var rigowner = rig_root_for(tl_edit);
-        if (tl_edit.rig_tool > 0 && rigowner != null)
+        if (tl_edit.rig_tool > 0 && rigowner != null && !tab.ice_panel.enabled)
         {
             dy += 24
             draw_button_text(rigowner.rig_details ? "Controls: All" : "Controls: Basic", dx, dy, action_rig_details, false)
@@ -471,7 +757,6 @@ function tab_frame_editor_transform()
 			var stretchname = mode_track.rig_stretch < 0 ? "Auto" : (mode_track.rig_stretch ? "On" : "Off")
 			draw_button_text("IK stretch: " + stretchname, dx, dy, action_rig_stretch, 0)
 		}
-		tab_frame_editor_face()
 		dy += 6
 	}
 

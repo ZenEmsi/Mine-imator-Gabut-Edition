@@ -735,12 +735,23 @@ function app_startup_interface_tabs()
 	frame_editor = new_tab(setting_frame_editor_location, false)
 	with (frame_editor)
 	{
-		// Transform
-		transform = tab_add_category("frame_editor/transform", icons.TRANSFORM_SMALL, tab_frame_editor_transform, false)
-		with (transform)
+		ice_panel = tab_add_category("icecube", icons.BLOCK_SMALL, tab_frame_editor_ice_cube, true)
+		with (ice_panel)
 		{
+			enabled = false
+			ice_page = 0
+			tbx_iclookx = new_textbox_ndecimals()
+			tbx_iclooky = new_textbox_ndecimals()
+			tbx_icbendleft = new_textbox_ndecimals()
+			tbx_icbendright = new_textbox_ndecimals()
+			tbx_ictongue = new_textbox_ndecimals()
+			tbx_ictorso = new_textbox_ndecimals()
+			tbx_icside = new_textbox_ndecimals()
+			tbx_ictwist = new_textbox_ndecimals()
+			tbx_ichip = new_textbox_ndecimals()
+			tbx_icupperlid = new_textbox_ndecimals()
+			tbx_iclowerlid = new_textbox_ndecimals()
 			// Blender rig face
-			show_face = true
 			tbx_face_mouth_open = new_textbox_ndecimals()
 			tbx_face_mouth_wide = new_textbox_ndecimals()
 			tbx_face_corner_left = new_textbox_ndecimals()
@@ -752,7 +763,12 @@ function app_startup_interface_tabs()
 			tbx_face_brow_height = new_textbox_ndecimals()
 			tbx_face_brow_left = new_textbox_ndecimals()
 			tbx_face_brow_right = new_textbox_ndecimals()
+		}
 
+		// Transform
+		transform = tab_add_category("frame_editor/transform", icons.TRANSFORM_SMALL, tab_frame_editor_transform, false)
+		with (transform)
+		{
 			// Position
 			tbx_pos_x = new_textbox_ndecimals()
 			tbx_pos_y = new_textbox_ndecimals()
