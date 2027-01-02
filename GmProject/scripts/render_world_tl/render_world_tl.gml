@@ -64,6 +64,7 @@ function rig_update_poses(hastargets)
 	with (obj_timeline)
 		if (rig_index = -1 && blender_begin(id, rig_skin, rig_metadata))
 		{
+			blender_extrude(id, rig_extrude)
 			rig_collect_pose(id)
 			if (blender_evaluate(id, matrix) && (rig_follow_pose(id) || hastargets))
 				moved = true
@@ -86,25 +87,41 @@ function rig_material_image(asset)
 	return imageid != null ? imageid : spr_shape
 }
 
+// The head above an Ice Cube is only there to work with. It goes away with the
+// overlays of the view and never shows up in exports or shadows
+function rig_guides_visible()
+{
+	if (render_active != null || render_view_current = null || !render_view_current.gizmos || !app.setting_overlay_view_shapes)
+		return false
+	return render_mode != e_render_mode.SELECT && render_mode != e_render_mode.PLACE_SELECT && render_mode != e_render_mode.PLACE_PARENT &&
+		render_mode != e_render_mode.PREVIEW && render_mode != e_render_mode.HIGH_LIGHT_SUN_DEPTH &&
+		render_mode != e_render_mode.HIGH_LIGHT_SPOT_DEPTH && render_mode != e_render_mode.HIGH_LIGHT_POINT_DEPTH
+}
+
 function rig_render_shape(textures)
 {
 	if (rig_index = -1)
 	{
 		if (render_mode != e_render_mode.CLICK && blender_begin(id, rig_skin, rig_metadata))
 		{
+			blender_extrude(id, rig_extrude)
 			rig_collect_pose(id)
 			matrix_set(matrix_world, matrix)
 			if (is_array(rig_material_textures) && array_length(rig_material_textures) > 0)
 			{
 				var override_texture = textures[e_texture_channel.DIFFUSE]
+				var guides = rig_guides_visible()
 				for (var material = 0; material < array_length(rig_material_textures); material++)
 				{
 					var texture_object = save_id_find(rig_material_textures[material])
 					var source_texture = rig_material_image(texture_object)
 					var material_buffer = blender_buffer(id, matrix, material)
+					var guide_buffer = guides ? blender_buffer(id, matrix, -1 - material) : 0
+					var skin_texture = override_texture != spr_shape && blender_skin_material(id, material) ? override_texture : source_texture
 					if (material_buffer != 0)
-						render_world_shape(temp.type, material_buffer, false,
-							[ override_texture != spr_shape && blender_skin_material(id, material) ? override_texture : source_texture, 0, 0 ])
+						render_world_shape(temp.type, material_buffer, false, [ skin_texture, 0, 0 ])
+					if (guide_buffer != 0)
+						render_world_shape(temp.type, guide_buffer, false, [ skin_texture, 0, 0 ])
 				}
 			}
 			else

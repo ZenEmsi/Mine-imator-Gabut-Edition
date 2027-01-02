@@ -588,6 +588,58 @@ void blender_value(IntType id, IntType index, RealType value)
     if (skin.mesh.setProperty(int(index),value)) skin.dirty=true;
 }
 
+// Extruded skin pixels of an Ice Cube head, in the text that projects store
+void blender_extrude(IntType id, StringType pixels)
+{
+    auto it=skins.find(id);
+    if (it!=skins.end() && it->second.mesh.setPixels(pixels.QStr())) it->second.dirty=true;
+}
+
+// Material that the extruded pixels of a rig are drawn with, or -1
+IntType blender_extrude_material(IntType id)
+{
+    auto it=skins.find(id);
+    return it==skins.end() ? IntType(-1) : IntType(it->second.mesh.pixelMaterial());
+}
+
+// Depth of a pixel in skin pixels (0), 0 when it is flat, or its part (1)
+RealType blender_extrude_get(StringType pixels, IntType pixel, IntType what)
+{
+    const auto& state=BlenderExtrude::known(pixels.QStr());
+    return what ? state.parts.value(int(pixel),0) : state.depth(int(pixel));
+}
+
+// Angle (0) and fixed edge (1) of a part, or whether it exists (2)
+RealType blender_extrude_bend(StringType pixels, IntType part, IntType what)
+{
+    const auto& bends=BlenderExtrude::known(pixels.QStr()).bends;
+    const auto bend=bends.value(int(part));
+    return what==0 ? bend.angle : what==1 ? bend.from : bends.contains(int(part));
+}
+
+// Move a pixel to a part, 0 takes it out. Flat pixels get the given depth
+StringType blender_extrude_assign(StringType pixels, IntType pixel, IntType part, RealType depth)
+{
+    return BlenderExtrude::assigned(pixels.QStr(),int(pixel),int(part),float(depth));
+}
+
+// Change what blender_extrude_bend returns. 2 dissolves the part
+StringType blender_extrude_set_bend(StringType pixels, IntType part, IntType what, RealType value)
+{
+    return BlenderExtrude::bent(pixels.QStr(),int(part),int(what),float(value));
+}
+
+StringType blender_extrude_set(StringType pixels, IntType pixel, RealType depth)
+{
+    return BlenderExtrude::changed(pixels.QStr(),int(pixel),float(depth));
+}
+
+// Give everything that stands out on a layer the same depth, 0 removes it
+StringType blender_extrude_all(StringType pixels, IntType layer, RealType depth)
+{
+    return BlenderExtrude::changedAll(pixels.QStr(),int(layer),float(depth));
+}
+
 BoolType blender_shown(IntType id, IntType index)
 {
     auto it=skins.find(id);

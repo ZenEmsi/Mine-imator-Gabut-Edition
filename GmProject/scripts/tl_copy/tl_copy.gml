@@ -26,6 +26,7 @@ function tl_copy(to)
 		to.rig_skin = rig_skin
 		to.rig_metadata = rig_metadata
 		to.rig_material_textures = array_copy_1d(rig_material_textures)
+		to.rig_extrude = rig_extrude
 		to.rig_bind = rig_bind
 		to.rig_arm_bind = rig_arm_bind
 		to.rig_arm_rest = rig_arm_rest

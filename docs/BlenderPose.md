@@ -14,6 +14,18 @@ rig_skin and rig_metadata are base64 text. Data starting with MIZ1 is followed b
 
 BlenderSkin.hpp merges equal triangle corners when a rig is loaded. Each material remembers the bones, spine sections, facial shapes and styles it depends on and is only rebuilt when one of them changes relative to the rig. Moving the rig as a whole rebuilds nothing.
 
+## Extruded skin pixels
+
+Ice Cube has two meshes parked above its head, Head Extrude and Hat Layer Extrude, with one square per skin pixel. BlenderExtrude.hpp uses them to let pixels of the head or hat stand out as boxes that follow the head. Projects store them as rig_extrude on the rig, "number:depth" pairs with number layer*512+row*32+column of the head part of the skin and the depth in skin pixels. Earlier imports work too.
+
+Neighbouring pixels share their edges, also across two or three sides of the head, so hair drawn around the head is one closed shell. Different depths meet with a step.
+
+A pixel can belong to a part, "number:depth:part", such as a lock of hair. "b<part>:angle:edge" rolls the part outwards along an arc that starts at the edge it stays attached at (0 top, 1 bottom, 2 left, 3 right) and reaches the angle at its other end. Parts are not keyframed.
+
+BlenderExtrude::sheets turns the parts of a layer into a grid with four places per pixel. Pixels next to each other hand over between their centers, and the sides of the head follow each other near their common edge, so extruded pixels stay connected however they bend. Flat pixels are not pulled along. Hat pixels that leave the head are hidden on the head itself. The boxes are only made again when the pixels or body settings change.
+
+blender_buffer returns the boxes for the material of such a mesh, and the copy above the head for -1 minus that material. The copy is only drawn in views with their overlays on, never in exports or shadows.
+
 ## Control lines
 
 An Ice Cube rig has about 2700 control lines. blender_wire projects and draws all lines of a control at once. BlenderWire.hpp keeps them between redraws. Changing culling or other render state between lines submits every line on its own, which costs far more than the lines themselves.

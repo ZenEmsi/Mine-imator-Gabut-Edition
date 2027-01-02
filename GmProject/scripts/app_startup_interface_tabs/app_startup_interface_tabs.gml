@@ -748,6 +748,14 @@ function app_startup_interface_tabs()
 		{
 			enabled = false
 			ice_page = 0
+			extrude_layer = 1
+			extrude_side = 0
+			extrude_width = 1
+			extrude_paint = null
+			extrude_bending = false
+			extrude_part = 1
+			tbx_icextrudewidth = new_textbox_ndecimals()
+			tbx_icbendangle = new_textbox_ndecimals()
 			tbx_iclookx = new_textbox_ndecimals()
 			tbx_iclooky = new_textbox_ndecimals()
 			tbx_icbendleft = new_textbox_ndecimals()

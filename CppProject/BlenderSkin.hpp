@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BlenderControls.hpp"
+#include "BlenderExtrude.hpp"
 #include "BlenderMesh.hpp"
 #include <QByteArray>
 #include <QDataStream>
@@ -26,7 +27,7 @@ struct BlenderSkin
 
         struct Point { V position; int first, count, shape, shapes, anchor; };
         struct Node { V normal; float u, v; int point, morph, morphs, plane; };
-        struct Triangle { quint32 node[3]; int lash; };
+        struct Triangle { quint32 node[3]; int lash, pixel; };
         QVector<Point> points;
         QVector<Node> nodes;
         QVector<Triangle> triangles;
@@ -34,6 +35,12 @@ struct BlenderSkin
         QVector<float> state;       // Values of the above at the last rebuild
         bool teeth=false, tongue=false, eyes=false, lashes=false, head=false, torso=false;
         int lash=-1;
+        bool hat=false;             // Flat pixels make room for those that bend away
+        int version=-1;             // Extruded pixels that the triangles were chosen for
+        int layer=-1;               // Layer of extruded skin pixels instead of a mesh
+        bool guide=false;           // Copy of that layer above the head, to work with
+        QVector<Vertex> resting;    // Extruded pixels before the head moves them
+        QVector<float> boxes;       // Body settings that those were made for
         struct Piece { int mesh; QVector<int> nodes; QVector<quint32> indices; };
         QVector<Piece> pieces;      // Parts of a MIR3 rig that use this material
     };
@@ -44,6 +51,7 @@ struct BlenderSkin
     QVector<Mat> bind;
     QVector<Group> groups;
     QSet<int> skinGroups, teethGroups, tongueGroups;
+    BlenderExtrude extrude;
     bool valid=false;
 
     static constexpr int maxBytes=256*1024*1024;
@@ -82,7 +90,9 @@ struct BlenderSkin
         controls.load(profile,bind);
         findParts(doc["meshes"].toArray(),profile);
         loadAnchors(profile["anchors"].toObject());
+        findPixels(doc["meshes"].toArray());
         build();
+        buildPixels();
         // Only the shared vertices are needed from here on
         corners=QVector<Corner>();
         anchorCorners.clear();
@@ -112,6 +122,19 @@ struct BlenderSkin
         for (int i=0; i<palette.size(); ++i) normals[i]=palette[i].normalMatrix();
         for (int i : rebuilt) deform(groups[i]);
         return rebuilt;
+    }
+
+    int pixelMaterial() const { return pixelGroups[0]; }
+
+    // Extruded skin pixels as stored in projects. Returns whether they are new
+    bool setPixels(const QString& text)
+    {
+        if (text==pixelText) return false;
+        pixelText=text;
+        extruded=BlenderExtrude::parse(text);
+        hatLoose=extrude.sheets(1,extruded).loose;
+        ++pixelVersion;
+        return !extrude.pixels.isEmpty();
     }
 
     // --------------------------------------------- rigs with their own controls
@@ -247,6 +270,13 @@ private:
     QVector<Blend> blends;
     QVector<float> state;
     BlenderControls::MouthBounds teethBounds;
+    QString pixelText;
+    BlenderExtrude::State extruded;
+    QVector<bool> hatLoose; // Hat pixels that bend away from the head
+    QHash<int,int> hatTriangles; // Pixels that the triangles of the hat show
+    int pixelVersion=0;
+    int pixelGroups[2]={-1,-1}; // Materials of both layers
+    QHash<int,QVector<Change>> pixelChanges; // What moves the corners of the hat
 
     const BlenderControls::MorphGrid& grid(int i) const
     {
@@ -348,6 +378,95 @@ private:
         }
     }
 
+    // Ice Cube keeps a copy of the head and the hat above the head, with a
+    // square for every pixel of the skin that can be extruded
+    void findPixels(const QJsonArray& meshes)
+    {
+        if (controls.head<0) return;
+        QVector<BlenderExtrude::Corner> found[3];
+        int start=0, groupsFound[2]={-1,-1};
+        for (auto value : meshes) {
+            const auto mesh=value.toObject();
+            const int end=start+mesh["triangles"].toInt()*3;
+            const int kind=QStringList({"Head Extrude","Hat Layer Extrude","Hat Layer"}).indexOf(mesh["name"].toString());
+            for (int i=start; kind>=0 && i<qMin(end,corners.size()); ++i)
+                found[kind].append({corners[i].position,corners[i].normal,corners[i].u,corners[i].v,i});
+            if (kind>=0 && kind<2) groupsFound[kind]=mesh["materials"].toArray()[0].toObject()["group"].toInt(-1);
+            start=end;
+        }
+        extrude.load(found[0],found[1],found[2]);
+        for (int layer=0; layer<2 && !extrude.pixels.isEmpty(); ++layer) pixelGroups[layer]=groupsFound[layer];
+        for (int number=BlenderExtrude::layerSize; number<extrude.pixels.size(); ++number)
+            for (int corner : extrude.pixels[number].triangles) hatTriangles.insert(corner,number);
+        for (const auto& pixel : qAsConst(extrude.pixels))
+            for (int corner : pixel.source) {
+                if (corner<0 || pixelChanges.contains(corner)) continue;
+                QVector<Change> list;
+                for (int k=0; k<controls.shapes.size(); ++k) {
+                    const auto& shape=controls.shapes[k];
+                    const auto slot=shape.corners.constFind(corner);
+                    if (slot!=shape.corners.constEnd()) list.append(Change{k,shape.offsets[slot.value()]});
+                }
+                pixelChanges.insert(corner,list);
+            }
+    }
+
+    // The copies become a group of their own, only shown while working
+    void buildPixels()
+    {
+        for (int layer=0; layer<2 && !extrude.pixels.isEmpty(); ++layer)
+            for (int i=0, count=groups.size(); i<count; ++i) {
+                if (groups[i].material!=pixelGroups[layer]) continue;
+                Group group;
+                group.material=groups[i].material;
+                group.layer=layer;
+                group.head=true;
+                group.bones.append(controls.head);
+                for (int k=0; k<controls.shapes.size(); ++k) group.shapes.append(k);
+                groups[i]=group;
+                group.material=-1-group.material;
+                group.guide=true;
+                groups.append(group);
+            }
+    }
+
+    bool bentAway(int pixel) const
+    {
+        return !hatLoose.isEmpty() && hatLoose[pixel%BlenderExtrude::layerSize];
+    }
+
+    void deformPixels(Group& group)
+    {
+        // Only the head moves most of the time, the boxes on it stay the same
+        QVector<float> shapes{float(pixelVersion)};
+        for (const auto& shape : qAsConst(controls.shapes)) shapes.append(shape.value);
+        if (group.boxes!=shapes) {
+            group.boxes=shapes;
+            group.resting.clear();
+            group.indices.clear();
+            extrude.build(group.layer,extruded,group.guide,[&](int corner) {
+                V move;
+                const auto changed=pixelChanges.constFind(corner);
+                if (changed!=pixelChanges.constEnd())
+                    for (const Change& change : changed.value()) move+=change.offset*controls.shapes[change.shape].value;
+                return move;
+            },[&](const V& position, const V& facing, const QVector2D& uv) {
+                group.indices.append(quint32(group.resting.size()));
+                group.resting.append(Vertex{position,facing,uv.x(),uv.y()});
+            });
+        }
+        group.vertices=group.resting;
+        const Mat& head=palette[controls.head];
+        const QMatrix3x3 normal=normals[controls.head];
+        const float* n=normal.constData();
+        for (Vertex& vertex : group.vertices) {
+            const V facing=vertex.normal;
+            vertex.position=head.map(vertex.position);
+            vertex.normal=V(n[0]*facing.x()+n[3]*facing.y()+n[6]*facing.z(),n[1]*facing.x()+n[4]*facing.y()+n[7]*facing.z(),
+                            n[2]*facing.x()+n[5]*facing.y()+n[8]*facing.z()).normalized();
+        }
+    }
+
     // Merge equal corners and note what each material depends on
     void build()
     {
@@ -373,7 +492,7 @@ private:
             const int owner=order.value(corners[i].material);
             Group& group=groups[owner];
             Lookup& seen=lookup[owner];
-            Group::Triangle triangle{{0,0,0},controls.lashStyle(i)};
+            Group::Triangle triangle{{0,0,0},controls.lashStyle(i),hatTriangles.value(i,-1)};
             for (int k=0; k<3; ++k) {
                 const Corner& c=corners[i+k];
                 QByteArray key;
@@ -433,6 +552,7 @@ private:
                 triangle.node[k]=quint32(node.value());
             }
             if (triangle.lash>=0) group.lashes=true;
+            if (triangle.pixel>=0) group.hat=true;
             // A triangle without an area never shows up
             if (triangle.node[0]!=triangle.node[1] && triangle.node[1]!=triangle.node[2] && triangle.node[0]!=triangle.node[2])
                 group.triangles.append(triangle);
@@ -473,6 +593,7 @@ private:
             }
         for (int shape : qAsConst(group.shapes)) state.append(controls.shapes[shape].value);
         for (int limb : qAsConst(group.limbs)) state.append(controls.limbs[limb].crease);
+        if (group.layer>=0 || group.hat) state.append(float(pixelVersion));
         if (group.eyes) state.append(float(controls.eyeChoice.value));
         if (group.lashes) state.append(float(controls.shownLash()));
         // Unweighted materials have no dependencies but still need a first upload
@@ -486,14 +607,19 @@ private:
 
     void deform(Group& group)
     {
-        if (group.indices.isEmpty() || group.lashes) {
+        if (group.layer>=0) {
+            deformPixels(group);
+            return;
+        }
+        if (group.indices.isEmpty() || group.lashes || group.hat) {
             const int lash=controls.shownLash();
-            if (group.indices.isEmpty() || group.lash!=lash) {
+            if (group.indices.isEmpty() || group.lash!=lash || (group.hat && group.version!=pixelVersion)) {
                 group.lash=lash;
+                group.version=pixelVersion;
                 group.indices.clear();
                 group.indices.reserve(group.triangles.size()*3);
                 for (const auto& triangle : qAsConst(group.triangles))
-                    if (triangle.lash<0 || triangle.lash==lash)
+                    if ((triangle.lash<0 || triangle.lash==lash) && (triangle.pixel<0 || !bentAway(triangle.pixel)))
                         for (quint32 node : triangle.node) group.indices.append(node);
             }
             if (group.indices.isEmpty()) return;

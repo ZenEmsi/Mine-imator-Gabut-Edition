@@ -53,6 +53,7 @@ function tl_event_create()
 	rig_skin = ""
 	rig_metadata = ""
 	rig_material_textures = []
+	rig_extrude = ""
 	rig_bind = MAT_IDENTITY
     rig_arm_bind = MAT_IDENTITY
     rig_arm_rest = ""

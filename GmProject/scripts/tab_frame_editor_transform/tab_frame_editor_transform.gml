@@ -660,8 +660,330 @@ function ice_has_shapes(roottrack)
 	return false
 }
 
+/// Skin pixels of the head that stand out as boxes, see BlenderExtrude.hpp
+function action_rig_extrude(pixels = "", combine = false)
+{
+	if (history_undo || history_redo)
+	{
+		with (history_data)
+			with (save_id_find(save_var_save_id[0]))
+				rig_extrude = history_undo ? other.save_var_old_value[0] : other.save_var_new_value[0]
+		axis_edit = X
+	}
+	else
+	{
+		var roottrack = rig_root_for(tl_edit);
+		if (roottrack = null || roottrack.rig_extrude = pixels)
+			return 0
+		with (history_save_var_start(action_rig_extrude, combine))
+			history_save_var(roottrack, roottrack.rig_extrude, pixels)
+		roottrack.rig_extrude = pixels
+	}
+	render_world_changed()
+}
+
+function action_ice_extrude_layer(layer)
+{
+	app.frame_editor.ice_panel.extrude_layer = layer
+}
+
+function action_ice_extrude_side(side)
+{
+	app.frame_editor.ice_panel.extrude_side = side
+}
+
+function action_ice_extrude_width(value, add)
+{
+	var panel = app.frame_editor.ice_panel;
+	panel.extrude_width = clamp(panel.extrude_width * add + value, 0.1, 16)
+}
+
+// First pixel of a side: front, right, back, left, top and bottom
+function ice_extrude_first(layer, side)
+{
+	var columns = [8, 0, 24, 16, 8, 16];
+	return layer * 512 + (side < 4 ? 8 : 0) * 32 + columns[side]
+}
+
+function action_ice_extrude_tool(tool)
+{
+	var panel = app.frame_editor.ice_panel;
+	var roottrack = rig_root_for(tl_edit);
+	if (roottrack = null)
+		return 0
+
+	var pixels = roottrack.rig_extrude;
+	if (tool < 2)
+	{
+		// Extrude or clear the whole side
+		var first = ice_extrude_first(panel.extrude_layer, panel.extrude_side);
+		for (var row = 0; row < 8; row++)
+			for (var column = 0; column < 8; column++)
+				pixels = blender_extrude_set(pixels, first + row * 32 + column, tool = 0 ? panel.extrude_width : 0)
+	}
+	else
+		pixels = blender_extrude_all(pixels, panel.extrude_layer, tool = 2 ? panel.extrude_width : 0)
+	axis_edit = X
+	action_rig_extrude(pixels, false)
+}
+
+function ice_can_extrude(roottrack)
+{
+	return blender_begin(roottrack, roottrack.rig_skin, roottrack.rig_metadata) && blender_extrude_material(roottrack) >= 0
+}
+
+function action_ice_extrude_mode(bending)
+{
+	app.frame_editor.ice_panel.extrude_bending = bending
+}
+
+function action_ice_extrude_part(part)
+{
+	app.frame_editor.ice_panel.extrude_part = part
+}
+
+// Extruded pixels after a change of the current part, kept apart from painting
+// in the history
+function ice_extrude_bent(what, value)
+{
+	var roottrack = rig_root_for(tl_edit);
+	axis_edit = Y
+	return blender_extrude_set_bend(roottrack.rig_extrude, app.frame_editor.ice_panel.extrude_part, what, value)
+}
+
+function action_ice_bend_angle(value, add)
+{
+	var roottrack = rig_root_for(tl_edit);
+	var angle = blender_extrude_bend(roottrack.rig_extrude, app.frame_editor.ice_panel.extrude_part, 0);
+	var pixels = ice_extrude_bent(0, angle * add + value);
+
+	// Dragging makes one step per part
+	axis_edit = Z + app.frame_editor.ice_panel.extrude_part
+	action_rig_extrude(pixels, true)
+	axis_edit = X
+}
+
+function action_ice_bend_from(edge)
+{
+	action_rig_extrude(ice_extrude_bent(1, edge), false)
+}
+
+function action_ice_bend_remove(unused)
+{
+	action_rig_extrude(ice_extrude_bent(2, 0), false)
+}
+
+// Click or drag over the squares to extrude them with the current width.
+// Starting on a square that already has this width makes them flat again
+function ice_extrude_paint(roottrack, pixel)
+{
+	var panel = tab.ice_panel;
+	var depth = blender_extrude_get(roottrack.rig_extrude, pixel, 0);
+	if (mouse_left_pressed)
+	{
+		panel.extrude_paint = abs(depth - panel.extrude_width) < 0.01 ? 0 : panel.extrude_width
+		action_rig_extrude(blender_extrude_set(roottrack.rig_extrude, pixel, panel.extrude_paint), false)
+	}
+	else if (mouse_left && panel.extrude_paint != null && abs(depth - panel.extrude_paint) >= 0.01)
+		action_rig_extrude(blender_extrude_set(roottrack.rig_extrude, pixel, panel.extrude_paint), true)
+}
+
+// Click or drag over the squares to add them to the current part or to take
+// them out. A square of another part selects that part
+function ice_extrude_paint_part(roottrack, pixel)
+{
+	var panel = tab.ice_panel;
+	var part = blender_extrude_get(roottrack.rig_extrude, pixel, 1);
+	if (mouse_left_pressed)
+	{
+		if (part > 0 && part != panel.extrude_part)
+		{
+			panel.extrude_part = part
+			return 0
+		}
+		panel.extrude_paint = part > 0 ? 0 : panel.extrude_part
+		action_rig_extrude(blender_extrude_assign(roottrack.rig_extrude, pixel, panel.extrude_paint, panel.extrude_width), false)
+	}
+	else if (mouse_left && panel.extrude_paint != null && part != panel.extrude_paint && (part = 0 || part = panel.extrude_part))
+		action_rig_extrude(blender_extrude_assign(roottrack.rig_extrude, pixel, panel.extrude_paint, panel.extrude_width), true)
+}
+
+function ice_extrude_grid(roottrack, first, xx, yy, cell)
+{
+	var panel = tab.ice_panel;
+	var size = cell * 8;
+	var hovercolumn = -1, hoverrow = -1;
+	if (!mouse_left)
+		panel.extrude_paint = null
+
+	if (content_mouseon && app_mouse_box(xx, yy, size, size))
+	{
+		mouse_cursor = cr_handpoint
+		hovercolumn = clamp(floor((mouse_x - xx) / cell), 0, 7)
+		hoverrow = clamp(floor((mouse_y - yy) / cell), 0, 7)
+		axis_edit = X
+		if (panel.extrude_bending)
+			ice_extrude_paint_part(roottrack, first + hoverrow * 32 + hovercolumn)
+		else
+			ice_extrude_paint(roottrack, first + hoverrow * 32 + hovercolumn)
+	}
+
+	// Show the skin that the rig is drawn with
+	var tex;
+	var diffuseasset = roottrack.value_inherit[e_value.TEXTURE_OBJ]
+	if (diffuseasset != 0 && rig_is_skin(diffuseasset))
+		tex = rig_material_image(diffuseasset)
+	else
+		with (roottrack.temp)
+			tex = temp_get_shape_tex(temp_get_shape_texobj(diffuseasset))
+	shader_texture_surface = false
+	if (tex = spr_shape)
+	{
+		var texobj = save_id_find(roottrack.rig_material_textures[blender_extrude_material(roottrack)]);
+		if (texobj != null)
+			tex = rig_material_image(texobj)
+	}
+	var left = first mod 32 + (first >= 512 ? 32 : 0);
+	var top = (first mod 512) div 32;
+	var pixelwid = texture_width(tex) / 64;
+	var pixelhei = texture_height(tex) / 64;
+	draw_box(xx, yy, size, size, false, c_level_bottom, 1)
+	draw_texture_start()
+	draw_texture_part(tex, xx, yy, left * pixelwid, top * pixelhei, 8 * pixelwid, 8 * pixelhei, cell / pixelwid, cell / pixelhei)
+	draw_texture_done()
+
+	var prevalpha = draw_get_alpha();
+	draw_set_alpha(prevalpha * 0.35)
+	for (var i = 1; i < 8; i++)
+	{
+		draw_line_color(xx + i * cell, yy, xx + i * cell, yy + size, c_text_main, c_text_main)
+		draw_line_color(xx, yy + i * cell, xx + size, yy + i * cell, c_text_main, c_text_main)
+	}
+	draw_set_alpha(prevalpha)
+
+	draw_set_font(font_digits)
+	for (var row = 0; row < 8; row++)
+		for (var column = 0; column < 8; column++)
+		{
+			var boxx = xx + column * cell;
+			var boxy = yy + row * cell;
+			var depth = blender_extrude_get(roottrack.rig_extrude, first + row * 32 + column, 0);
+			var part = blender_extrude_get(roottrack.rig_extrude, first + row * 32 + column, 1);
+			if (depth > 0)
+			{
+				// While bending, the squares of the current part stand out
+				var strong = !panel.extrude_bending || part = panel.extrude_part;
+				draw_box(boxx, boxy, cell, cell, false, c_accent, strong ? 0.45 : 0.15)
+				draw_outline(boxx, boxy, cell, cell, 2, c_accent, strong ? 1 : 0.4, true)
+				var label = panel.extrude_bending ? (part > 0 ? string(part) : "") : string_decimals(depth);
+				if (cell >= 24 && label != "")
+					draw_label(label, boxx + cell / 2, boxy + cell / 2, fa_center, fa_middle, c_white, 1)
+			}
+			if (row = hoverrow && column = hovercolumn)
+				draw_outline(boxx, boxy, cell, cell, 2, c_text_main, 1, true)
+		}
+}
+
+// Choose a part and how it bends
+function ice_extrude_parts(roottrack)
+{
+	var panel = tab.ice_panel;
+
+	// Every part in use and a free one after them
+	var amount = 1;
+	for (var part = 1; part <= 99; part++)
+		if (blender_extrude_bend(roottrack.rig_extrude, part, 2) > 0)
+			amount = min(part + 1, 99)
+	amount = max(amount, panel.extrude_part)
+	for (var first = 1; first <= amount; first += 6)
+	{
+		// Up to six in a row
+		var last = min(first + 5, amount);
+		if (first = 1)
+			tab_control_togglebutton(1, last - first + 1)
+		else
+		{
+			tab_control(ui_large_height)
+			togglebutton_columns = last - first + 1
+		}
+		for (var part = first; part <= last; part++)
+			togglebutton_add("icextrudepart" + string(part), null, part, part = panel.extrude_part, action_ice_extrude_part, X,
+				blender_extrude_bend(roottrack.rig_extrude, part, 2) > 0 ? string(part) : "+")
+		draw_togglebutton("icextrudepart", dx, dy, true, first = 1)
+		tab_next()
+	}
+
+	if (!(blender_extrude_bend(roottrack.rig_extrude, panel.extrude_part, 2) > 0))
+		return 0
+
+	tab_control_meter()
+	draw_meter("icbendangle", dx, dy, dw, blender_extrude_bend(roottrack.rig_extrude, panel.extrude_part, 0), -180, 180, 0, 1, panel.tbx_icbendangle, action_ice_bend_angle)
+	tab_next()
+
+	var edges = ["icbendtop", "icbendbottom", "icbendleft", "icbendright"];
+	tab_control_togglebutton(2)
+	for (var i = 0; i < 4; i++)
+		togglebutton_add(edges[i], null, i, blender_extrude_bend(roottrack.rig_extrude, panel.extrude_part, 1) = i, action_ice_bend_from)
+	draw_togglebutton("icbendfrom", dx, dy)
+	tab_next()
+
+	tab_control(ui_large_height)
+	togglebutton_add("icbendremove", null, 0, false, action_ice_bend_remove)
+	draw_togglebutton("icextrudetools", dx, dy, true, false)
+	tab_next()
+}
+
+function ice_extrude(roottrack)
+{
+	var panel = tab.ice_panel;
+	tab_control_togglebutton()
+	togglebutton_add("icextrudepixels", null, false, !panel.extrude_bending, action_ice_extrude_mode)
+	togglebutton_add("icextrudebend", null, true, panel.extrude_bending, action_ice_extrude_mode)
+	draw_togglebutton("icextrudemode", dx, dy)
+	tab_next()
+
+	tab_control_togglebutton()
+	togglebutton_add("icextrudehead", null, 0, panel.extrude_layer = 0, action_ice_extrude_layer)
+	togglebutton_add("icextrudehat", null, 1, panel.extrude_layer = 1, action_ice_extrude_layer)
+	draw_togglebutton("icextrudelayer", dx, dy)
+	tab_next()
+
+	var sides = ["icextrudefront", "icextruderight", "icextrudeback", "icextrudeleft", "icextrudetop", "icextrudebottom"];
+	tab_control(ui_large_height * 3)
+	for (var i = 0; i < 6; i++)
+		togglebutton_add(sides[i], null, i, panel.extrude_side = i, action_ice_extrude_side)
+	draw_togglebutton("icextrudeside", dx, dy, true, false)
+	tab_next()
+
+	var cell = max(8, floor(min(dw, 256) / 8));
+	tab_control(cell * 8)
+	if (dy + cell * 8 >= content_y && dy <= content_y + content_height)
+		ice_extrude_grid(roottrack, ice_extrude_first(panel.extrude_layer, panel.extrude_side), dx + floor((dw - cell * 8) / 2), dy, cell)
+	tab_next()
+
+	if (panel.extrude_bending)
+	{
+		ice_extrude_parts(roottrack)
+		return 0
+	}
+
+	tab_control_meter()
+	draw_meter("icextrudewidth", dx, dy, dw, panel.extrude_width, 0.1, 8, 1, 0.1, panel.tbx_icextrudewidth, action_ice_extrude_width)
+	tab_next()
+
+	tab_control(ui_large_height * 2)
+	togglebutton_add("icextrudefill", null, 0, false, action_ice_extrude_tool)
+	togglebutton_add("icextrudeclear", null, 1, false, action_ice_extrude_tool)
+	togglebutton_add("icextrudeapply", null, 2, false, action_ice_extrude_tool)
+	togglebutton_add("icextrudereset", null, 3, false, action_ice_extrude_tool)
+	draw_togglebutton("icextrudetools", dx, dy, true, false)
+	tab_next()
+}
+
 function ice_style(roottrack)
 {
+	if (ice_can_extrude(roottrack) && ice_section("icextrude"))
+		ice_extrude(roottrack)
 	if (ice_has_shapes(roottrack) && ice_section("icshape"))
 		ice_shapes(roottrack)
 	var bone = rig_find_bone(roottrack, "Face Panel")

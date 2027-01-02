@@ -190,8 +190,158 @@ static bool wireTest()
         wire.distance(view,width,height,606,308,12)==10;
 }
 
+// Skin pixels of the head become closed boxes of the chosen depth
+static bool pixelTest()
+{
+    using Extrude=CppProject::BlenderExtrude;
+    using V=QVector3D;
+    QString text=Extrude::changed(Extrude::changed("",264,1),265,2.5f);
+    if (text!="264:1,265:2.5" || Extrude::changed(text,264,0)!="265:2.5" || Extrude::changed(text,5000,1)!=text) return false;
+    if (Extrude::changedAll(text+",776:3",0,4)!="264:4,265:4,776:3" || Extrude::changedAll(text+",776:3",0,0)!="776:3") return false;
+    if (Extrude::parse("a,1:,-4:2,9:-1,7:99").depth(7)!=16 || Extrude::parse("a,1:,-4:2,9:-1,7:99").depths.size()!=1) return false;
+    // Parts take flat pixels along and disappear with their last pixel
+    QString lock=Extrude::bent(Extrude::assigned(Extrude::assigned(text,265,3,1),297,3,1),3,0,45);
+    if (lock!="264:1,265:2.5:3,297:1:3,b3:45:0" || Extrude::write(Extrude::parse(lock))!=lock) return false;
+    if (Extrude::bent(lock,3,2,0)!="264:1,265:2.5,297:1" || Extrude::changed(Extrude::changed(lock,265,0),297,0)!="264:1") return false;
+    // A cube with the layout of a skin, 8 squares along every edge
+    auto cube=[](float half, float z, float column) {
+        struct Side { V normal, right, down; int x, y; };
+        const Side sides[]={{{0,-1,0},{1,0,0},{0,0,-1},8,8},{{0,1,0},{-1,0,0},{0,0,-1},24,8},{{-1,0,0},{0,-1,0},{0,0,-1},0,8},
+                            {{1,0,0},{0,1,0},{0,0,-1},16,8},{{0,0,1},{1,0,0},{0,-1,0},8,0},{{0,0,-1},{1,0,0},{0,1,0},16,0}};
+        QVector<Extrude::Corner> list;
+        for (const Side& s : sides)
+            for (int y=0; y<8; ++y)
+                for (int x=0; x<8; ++x)
+                    for (int k : {0,1,2,0,2,3}) {
+                        const int cx=x+(k==1 || k==2), cy=y+(k>1);
+                        list.append({V(0,0,z)+(s.normal+s.right*(cx/4.f-1)+s.down*(cy/4.f-1))*half,s.normal,(column+s.x+cx)/64.f,(s.y+cy)/64.f,-1});
+                    }
+        return list;
+    };
+    Extrude head;
+    head.load(cube(6.4f,76.8f,0),cube(7.04f,76.8f,32),cube(7.04f,44.8f,32));
+    if (head.pixels.size()!=1024 || (head.parked-V(0,0,32)).length()>.001f) return false;
+    // Row 1 of the front, two neighbours with different depths
+    const auto depths=Extrude::parse("296:1,297:2.5");
+    double volume=0;
+    V low(99,99,99), high(-99,-99,-99);
+    QVector<V> points;
+    bool outward=true;
+    head.build(0,depths,false,[](int) { return V(); },[&](const V& p, const V& normal, const QVector2D& uv) {
+        points.append(p);
+        for (int k=0; k<3; ++k) { low[k]=qMin(low[k],p[k]); high[k]=qMax(high[k],p[k]); }
+        outward=outward && std::abs(normal.length()-1)<.001f && uv.x()>=8/64.f && uv.x()<=10/64.f && uv.y()>=9/64.f && uv.y()<=10/64.f;
+    });
+    const float turn=head.pixels[296].turn;
+    for (int i=0; i<points.size(); i+=3)
+        volume+=turn*V::dotProduct(points[i]-V(0,-6.15f,44.8f),V::crossProduct(points[i+1]-V(0,-6.15f,44.8f),points[i+2]-V(0,-6.15f,44.8f)))/6;
+    // Both boxes start a quarter pixel inside and only share the wall between them
+    if (!outward || points.size()!=54) return false;
+    if (std::abs(volume-1.6*1.6*(1.6*3.5+2*.25))>.01) return false;
+    if ((low-V(-6.4f,-10.4f,48)).length()>.001f || (high-V(-3.2f,-6.15f,49.6f)).length()>.001f) return false;
+    // Everything extruded makes one closed cube, whatever side a pixel is on
+    Extrude::State state;
+    for (int i=0; i<512; ++i) if (head.pixels[i].valid) state.set(i,2);
+    auto measure=[&](double& size, V& area) {
+        QVector<V> p;
+        size=0;
+        area=V();
+        head.build(0,state,false,[](int) { return V(); },[&](const V& at, const V&, const QVector2D&) { p.append(at-V(0,0,44.8f)); });
+        for (int i=0; i<p.size(); i+=3) {
+            size+=turn*V::dotProduct(p[i],V::crossProduct(p[i+1],p[i+2]))/6;
+            area+=V::crossProduct(p[i+1]-p[i],p[i+2]-p[i]);
+        }
+    };
+    double size=0;
+    V area;
+    measure(size,area);
+    if (std::abs(size-std::pow(12.8+2*2*1.6,3))>.5 || area.length()>.01f) return false;
+    // A lock of hair keeps hold of the head while it bends like an arc
+    for (int row=0; row<5; ++row) state.assign(256+row*32+10,1);
+    state.bends[1]=Extrude::Bend{90,0};
+    using Sheets=Extrude::Sheets;
+    Sheets sheet=head.sheets(0,state);
+    const int front=Extrude::sideOf(266), middle=2*Sheets::fine+Sheets::fine/2, tip=5*Sheets::fine;
+    const float radius=5*1.6f/1.5707963f;
+    if (!sheet.loose[266] || sheet.loose[256+6*32+10] || sheet.loose[24]) return false;
+    if (sheet.point(front,middle,0)->shift.length()>.001f || (sheet.point(front,middle,0)->tilt-V(0,-1,0)).length()>.001f) return false;
+    // Half of the last place belongs to the pixel below, which stays
+    const auto* late=sheet.point(front,middle,tip-Sheets::fine/2);
+    const float angle=.9f*1.5707963f;
+    if ((late->shift-V(0,-radius*(1-std::cos(angle)),4.5f*1.6f-radius*std::sin(angle))).length()>.001f) return false;
+    // Whatever bends, sides of the head stay connected along their edges
+    unsigned random=7;
+    auto pick=[&](int amount) { random=random*1103515245u+12345u; return int((random>>16)%unsigned(amount)); };
+    int compared=0;
+    for (int round=0; round<60; ++round) {
+        Extrude::State mixed;
+        for (int i=0; i<512; ++i) {
+            if (!head.pixels[i].valid || (round%2 && pick(3)==0)) continue;
+            mixed.set(i,1+pick(3));
+            mixed.assign(i,pick(5));
+        }
+        for (auto& bend : mixed.bends) bend=Extrude::Bend{float(pick(300)-150),pick(4)};
+        sheet=head.sheets(0,mixed);
+        for (int side=0; side<8; ++side)
+            for (int edge=0; edge<4; ++edge) {
+                const auto& seam=head.seams[side][edge];
+                if (seam.side<0) continue;
+                for (int place=0; place<=Sheets::last; ++place) {
+                    auto get=[&](int s, int e, int t) { return sheet.point(s,e<2 ? e*Sheets::last : t,e<2 ? t : (e-2)*Sheets::last); };
+                    const auto* one=get(side,edge,place);
+                    const auto* two=get(seam.side,seam.edge,seam.flip ? Sheets::last-place : place);
+                    if (!one || !two) return false;
+                    auto covered=[&](int s, int e, int t) {
+                        for (int cell : {t/Sheets::fine,(t-1)/Sheets::fine})
+                            if (cell<8 && mixed.depth(Extrude::numberAt(0,s,e,cell))>0) return true;
+                        return false;
+                    };
+                    if (!covered(side,edge,place) || !covered(seam.side,seam.edge,seam.flip ? Sheets::last-place : place)) continue;
+                    if ((one->shift-two->shift).length()>.002f) return false;
+                    ++compared;
+                }
+            }
+        // With the same depth everywhere, every edge of the shell has two sides
+        if (round%2==0) {
+            for (int i : mixed.depths.keys()) {
+                mixed.set(i,1.5f);
+                mixed.assign(i,1+pick(4));
+            }
+            for (auto& bend : mixed.bends) bend=Extrude::Bend{float(pick(40)+10),pick(4)};
+            QMap<QByteArray,int> places;
+            QMap<QPair<int,int>,int> edges;
+            QVector<int> shell;
+            head.build(0,mixed,false,[](int) { return V(); },[&](const V& p, const V&, const QVector2D&) {
+                const qint64 rounded[3]={qRound64(p.x()*20.),qRound64(p.y()*20.),qRound64(p.z()*20.)};
+                const QByteArray place(reinterpret_cast<const char*>(rounded),sizeof(rounded));
+                if (!places.contains(place)) places.insert(place,places.size());
+                shell.append(places[place]);
+            });
+            for (int i=0; i<shell.size(); ++i) {
+                const int a=shell[i], c=shell[i%3==2 ? i-2 : i+1];
+                if (a!=c) ++edges[qMakePair(qMin(a,c),qMax(a,c))];
+            }
+            int open=0;
+            for (int amount : edges) open+=amount%2;
+            if (open*1000>edges.size()) return false; // Rounding may split a place
+        }
+        bool finite=true;
+        head.build(0,mixed,false,[](int) { return V(); },[&](const V& p, const V& normal, const QVector2D&) {
+            finite=finite && std::isfinite(p.lengthSquared()) && std::isfinite(normal.lengthSquared());
+        });
+        if (!finite) return false;
+    }
+    if (compared<1000) return false;
+    // The copy above the head shows all pixels
+    int corners=0;
+    head.build(1,{},true,[](int) { return V(); },[&](const V& p, const V&, const QVector2D&) { corners+=p.z()>60; });
+    return corners==384*6;
+}
+
 int main()
 {
+    if (!pixelTest()) return 57;
+    std::puts("PASS extruded skin pixels");
     if (!wireTest()) return 56;
     std::puts("PASS batched control lines and their distance");
     if (!eyelidTest()) return 50;

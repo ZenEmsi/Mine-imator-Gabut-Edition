@@ -22,6 +22,11 @@ with tempfile.TemporaryDirectory() as folder:
     rig = json.loads(root["rig_metadata"])
     meshes = {m["name"]: m for m in rig["meshes"] if m["triangles"]}
     assert {"Left Arm 4x3 Fingers", "Right Arm 4x3", "Tongue", "Eyelashes Andromeda"} <= meshes.keys()
+    # Extrusion needs a separate material group for each editable guide.
+    guides = [meshes[name] for name in ("Head Extrude", "Hat Layer Extrude")]
+    groups = [mesh["materials"][0]["group"] for mesh in guides]
+    assert len(set(groups)) == 2 and all(mesh["triangles"] == 6 * 8 * 8 * 2 for mesh in guides)
+    print("PASS Ice Cube extrusion guides", groups)
     tongue_group = meshes["Tongue"]["materials"][0]["group"]
     tongue_id = root["rig_material_textures"][tongue_group]
     assert tongue_id != root["rig_material_textures"][meshes["Head"]["materials"][0]["group"]]
