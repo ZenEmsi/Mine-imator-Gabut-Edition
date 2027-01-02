@@ -1087,6 +1087,7 @@ function ice_settings(roottrack)
     if (!instance_exists(roottrack) || !blender_begin(roottrack, roottrack.rig_skin, roottrack.rig_metadata))
         return 0
     tab_next()
+    tab.rig_panel.property_index = 0
     var sections = ["icsetbody", "icsethead", "icseteyes", "icsetmouth", "icsetemotions"]
     var expanded = false
     for (var i = 0; i < 128; i++)
@@ -1103,6 +1104,39 @@ function ice_settings(roottrack)
         if (!expanded)
             continue
         var key = "icsetting" + string(i)
+        var channel = blender_ice_option(roottrack, i, 6)
+        if (channel >= 0)
+        {
+            var live = null
+            for (var k = 0; k < ds_list_size(roottrack.tree_list); k++)
+            {
+                var child = roottrack.tree_list[|k]
+                if (child.rig_mode_role = 4 && child.rig_index = channel)
+                {
+                    live = child
+                    break
+                }
+            }
+            if (live != null)
+            {
+                rig_property_draw(roottrack, live, true)
+                continue
+            }
+        }
+        if (channel = -2)
+        {
+            var blinkbone = rig_find_bone(roottrack, "Left Eye Blink")
+            if (blinkbone != null)
+            {
+                language_english_map[?key] = "[Key] " + blender_ice_label(i, -1)
+                tab_control_togglebutton(3)
+                for (var lash = 0; lash < 5; lash++)
+                    togglebutton_add("iclash" + string(lash), null, lash, round(blinkbone.value[e_value.POS_Z]) = lash, action_ice_lash, Z, rig_face_lash_name(lash))
+                draw_togglebutton(key, dx, dy)
+                tab_next()
+                continue
+            }
+        }
         var hasvalue = blender_ice_option(roottrack, i, 4)
         var currentval = blender_ice_option(roottrack, i, 5)
         var caption = blender_ice_label(i, -1)
@@ -1338,7 +1372,7 @@ function action_rig_property(value, add)
 	rig_property_set(app.frame_editor.rig_panel.property_track, value, add)
 }
 
-function rig_property_draw(roottrack, track)
+function rig_property_draw(roottrack, track, marked = false)
 {
 	var panel = tab.rig_panel;
 	var value, low, high, step;
@@ -1349,7 +1383,7 @@ function rig_property_draw(roottrack, track)
 
 	// The names come from the rig and have no translation
 	var key = "rigproperty" + string(track.save_id);
-	language_english_map[?key] = track.name
+	language_english_map[?key] = marked ? "[Key] " + track.name : track.name
 	if (step = 1 && low = 0 && high = 1)
 	{
 		tab_control_switch()

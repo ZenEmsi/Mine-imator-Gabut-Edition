@@ -1012,25 +1012,78 @@ def squished(squish, evaluate):
     return results
 
 
+FACE_SHAPES = {
+    "head_taper": ("Head taper", 0, 1), "head_bulge": ("Head bulge", 0, 1),
+    "eye_bulge": ("Eye bulge", 0, 1), "eye_depth": ("Eye depth", 0, 1),
+    "eyebrow_height": ("Eyebrow height", -1, 1),
+    "eyebrow_taper": ("Eyebrow taper", -1, 1),
+    "mouth_depth": ("Mouth depth", -.65, 1),
+    "inner_mouth_depth": ("Inner mouth depth", 0, 1), "bevel_mouth_strength": ("Mouth bevel", 0, 1),
+    "teeth_curve": ("Teeth curve", 0, 1),
+}
+
+
+def face_shapes(arm, face, channels=None):
+    """Sample fixed-topology deformations. Several segments may share a single timeline."""
+    base = face_positions(arm, face)
+    result = {}
+    for key, (_, low, high) in FACE_SHAPES.items():
+        # In-place rebuilds must retain the exact set of existing animation tracks.
+        if key not in arm or (channels is not None and key not in channels):
+            continue
+        original = arm[key]
+        knots = [low, high]
+        if key in ("eyebrow_taper", "mouth_depth", "teeth_curve"):
+            knots = sorted(set([low, high, 0., .25, .5, .75, min(0., low / 2), float(original)]))
+        segments = {}
+        previous = None
+        try:
+            for i, value in enumerate(knots):
+                if value == original:
+                    current = base
+                else:
+                    arm[key] = float(value)
+                    arm.update_tag()
+                    current = face_positions(arm, face)
+                if any(current[n].shape != rest.shape for n, rest in base.items()):
+                    segments.clear()
+                    break
+                if previous is not None:
+                    slopes = {}
+                    for name, rest in base.items():
+                        delta = (current[name] - previous[name]) / (value - knots[i-1])
+                        if len(rest) and abs(delta).max() > .0001:
+                            slopes[name] = delta
+                    if slopes:
+                        segments[(key, knots[i-1], value)] = slopes
+                previous = current
+        finally:
+            arm[key] = original
+            arm.update_tag()
+            bpy.context.view_layer.update()
+        result.update(segments)
+    return result
+
+
+def face_positions(arm, face):
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    result = {}
+    for obj in face:
+        source = obj.evaluated_get(graph)
+        mesh = source.to_mesh()
+        relative = arm.matrix_world.inverted() @ source.matrix_world
+        result[obj.name] = np.array([relative @ v.co for v in mesh.vertices]).reshape(-1, 3) * 16
+        source.to_mesh_clear()
+    return result
+
 def head_shapes(arm, face):
     """Vertex offsets that full head squish adds to the evaluated face meshes."""
     squish = squish_keys(arm).get("head_squish")
     if not squish:
         return {}
 
-    def evaluate():
-        bpy.context.view_layer.update()
-        graph = bpy.context.evaluated_depsgraph_get()
-        result = {}
-        for obj in face:
-            source = obj.evaluated_get(graph)
-            mesh = source.to_mesh()
-            relative = arm.matrix_world.inverted() @ source.matrix_world
-            result[obj.name] = np.array([relative @ v.co for v in mesh.vertices]).reshape(-1, 3) * 16
-            source.to_mesh_clear()
-        return result
-
-    full, none = squished(squish, evaluate)
+    full, none = squished(squish, lambda: face_positions(arm, face))
     return {name: full[name] - none[name] for name in full if full[name].shape == none[name].shape and len(full[name])}
 
 
@@ -1862,7 +1915,7 @@ def export_evaluated(arm, root, tracks, folder, number, resources, texture_issue
                 graph=profile, parts=parts, lattices=exporter.lattices, shapes=shapes)
 
 
-def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, transforms=True, panel=None, ice_keys=None):
+def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, transforms=True, panel=None, ice_keys=None, channels=None):
     scene = bpy.context.scene
     arms = [o for o in scene.objects if o.type == "ARMATURE" and o.data.bones]
     arms = [arm for arm in arms if not serves_ice_cube(arm)]
@@ -1973,8 +2026,10 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                     bpy.context.view_layer.update()
                 if hierarchy and arm.get("face_rig"):
                     changes["head_squish"] = head_shapes(arm, face)
+                    changes.update(face_shapes(arm, face, channels))
                 anchors = dict(corners=[], slots=[], bones=[], rests=[], places=[])
-                shapes = {key: dict(key=key, corners=[], slots=[], known={}) for key in changes}
+                shapes = {key: dict(key=key[0] if isinstance(key, tuple) else key, corners=[], slots=[], known={})
+                          for key in changes}
                 first_corner = 0
                 material_groups, shared_textures = {}, {}
                 eye_groups, eye_count = [], 0
@@ -2081,12 +2136,21 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                     limbs = [next((owners[i] for i in slot if i in owners), -1) for slot in anchors.pop("bones")]
                     profile["anchors"] = dict(anchors, limbs=limbs)
                     profile["shapes"] = []
+                    face_indices = {}
                     for key, shape in shapes.items():
                         if not shape["corners"] and key != "upper_body_width":
                             continue
                         offsets = [list(offset) for offset in shape.pop("known")]
                         shape.update(offsets=offsets)
-                        if key in BODY_SHAPES:
+                        if isinstance(key, tuple):
+                            setting, start, end = key
+                            if setting not in face_indices:
+                                label, low, high = FACE_SHAPES[setting]
+                                face_indices[setting] = len(properties)
+                                properties.append(dict(key=setting, name=label, low=low, high=high,
+                                                       initial=float(arm[setting]), step=.01))
+                            shape.update(property=face_indices[setting], start=start, end=end)
+                        elif key in BODY_SHAPES:
                             shape["property"] = len(properties)
                             properties.append(dict(key=key, name=BODY_SHAPES[key][0], low=0, high=BODY_SHAPES[key][1],
                                                    initial=float(arm[key]), step=.01))
@@ -2144,7 +2208,8 @@ if __name__ == "__main__":
     try:
         export(Path(folder), *(flag == "1" for flag in mode.split(",")),
                panel=json.loads(extra[0]) if extra else None,
-               ice_keys=extra[1].split(",") if len(extra) > 1 else None)
+               ice_keys=extra[1].split(",") if len(extra) > 1 else None,
+               channels=set(extra[2].split(",")) if len(extra) > 2 and extra[2] != "*" else None)
     except Exception as exc:
         Path(folder, "error.txt").write_text(str(exc), "utf8")
         raise

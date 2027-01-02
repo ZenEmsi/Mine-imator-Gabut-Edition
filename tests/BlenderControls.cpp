@@ -540,6 +540,20 @@ int main()
     // Recorded mouth shapes: bone 0 is the control, bone 1 the head. The first
     // corner moves down when the control is halfway to the bottom row.
     QVector<Mat> mouthBind(2);
+    {
+        Rig facial;
+        facial.load(QJsonObject{{"properties",QJsonArray{QJsonObject{{"key","mouth_depth"},{"initial",.25}}}},
+            {"shapes",QJsonArray{QJsonObject{{"property",0},{"start",-1},{"end",0}},
+                                QJsonObject{{"property",0},{"start",0},{"end",1}}}}},mouthBind);
+        QVector<Mat> pose(2);
+        if (facial.shapes.size()!=2) return 110;
+        for (float v : {-.5f,.75f,.25f}) {
+            facial.setProperty(0,v);
+            facial.evaluate(pose,Mat());
+            if (facial.shapes[0].value!=qMin(0.f,v) || facial.shapes[1].value!=qMax(0.f,v)-.25f) return 111;
+        }
+        std::puts("PASS keyed facial settings across segments and back to rest");
+    }
     QJsonArray shapes;
     for (int i=0; i<9; ++i)
         shapes.append(QJsonArray{0,0,i<3 ? -2 : 0,i<3 ? .5 : 0,0});

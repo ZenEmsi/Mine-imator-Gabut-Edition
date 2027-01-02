@@ -138,7 +138,19 @@ with tempfile.TemporaryDirectory() as folder:
         # Wide arms stay where they are, the others move by half a pixel
         name = rig["bones"][chain["upper"]]["name"]
         assert abs(sum(abs(v) for v in chain["shift"]) - (.8 if "Arm" in name else 0)) < .001
-    assert {s["key"] for s in controls["shapes"] if s["corners"]} == set(processor["BODY_SHAPES"])
+    live = set(processor["BODY_SHAPES"]) | set(processor["FACE_SHAPES"])
+    assert {s["key"] for s in controls["shapes"] if s["corners"]} == live
+    for key, (label, low, high) in processor["FACE_SHAPES"].items():
+        segments = [s for s in controls["shapes"] if s["key"] == key]
+        indices = {s["property"] for s in segments}
+        assert len(indices) == 1 and key in settings
+        i = indices.pop()
+        assert tracks[i]["name"] == label and controls["properties"][i]["initial"] == settings[key]
+        assert segments[0]["start"] >= low and segments[-1]["end"] <= high
+        assert all(s["start"] < s["end"] and s["offsets"] and s["corners"] for s in segments)
+        if key in ("mouth_depth", "eyebrow_taper", "teeth_curve"):
+            assert len(segments) > 1
+    print("PASS animated settings", sorted(live))
     anchors = controls["anchors"]
     assert len(anchors["rests"]) == len(anchors["places"]) == len(anchors["limbs"])
     assert len(anchors["corners"]) == len(anchors["slots"]) and {0, 1, 2, 3} <= set(anchors["limbs"])

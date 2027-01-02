@@ -41,6 +41,7 @@ struct BlenderControls
     struct Shape {
         int property=-1;
         bool head=false;
+        float start=0, end=0;
         QHash<int,int> corners;
         QVector<V> offsets;
         float value=0;
@@ -521,6 +522,8 @@ struct BlenderControls
             const auto corners=o["corners"].toArray(), slots_=o["slots"].toArray();
             Shape shape;
             shape.property=o["property"].toInt(-1);
+            shape.start=float(o["start"].toDouble());
+            shape.end=float(o["end"].toDouble());
             shape.head=o["key"].toString()=="head_squish";
             if (shape.property>=properties.size() || corners.size()!=slots_.size()) continue;
             for (auto offset : o["offsets"].toArray()) shape.offsets.append(vector3(offset));
@@ -899,7 +902,11 @@ struct BlenderControls
         for (auto& grid : expressions) grid.weighMorph(palette);
         applyConstraints(palette);
         for (Shape& shape : shapes)
-            if (shape.property>=0) shape.value=values[shape.property]-properties[shape.property].initial;
+            if (shape.property>=0) {
+                // Integrate each sampled slope only over its interval, relative to the imported pose.
+                const auto limit=[&](float v) { return shape.start<shape.end ? qBound(shape.start,v,shape.end) : v; };
+                shape.value=limit(values[shape.property])-limit(properties[shape.property].initial);
+            }
         if (limbs.isEmpty() && head<0) return;
         // Slim arms and a wider chest place the arms differently
         for (const Limb& c : limbs) {

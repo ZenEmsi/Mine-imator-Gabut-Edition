@@ -352,6 +352,16 @@ RealType blender_ice_option(IntType id, IntType index, IntType what)
     if (what==3) return opt.high;
     auto it=skins.find(id);
     if (it==skins.end()) return -1;
+    // Existing animation channels take precedence over import-time settings.
+    if (what==6) {
+        const auto& mesh=it->second.mesh;
+        if (mesh.evaluated || opt.key.isEmpty()) return -1;
+        const auto& controls=mesh.controls;
+        if (opt.key=="eyelashes" && controls.lashChoice.control>=0 && !controls.lashes.isEmpty()) return -2;
+        for (int i=0; i<controls.properties.size(); ++i)
+            if (controls.properties[i].key==opt.key) return mesh.bind.size()+i;
+        return -1;
+    }
     const auto& draft=it->second.iceDraft;
     if (what==4) return draft.contains(opt.key);
     return draft[opt.key].toDouble(opt.low);
@@ -378,7 +388,7 @@ StringType blender_ice_file()
         settings.value("lastBlend").toString(),"Blender (*.blend)");
 }
 
-StringType blender_import(StringType filename, StringType snapshot, IntType iceOwner)
+static StringType importBlender(StringType filename, StringType snapshot, IntType iceOwner, bool inPlace)
 {
     staging.reset(new QTemporaryDir);
     auto fail=[](QString reason)->StringType {
@@ -487,6 +497,7 @@ StringType blender_import(StringType filename, StringType snapshot, IntType iceO
     QStringList flags;
     for (auto box : {&meshes,&materials,&textures,&hierarchy,&transforms})
         flags << (box->isChecked() && box->isEnabled() ? "1" : "0");
+    QStringList channels;
     QJsonObject settingsPanel;
     for (const auto& item : qAsConst(panel))
         if (item.second->isEnabled() && item.second->currentIndex()>0)
@@ -498,6 +509,16 @@ StringType blender_import(StringType filename, StringType snapshot, IntType iceO
         auto current=skins.find(iceOwner);
         if (current==skins.end()) return fail("Select an Ice Cube rig first.");
         settingsPanel=current->second.iceDraft;
+        const auto& controls=current->second.mesh.controls;
+        for (int i=0;i<controls.properties.size();++i) {
+            const auto& p=controls.properties[i];
+            if (p.key.isEmpty()) continue;
+            channels.append(p.key);
+            // Apply preserves the reference pose. A separate variant starts at this frame.
+            settingsPanel[p.key]=inPlace ? p.initial : controls.values[i];
+        }
+        if (!controls.lashes.isEmpty() && controls.lashChoice.control>=0)
+            settingsPanel["eyelashes"]=inPlace ? controls.lashDefault : controls.shownLash();
     }
     QString script=dir.filePath("extract.py");
     if (!QFile::copy(":/BlenderRig.py",script) || !QFile::copy(":/BlenderGraph.py",dir.filePath("BlenderGraph.py")) ||
@@ -515,7 +536,7 @@ StringType blender_import(StringType filename, StringType snapshot, IntType iceO
     process.start(exe,QStringList{"--background","--factory-startup","--disable-autoexec",
         QFileInfo(filename.QStr()).absoluteFilePath(),"--python-exit-code","1","--python",script,
         "--",dir.path(),flags.join(","),
-        QString::fromUtf8(QJsonDocument(settingsPanel).toJson(QJsonDocument::Compact)),panelKeys.join(",")});
+        QString::fromUtf8(QJsonDocument(settingsPanel).toJson(QJsonDocument::Compact)),panelKeys.join(","),inPlace ? channels.join(",") : QString("*")});
     if (!progress.exec()) {
         bool cancelled=progress.wasCanceled();
         process.kill();
@@ -559,6 +580,11 @@ StringType blender_import(StringType filename, StringType snapshot, IntType iceO
     return file.fileName();
 }
 
+StringType blender_import(StringType filename, StringType snapshot, IntType iceOwner)
+{
+    return importBlender(filename,snapshot,iceOwner,false);
+}
+
 void blender_cleanup() { staging.reset(); }
 
 // A mesh replacement must keep every existing animation track, bind pose and
@@ -596,7 +622,7 @@ BoolType blender_ice_apply(IntType id, StringType filename, StringType metadata)
 {
     iceResult[0].clear();
     iceResult[1].clear();
-    auto path=blender_import(filename,"",id);
+    auto path=importBlender(filename,"",id,true);
     if (path.IsEmpty()) return false;
     const auto doc=QJsonDocument::fromJson(readFile(path.QStr())).object();
     blender_cleanup();
@@ -613,7 +639,7 @@ BoolType blender_ice_apply(IntType id, StringType filename, StringType metadata)
     }
     QMessageBox::information(nullptr,"Ice Cube settings",
         "The new rig has different bones, materials or body defaults. Your rig is unchanged. "
-        "Use New rig to import it separately, or change keyed body values under Style > Body shape.");
+        "Use New rig to import it separately, or edit [Key] values directly in Settings.");
     return false;
 }
 
