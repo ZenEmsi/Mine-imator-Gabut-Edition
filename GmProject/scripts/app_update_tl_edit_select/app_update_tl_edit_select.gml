@@ -15,6 +15,8 @@ function app_update_tl_edit_select()
 		light.has_spotlight = false
 		light.has_area_light = false
 		environment.enabled = false
+		ice_panel.enabled = false
+		rig_panel.enabled = false
 		transform.show = false
 		transform.enabled = false
 		constraints.enabled = false
@@ -42,6 +44,17 @@ function app_update_tl_edit_select()
 	timeline_settings_keyframes = false
 	timeline_settings_keyframes_export = false
 	
+	if (tl_edit != null && tl_edit.rig_index >= -1)
+	{
+		var rigowner = rig_root_for(tl_edit)
+		if (rigowner != null)
+		{
+			frame_editor.ice_panel.enabled = rig_find_bone(rigowner, "Face Panel") != null && rig_find_bone(rigowner, "Mouth Control") != null
+			// The Ice Cube panel has its own places for the properties
+			frame_editor.rig_panel.enabled = !frame_editor.ice_panel.enabled && rig_has_properties(rigowner)
+		}
+	}
+
 	app_update_view_tools()
 	
 	var checkwalk, checkexport, checkexportobj;

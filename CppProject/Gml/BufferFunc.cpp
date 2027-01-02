@@ -6,6 +6,29 @@
 
 namespace CppProject
 {
+	// Avoid quadratic character concatenation for large inline project data
+	StringType buffer_ascii_run(IntType id)
+	{
+		Buffer* buf = FindBuffer(id);
+		if (!buf || buf->pos < 0 || buf->align > 1 || buf->data.Size() - buf->pos < 256)
+			return "";
+
+		const uchar* start = buf->data.Data() + buf->pos;
+		IntType count = 0;
+		while (buf->pos + count < buf->data.Size())
+		{
+			uchar c = start[count];
+			if (c < 32 || c >= 127 || c == '"' || c == '\\')
+				break;
+			count++;
+		}
+		if (count < 256)
+			return "";
+
+		buf->pos += count;
+		return QString::fromLatin1(reinterpret_cast<const char*>(start), count);
+	}
+
 	void buffer_copy(IntType src, IntType srcOffset, IntType size, IntType dst, IntType dstOffset)
 	{
 		Buffer* srcBuf = FindBuffer(src);

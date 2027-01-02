@@ -108,6 +108,8 @@ function frame_editor_inline_valid(owner, target)
 {
 	if (owner = null || target = null || !instance_exists(owner) || !instance_exists(target) || tl_edit != owner || !owner.selected)
 		return false
+	if (target.rig_index = -1 && owner.rig_index >= -1)
+		return rig_root_for(owner) = target
 	if (target.type = e_tl_type.MODIFIER)
 		return target.parent = owner
 	if (target.type != e_tl_type.CAMERA_EFFECT || owner.type != e_tl_type.CAMERA)

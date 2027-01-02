@@ -9,6 +9,34 @@ function tl_copy(to)
 	to.ph_signature = ph_signature
 	to.ph_has_bake = ph_has_bake
 	to.ph_stale = ph_stale
+	// Both history snapshots and duplicates must retain the complete rig binding
+	to.rig_index = rig_index
+	if (rig_index >= -1)
+	{
+		to.rig_solver = rig_solver
+		to.rig_stretch = rig_stretch
+		to.rig_wire = array_copy_1d(rig_wire)
+		to.rig_color = rig_color
+		to.rig_control = rig_control
+		to.rig_helper = rig_helper
+		to.rig_mode_target = rig_mode_target
+		to.rig_mode_role = rig_mode_role
+		to.rig_mode_hidden = rig_mode_hidden
+		to.rig_mode_gizmo_hidden = rig_mode_gizmo_hidden
+		to.rig_ik_default = rig_ik_default
+		to.rig_tool = rig_tool
+		to.rig_details = rig_details
+		to.rig_length = rig_length
+		to.rig_rest = rig_rest
+		to.rig_skin = rig_skin
+		to.rig_metadata = rig_metadata
+		to.rig_material_textures = array_copy_1d(rig_material_textures)
+		to.rig_extrude = rig_extrude
+		to.rig_bind = rig_bind
+		to.rig_arm_bind = rig_arm_bind
+		to.rig_arm_rest = rig_arm_rest
+		to.rig_flags = rig_flags
+	}
 	to.type = type
 	to.modifier_type = modifier_type
 	to.name = name

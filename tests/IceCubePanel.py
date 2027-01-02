@@ -1,0 +1,140 @@
+"""Run with blender -b --factory-startup --disable-autoexec ice_cube.blend --python-exit-code 1 -P tests/IceCubePanel.py.
+
+Requires the unmodified Ice Cube 2.1.1 asset and a Blender build with Cycles.
+"""
+import json
+import runpy
+import tempfile
+from pathlib import Path
+
+import bpy
+
+processor = runpy.run_path(str(Path(__file__).resolve().parents[1] / "CppProject/BlenderRig.py"))
+scene = bpy.context.scene
+previous = scene.render.engine, scene.cycles.samples
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder)
+    processor["export"](path, panel=dict(arm_type=1, left_fingers=1, right_fingers=0,
+                                         eyelashes=2, round_jaw=1, tongue=1))
+    assert (scene.render.engine, scene.cycles.samples) == previous
+    doc = json.loads((path / "rig.json").read_text("utf8"))
+    root = next(t for t in doc["timelines"] if t["rig_index"] == -1)
+    rig = json.loads(root["rig_metadata"])
+    meshes = {m["name"]: m for m in rig["meshes"] if m["triangles"]}
+    assert {"Left Arm 4x3 Fingers", "Right Arm 4x3", "Tongue", "Eyelashes Andromeda"} <= meshes.keys()
+    # Extrusion needs a separate material group for each editable guide.
+    guides = [meshes[name] for name in ("Head Extrude", "Hat Layer Extrude")]
+    groups = [mesh["materials"][0]["group"] for mesh in guides]
+    assert len(set(groups)) == 2 and all(mesh["triangles"] == 6 * 8 * 8 * 2 for mesh in guides)
+    print("PASS Ice Cube extrusion guides", groups)
+    tongue_group = meshes["Tongue"]["materials"][0]["group"]
+    tongue_id = root["rig_material_textures"][tongue_group]
+    assert tongue_id != root["rig_material_textures"][meshes["Head"]["materials"][0]["group"]]
+    assert any(item["id"] == tongue_id and (path / item["filename"]).is_file() for item in doc["resources"])
+    tongue_grid = next(g for g in rig["controls"]["expressions"]
+                       if rig["bones"][g["control"]]["name"] == "Tongue Bendy Tail")
+    assert tongue_grid["corners"] and any(any(row) for row in tongue_grid["shapes"])
+    assert all(v == 0 for row in tongue_grid["shapes"] for i, v in enumerate(row) if i % 5 >= 3)
+    group = meshes["Eyes"]["materials"][0]["group"]
+    eye_id = root["rig_material_textures"][group]
+    filename = next(r["filename"] for r in doc["resources"] if r["id"] == eye_id)
+    assert all(issue["filename"] != filename for issue in doc["texture_issues"])
+    image = bpy.data.images.load(str(path / filename))
+    assert tuple(image.size) == (64 * 7, 64)  # Seven eye styles side by side
+    pixels = image.pixels[:]
+    tiles = {tuple(pixels[row*448*4 + tile*64*4 + component]
+                   for row in range(64) for component in range(64*4)) for tile in range(7)}
+    assert len(tiles) == 7
+    styles = rig["controls"]["styles"]
+    assert styles["eyes"]["groups"] == [group] and styles["eyes"]["count"] == 7
+    assert styles["lashes"]["default"] == 2
+    assert {i for a,b,i in styles["lashes"]["ranges"] if b > a} == {1,2,3}
+    # A solid fallback has neither the dark pupil nor the bright highlight
+    visible = [pixels[i] for i in range(0, len(pixels), 4) if pixels[i+3] > .9]
+    assert min(visible) < .05 and max(visible) > .9
+    bpy.data.images.remove(image)
+    assert abs(json.loads(root["rig_rest"])[0] - .6) < .0001
+    assert rig["controls"]["constraints"]
+    tracks = {t["name"]: t for t in doc["timelines"]}
+    assert tracks["Left Fingers Main"]["rig_wire"] and tracks["Left Finger Index"]["rig_wire"]
+    # Bones without any effect stay behind in Blender, and indices follow
+    assert "Right Fingers Main" not in tracks
+    bones = [t for t in doc["timelines"] if t["rig_index"] >= 0 and t["name"] in {b["name"] for b in rig["bones"]}]
+    assert [t["name"] for t in bones[:len(rig["bones"])]] == [b["name"] for b in rig["bones"]]
+    assert len(rig["bones"]) < .7 * len(bpy.data.objects[root["name"]].data.bones)
+    assert len(rig["controls"]["parents"]) == len(rig["bones"])
+    # Every body part uses one copy of the skin
+    skins = {root["rig_material_textures"][m["group"]] for mesh in rig["meshes"]
+             for m in mesh["materials"] if m["name"] == "Skin"}
+    assert len(skins) == 1
+    assert {a["id"] for a in doc["resources"] if a["type"] == "skin" and a["player_skin"]} == skins
+    assert all(a["type"] == "texture" for a in doc["resources"] if a["id"] not in skins)
+    projection = rig["controls"]["projection"]
+    assert len(projection["planes"]) == 3 and set(projection["ids"]) == {0, 1, 2}
+    assert len(projection["corners"]) == len(projection["ids"])
+    assert {m["input_type"] for m in rig["controls"]["facial_mappings"]} == {0, 1, 2}
+    for chain in rig["controls"]["chains"]:
+        assert abs(chain["bend"] - 125 * 3.14159265 / 180) < .0001
+        name = rig["bones"][chain["upper"]]["name"]
+        is_arm = "Arm" in name
+        # Only the left fingers are switched on above
+        assert bool(chain["hand"]) == (is_arm and name.startswith("Left"))
+        assert chain["lock"] != is_arm
+    mouth = rig["controls"]["morph"]
+    assert len(mouth["x"]) == len(mouth["y"]) == 7
+    assert len(mouth["shapes"]) == 49 and not any(mouth["shapes"][24])
+    assert any(mouth["shapes"][3])
+    controls = {rig["bones"][g["control"]]["name"]: g for g in rig["controls"]["expressions"]}
+    for name in ("Mouth Left", "Mouth Right", "Mouth Upper", "Mouth Lower"):
+        grid = controls[name]
+        assert grid["uv_only"] and any(any(row) for row in grid["shapes"])
+        # Only the small correction left after skinning, never the whole motion
+        assert all(abs(v) < 2 for row in grid["shapes"] for i, v in enumerate(row) if i % 5 < 3)
+    assert {"Eyelid Upper Control", "Eyelid Lower Control", "F_Emote"} <= controls.keys()
+    for name in ("Eyelid Upper Control", "Eyelid Lower Control"):
+        grid = controls[name]
+        # Open eyes first, then the same positions with both eyes shut
+        assert len(grid["blinks"]) == 2 and set(grid["sides"]) == {0, 1}
+        assert len(grid["shapes"]) == 2 * len(grid["x"]) * len(grid["y"])
+    assert any("blink" in m for m in rig["controls"]["facial_mappings"])
+    start = 0
+    for mesh in rig["meshes"]:
+        end = start + mesh["triangles"] * 3
+        if mesh["name"].startswith("Eyelashes"):
+            blinks = [grid for grid in rig["controls"]["expressions"]
+                      if rig["bones"][grid["control"]]["name"].endswith("Eye Blink")]
+            assert len(blinks) == 2
+            assert all(any(start <= i < end for i in grid["corners"]) for grid in blinks)
+        start = end
+    arm = bpy.data.objects["Ice Cube"]
+    body = [bpy.data.objects[n] for n in ("Body", "Body Outer")]
+    controls = rig["controls"]
+    tracks = [t for t in doc["timelines"] if t.get("rig_mode_role") == 4]
+    assert [t["name"] for t in tracks] == [p["name"] for p in controls["properties"]]
+    assert [t["rig_index"] for t in tracks] == list(range(len(rig["bones"]), len(rig["bones"]) + len(tracks)))
+    for chain in controls["chains"]:
+        track = tracks[chain["influence"]]
+        target = next(t for t in doc["timelines"] if t["id"] == track["rig_mode_target"])
+        assert target["name"] == rig["bones"][chain["target"]]["name"]
+        assert track["keyframes"]["0"]["TRANSITION"] == "instant"
+        fold = chain["fold"]
+        assert len(fold["angles"]) == len(fold["places"]) == len(fold["fixes"]) and max(fold["fixes"]) > .5
+        # Wide arms stay where they are, the others move by half a pixel
+        name = rig["bones"][chain["upper"]]["name"]
+        assert abs(sum(abs(v) for v in chain["shift"]) - (.8 if "Arm" in name else 0)) < .001
+    assert {s["key"] for s in controls["shapes"] if s["corners"]} == set(processor["BODY_SHAPES"])
+    anchors = controls["anchors"]
+    assert len(anchors["rests"]) == len(anchors["places"]) == len(anchors["limbs"])
+    assert len(anchors["corners"]) == len(anchors["slots"]) and {0, 1, 2, 3} <= set(anchors["limbs"])
+    for key in processor["BODY_SHAPES"]:
+        arm["breast_size"] = .6 if key == "breast_angle" else 0.
+        before, changes = processor["body_shapes"](arm, body)
+        arm[key] = .8
+        after, _ = processor["body_shapes"](arm, body)
+        for o in body:
+            base = before.get(o.name, 0)
+            assert abs(after[o.name] - base).max() > .01, key
+            assert abs(after[o.name] - base - changes[key][o.name] * .8).max() < .15, key
+        arm[key] = 0.
+        arm["breast_size"] = 0.
+    print("PASS Ice Cube body shapes, eye styles, blinking lashes and IK locks")

@@ -770,6 +770,52 @@ function app_startup_interface_tabs()
 	frame_editor = new_tab(setting_frame_editor_location, false)
 	with (frame_editor)
 	{
+		rig_panel = tab_add_category("rigproperties", icons.SETTINGS_SMALL, tab_frame_editor_rig, true)
+		with (rig_panel)
+		{
+			enabled = false
+			property_textboxes = []
+			property_index = 0
+			property_track = null
+		}
+		ice_panel = tab_add_category("icecube", icons.BLOCK_SMALL, tab_frame_editor_ice_cube, true)
+		with (ice_panel)
+		{
+			enabled = false
+			ice_page = 0
+			extrude_layer = 1
+			extrude_side = 0
+			extrude_width = 1
+			extrude_paint = null
+			extrude_bending = false
+			extrude_part = 1
+			tbx_icextrudewidth = new_textbox_ndecimals()
+			tbx_icbendangle = new_textbox_ndecimals()
+			tbx_iclookx = new_textbox_ndecimals()
+			tbx_iclooky = new_textbox_ndecimals()
+			tbx_icbendleft = new_textbox_ndecimals()
+			tbx_icbendright = new_textbox_ndecimals()
+			tbx_ictongue = new_textbox_ndecimals()
+			tbx_ictorso = new_textbox_ndecimals()
+			tbx_icside = new_textbox_ndecimals()
+			tbx_ictwist = new_textbox_ndecimals()
+			tbx_ichip = new_textbox_ndecimals()
+			tbx_icupperlid = new_textbox_ndecimals()
+			tbx_iclowerlid = new_textbox_ndecimals()
+			// Blender rig face
+			tbx_face_mouth_open = new_textbox_ndecimals()
+			tbx_face_mouth_wide = new_textbox_ndecimals()
+			tbx_face_corner_left = new_textbox_ndecimals()
+			tbx_face_corner_right = new_textbox_ndecimals()
+			tbx_face_teeth_upper = new_textbox_ndecimals()
+			tbx_face_teeth_lower = new_textbox_ndecimals()
+			tbx_face_blink_left = new_textbox_ndecimals()
+			tbx_face_blink_right = new_textbox_ndecimals()
+			tbx_face_brow_height = new_textbox_ndecimals()
+			tbx_face_brow_left = new_textbox_ndecimals()
+			tbx_face_brow_right = new_textbox_ndecimals()
+		}
+
 		// Transform
 		transform = tab_add_category("frame_editor/transform", icons.TRANSFORM_SMALL, tab_frame_editor_transform, false)
 		with (transform)

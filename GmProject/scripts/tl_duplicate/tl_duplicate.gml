@@ -87,6 +87,10 @@ function tl_duplicate()
 				tree_list[|t].modifier_parent = id
 		}
 		
+		// Resolve sibling links only after the complete armature was duplicated
+		if (rig_index = -1)
+			rig_relink_duplicate()
+
 		// Copy body part references
 		if (other.part_list != null)
 		{
@@ -117,4 +121,18 @@ function tl_duplicate()
 		
 		return id
 	}
+}
+
+function rig_relink_duplicate()
+{
+	if (rig_mode_target != "")
+	{
+		var source = save_id_find(rig_mode_target)
+		if (source != null && source.copy != null && instance_exists(source.copy))
+			rig_mode_target = source.copy.save_id
+	}
+	for (var child = 0; child < ds_list_size(tree_list); child++)
+		with (tree_list[|child])
+			if (rig_index >= 0)
+				rig_relink_duplicate()
 }

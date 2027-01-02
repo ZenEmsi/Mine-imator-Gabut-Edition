@@ -1,6 +1,24 @@
 /// @arg view
 /// @arg camera
 
+// Draw and hit-test exactly the same projected Blender control lines. Picking
+// stays generous enough for thin Blender pole controls at normal zoom
+function rig_wire_lines(track, roottrack, picking, mx, my)
+{
+	return blender_wire(roottrack, track.rig_index, track.rig_wire, track.matrix, view_proj_matrix, app.content_width, app.content_height, picking, mx, my)
+}
+
+// Whether a control of a rig is left out, either as a detail or because it
+// does nothing right now
+function rig_wire_hidden(track, roottrack)
+{
+	if (track.selected)
+		return false
+	if (track.rig_tool >= 3 && track.rig_mode_role != 2 && !roottrack.rig_details)
+		return true
+	return !blender_shown(roottrack, track.rig_index)
+}
+
 function view_update_gizmos(view, cam)
 {
 	var prevcolor, prevalpha, prevmouseon;
@@ -56,10 +74,21 @@ function view_update_gizmos(view, cam)
 			{
 				with (obj_timeline)
 				{
+					// Most tracks of a rig never draw anything
+					if (rig_index >= 0 && (rig_helper || rig_mode_role = 4 || (rig_control && !selected && rig_mode_role != 1)))
+						continue
 					with (app)
 					{
 						var tl = other.id;
-						if (tl.hide || !tl.value_inherit[e_value.VISIBLE])
+						var rigroot = null;
+						if (tl.rig_index >= 0)
+							rigroot = rig_root_for(tl)
+						// While dragging one rig control, clear its sibling controls so
+						// the posed character remains visible. Restore them on mouse-up.
+						if (window_busy = "render/control" && tl.rig_index >= 0 &&
+							tl != tl_edit && rigroot = rig_root_for(tl_edit))
+							continue
+						if (tl.hide || tl.rig_mode_hidden || tl.rig_mode_gizmo_hidden || !tl.value_inherit[e_value.VISIBLE])
 							continue
 					
 						if ((tl.selected || tl.parent_is_selected) && place_selection)
@@ -67,7 +96,44 @@ function view_update_gizmos(view, cam)
 						else
 							draw_set_color((tl.selected || tl.parent_is_selected) ? c_white : c_controls)
 					
-						if ((tl.type = e_tl_type.AUDIO_TRACK && tl.audio_spatial) ||
+						if (rigroot != null && rig_wire_hidden(tl, rigroot))
+                            continue
+                        // Draw a relationship guide from the pole controller to
+                        // its IK target so the pole is easy to identify in a pose.
+                        if (tl.rig_mode_role = 1 && string_pos(" IK Pole", tl.name) > 0 && tl.rig_mode_target != "")
+                        {
+                            var ownertrack = rigroot;
+                            var targettrack = save_id_find(tl.rig_mode_target);
+                            if (ownertrack != null && targettrack != null && targettrack != noone)
+                            {
+                                var pole_matrix = blender_control_matrix(ownertrack, tl.rig_index, tl.matrix);
+                                var target_matrix = blender_control_matrix(ownertrack, targettrack.rig_index, targettrack.matrix);
+                                var pole_screen = view_shape_project(point3D_mul_matrix(point3D(0), pole_matrix));
+                                var pole_error = point3D_project_error;
+                                var target_screen = view_shape_project(point3D_mul_matrix(point3D(0), target_matrix));
+                                var target_error = point3D_project_error;
+                                if (!pole_error && !target_error)
+                                {
+                                    draw_set_color(tl.selected ? c_yellow : tl.rig_color)
+                                    draw_set_alpha(0.55)
+                                    view_shape_line_draw(pole_screen, target_screen)
+                                    draw_set_alpha(1)
+                                }
+                            }
+                        }
+                        if (tl.rig_index >= 0 && (!tl.rig_control || tl.selected))
+						{
+							if (tl.selected)
+								draw_set_color(c_yellow)
+							if (array_length(tl.rig_wire) > 0 && rigroot != null)
+							{
+								draw_set_color(tl.selected ? c_yellow : tl.rig_color)
+								rig_wire_lines(tl, rigroot, false, 0, 0)
+							}
+							else
+								view_shape_bone(point3D(0), tl.rig_length, rig_bone_matrix(tl), true)
+						}
+						else if ((tl.type = e_tl_type.AUDIO_TRACK && tl.audio_spatial) ||
 							(tl.type = e_tl_type.SURFACE && tl.video_texture != null && tl.video_spatial))
 						{
 							view_shape_circle(tl.world_pos, 2)
@@ -104,7 +170,7 @@ function view_update_gizmos(view, cam)
 			}
 			
 			// Controls
-			if (setting_overlay_view_controls && tl_edit != null && tl_edit != cam && !place_selection)
+			if (setting_overlay_view_controls && tl_edit != null && tl_edit != cam && tl_edit.rig_mode_role != 4 && !place_selection)
 			{
 				var vis;
 				with (tl_edit)
@@ -127,7 +193,7 @@ function view_update_gizmos(view, cam)
 						if (tl_edit.value_type[e_value_type.CAMERA] && tl_edit.value[e_value.CAM_ROTATE])
 							view_control_camera(view)
 
-						if (tl_edit.value_type[e_value_type.TRANSFORM_POS] && (setting_tool_move || setting_tool_transform))
+						if (!(tl_edit.rig_flags & 1) && tl_edit.value_type[e_value_type.TRANSFORM_POS] && (setting_tool_move || setting_tool_transform))
 							view_control_move(view)
 
 						if (tl_edit.value_type[e_value_type.TRANSFORM_ROT] && (setting_tool_rotate || setting_tool_transform))
@@ -161,7 +227,49 @@ function view_update_gizmos(view, cam)
 				}
 			}
 			
-			// Guides
+			// Start a screen-plane drag from a Blender handle, preserving the
+            // initial pointer offset and using the normal keyframe/undo path.
+            if (content_mouseon && mouse_left_pressed && window_busy = "" &&
+                view.control_mouseon_last = null && setting_overlay_view_shapes &&
+                setting_overlay_view_controls && place_tl = null && !place_selection &&
+                !keyboard_check(vk_shift) && !keyboard_check(vk_control) &&
+                !setting_tool_scale && !setting_tool_select && !setting_separate_tool_modes)
+            {
+                var nearest = null, distancewire = 12;
+                var pxwire = mouse_x - content_x, pywire = mouse_y - content_y;
+                with (obj_timeline)
+                {
+                    if (rig_tool <= 0 || rig_index < 0 || (rig_flags & 1) || hide || lock || !value_inherit[e_value.VISIBLE])
+                        continue
+                    var wireroot = rig_root_for(id);
+                    if (wireroot = null || rig_wire_hidden(id, wireroot))
+                        continue
+                    var hitwire = rig_wire_lines(id, wireroot, true, pxwire, pywire);
+                    if (hitwire < distancewire)
+                    {
+                        distancewire = hitwire
+                        nearest = id
+                    }
+                }
+                if (nearest != null && (nearest.rig_tool = 1 || nearest.rig_tool = 3))
+                {
+                    action_tl_select_single(nearest)
+                    if (tl_edit = nearest && (setting_tool_move || setting_tool_transform))
+                    {
+                        action_tl_play_break()
+                        window_focus = string(view)
+                        window_busy = "render/control"
+                        view_control_edit = e_view_control.POS_PAN
+                        view_control_edit_view = view
+                        with (tl_edit)
+                            app.view_control_value = tl_value_get_vec3(e_value.POS_X)
+                        view_control_matrix = null
+                        view_control_plane_start(tl_edit.world_pos, point3D_sub(cam_from, tl_edit.world_pos))
+                    }
+                }
+            }
+
+            // Guides
 			if (setting_overlay_view_guides)
 			{
 				with (obj_timeline)
@@ -216,3 +324,4 @@ function view_update_gizmos(view, cam)
 	view.surface_mouseon = prevmouseon
 	content_mouseon = prevmouseon
 }
+

@@ -721,6 +721,8 @@ function enums()
 		FOLDER,
 		AREA_LIGHT,
 		MODIFIER,
+		BLENDER_RIG,
+		BLENDER_BONE,
 		amount
 	} // Update app_startup_lists() when adding types
 

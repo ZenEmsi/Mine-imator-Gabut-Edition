@@ -2,6 +2,8 @@
 
 function tl_event_destroy()
 {
+	if (rig_index = -1)
+		blender_release(id)
 	plane_video_free()
 	if (ph_mode || ph_has_bake)
 		app.ph_dirty = true

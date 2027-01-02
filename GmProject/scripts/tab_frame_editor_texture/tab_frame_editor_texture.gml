@@ -1,3 +1,15 @@
+function rig_default_skin(track)
+{
+	if (track != null && track.rig_index = -1)
+		for (var slot = 0; slot < array_length(track.rig_material_textures); slot++)
+		{
+			var skinasset = save_id_find(track.rig_material_textures[slot])
+			if (rig_is_skin(skinasset))
+				return skinasset
+		}
+	return null
+}
+
 function tab_frame_editor_texture()
 {
 	if (!tl_edit.value_type[e_value_type.MATERIAL_TEXTURE])
@@ -11,6 +23,28 @@ function tab_frame_editor_texture()
 	{
 		switch (tl_edit.type)
 		{
+			case e_tl_type.BLENDER_RIG:
+			{
+				var defaultskin = rig_default_skin(tl_edit)
+				if (defaultskin != null || app.frame_editor.ice_panel.enabled)
+				{
+					content_name = "icskin"
+					texobj = tl_edit.value[e_value.TEXTURE_OBJ]
+					if (texobj = null || texobj = 0)
+						texobj = defaultskin
+					if (texobj != null && texobj.object_index = obj_resource)
+						tex = rig_material_image(texobj)
+				}
+				else
+				{
+					content_name = "frame_editor/shape_tex"
+					with (tl_edit.temp)
+						texobj = temp_get_shape_texobj(tl_edit.value[e_value.TEXTURE_OBJ])
+					if (texobj != null && texobj.type != e_tl_type.CAMERA)
+						tex = texobj.texture
+				}
+				break
+			}
 			case e_tl_type.CHARACTER:
 			case e_tl_type.EQUIPMENT:
 			case e_tl_type.SPECIAL_BLOCK:

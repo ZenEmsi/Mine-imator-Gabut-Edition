@@ -62,6 +62,44 @@ function project_load_timeline(map)
 			modifier_type = clamp(value_get_real(map[?"modifier_type"], e_modifier.PATH), 0, e_modifier.amount - 1)
 		name = value_get_string(map[?"name"], name)
 		
+		if ((type = e_tl_type.CUBE || type = e_tl_type.BLENDER_RIG || type = e_tl_type.BLENDER_BONE) && ds_map_exists(map, "rig_rest"))
+		{
+			rig_solver = clamp(round(value_get_real(map[?"rig_solver"], -1)), -1, 2)
+			rig_stretch = clamp(round(value_get_real(map[?"rig_stretch"], -1)), -1, 1)
+			var wirelist = map[?"rig_wire"];
+			if (ds_list_valid(wirelist) && ds_list_size(wirelist) <= 6144 && ds_list_size(wirelist) mod 6 = 0)
+			{
+				rig_color = value_get_real(map[?"rig_color"], c_white)
+				for (var w = 0; w < ds_list_size(wirelist); w++)
+					array_push(rig_wire, value_get_real(wirelist[|w], 0))
+			}
+			rig_control = value_get_real(map[?"rig_control"], false)
+			rig_helper = value_get_real(map[?"rig_helper"], false)
+			rig_mode_target = value_get_string(map[?"rig_mode_target"], "")
+			rig_mode_role = value_get_real(map[?"rig_mode_role"], 0)
+			rig_mode_hidden = value_get_real(map[?"rig_mode_hidden"], false)
+			rig_mode_gizmo_hidden = value_get_real(map[?"rig_mode_gizmo_hidden"], false)
+			rig_ik_default = value_get_real(map[?"rig_ik_default"], false)
+            rig_tool = value_get_real(map[?"rig_tool"], 0)
+			rig_rest = value_get_string(map[?"rig_rest"])
+			rig_bind = blender_rest(rig_rest)
+            rig_flags = value_get_real(map[?"rig_flags"], 0)
+            rig_arm_rest = value_get_string(map[?"rig_arm_rest"], "")
+            if (rig_arm_rest != "")
+                rig_arm_bind = blender_rest(rig_arm_rest)
+			rig_index = value_get_real(map[?"rig_index"], -2)
+			// Upgrade legacy rig tracks without touching ordinary shapes
+			if (rig_index >= -1)
+				type = rig_index = -1 ? e_tl_type.BLENDER_RIG : e_tl_type.BLENDER_BONE
+			rig_length = value_get_real(map[?"rig_length"], 0)
+			rig_skin = value_get_string(map[?"rig_skin"], "")
+			rig_metadata = value_get_string(map[?"rig_metadata"], "")
+			if (rig_index = -1)
+			{
+				rig_material_textures = value_get_array(map[?"rig_material_textures"], [])
+				rig_extrude = value_get_string(map[?"rig_extrude"], "")
+			}
+		}
 		temp = value_get_save_id(map[?"temp"], temp)
 		has_temp = value_get_real(map[?"has_temp"], type < e_temp_type.amount)
 		animated = value_get_real(map[?"animated"], animated)
@@ -572,3 +610,4 @@ function project_load_timeline(map)
 		}
 	}
 }
+

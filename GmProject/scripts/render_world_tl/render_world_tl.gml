@@ -1,7 +1,153 @@
 /// @desc Renders the 3D model of the timeline instance.
 
+function rig_collect_pose(rootid)
+{
+	for (var i = 0; i < ds_list_size(tree_list); i++)
+		with (tree_list[|i])
+			if (rig_mode_role = 4)
+				blender_value(rootid, rig_index, value[e_value.POS_X])
+			else if (rig_index >= 0)
+			{
+				blender_pose(rootid, rig_index, matrix, rig_solver)
+				blender_stretch(rootid, rig_index, rig_stretch)
+				rig_collect_pose(rootid)
+			}
+}
+
+// Matrix of a track, for bones after the constraints of their rig
+function rig_bone_matrix(track)
+{
+	var bonematrix = track.matrix;
+	if (track.rig_index >= 0)
+	{
+		var roottrack = rig_root_for(track);
+		if (roottrack != null)
+			bonematrix = blender_bone(roottrack, track.rig_index, 0, bonematrix)
+	}
+	return bonematrix
+}
+
+// Move the handles of all bones to where the rig puts them. Returns whether
+// other objects are attached to the bones and have to follow
+function rig_follow_pose(rootid)
+{
+	var attached = false;
+	for (var i = 0; i < ds_list_size(tree_list); i++)
+	{
+		var bone = tree_list[|i];
+		if (bone.rig_index < 0)
+		{
+			if (rig_index >= 0)
+			{
+				bone.update_matrix = true
+				attached = true
+			}
+		}
+		else if (bone.rig_mode_role != 4)
+			with (bone)
+			{
+				world_pos = matrix_position(blender_bone(rootid, rig_index, 0, matrix))
+				matrix_parent_position = blender_bone(rootid, rig_index, 1, matrix_parent_position)
+				matrix_parent_rotation = blender_bone(rootid, rig_index, 2, matrix_parent_rotation)
+				matrix_rotation = matrix_multiply(matrix_create(vec3(0), transform_local_rot, vec3(1)), matrix_parent_rotation)
+				if (rig_follow_pose(rootid))
+					attached = true
+			}
+	}
+	return attached
+}
+
+// Evaluate the rigs that changed once all their tracks are placed
+function rig_update_poses(hastargets)
+{
+	var moved = false;
+	with (obj_timeline)
+		if (rig_index = -1 && blender_begin(id, rig_skin, rig_metadata))
+		{
+			blender_extrude(id, rig_extrude)
+			rig_collect_pose(id)
+			if (blender_evaluate(id, matrix) && (rig_follow_pose(id) || hastargets))
+				moved = true
+		}
+	return moved
+}
+
+function rig_is_skin(asset)
+{
+	return asset != null && instance_exists(asset) && asset.object_index = obj_resource &&
+		(asset.type = e_res_type.SKIN || asset.type = e_res_type.DOWNLOADED_SKIN)
+}
+
+function rig_material_image(asset)
+{
+	if (asset = null)
+		return spr_shape
+	var resource = res_eval(asset)
+	var imageid = rig_is_skin(resource) ? resource.model_texture : resource.texture
+	return imageid != null ? imageid : spr_shape
+}
+
+// The head above an Ice Cube is only there to work with. It goes away with the
+// overlays of the view and never shows up in exports or shadows
+function rig_guides_visible()
+{
+	if (render_active != null || render_view_current = null || !render_view_current.gizmos || !app.setting_overlay_view_shapes)
+		return false
+	return render_mode != e_render_mode.SELECT && render_mode != e_render_mode.PLACE_SELECT && render_mode != e_render_mode.PLACE_PARENT &&
+		render_mode != e_render_mode.PREVIEW && render_mode != e_render_mode.HIGH_LIGHT_SUN_DEPTH &&
+		render_mode != e_render_mode.HIGH_LIGHT_SPOT_DEPTH && render_mode != e_render_mode.HIGH_LIGHT_POINT_DEPTH
+}
+
+function rig_render_shape(textures)
+{
+	if (rig_index = -1)
+	{
+		if (render_mode != e_render_mode.CLICK && blender_begin(id, rig_skin, rig_metadata))
+		{
+			blender_extrude(id, rig_extrude)
+			rig_collect_pose(id)
+			matrix_set(matrix_world, matrix)
+			if (is_array(rig_material_textures) && array_length(rig_material_textures) > 0)
+			{
+				var override_texture = textures[e_texture_channel.DIFFUSE]
+				var guides = rig_guides_visible()
+				for (var material = 0; material < array_length(rig_material_textures); material++)
+				{
+					var texture_object = save_id_find(rig_material_textures[material])
+					var source_texture = rig_material_image(texture_object)
+					var material_buffer = blender_buffer(id, matrix, material)
+					var guide_buffer = guides ? blender_buffer(id, matrix, -1 - material) : 0
+					var skin_texture = override_texture != spr_shape && blender_skin_material(id, material) ? override_texture : source_texture
+					if (material_buffer != 0)
+						render_world_shape(temp.type, material_buffer, false, [ skin_texture, 0, 0 ])
+					if (guide_buffer != 0)
+						render_world_shape(temp.type, guide_buffer, false, [ skin_texture, 0, 0 ])
+				}
+			}
+			else
+				render_world_shape(temp.type, blender_buffer(id, matrix, 0), false, textures)
+		}
+	}
+	else
+	{
+		if (rig_index >= 0)
+		{
+			var sizebone = max(0.01, rig_length / 16);
+			matrix_set(matrix_world, matrix_multiply(matrix_create(vec3(0, rig_length / 2, 0), vec3(0), vec3(sizebone * 0.12, sizebone, sizebone * 0.12)), rig_bone_matrix(id)))
+		}
+		render_world_shape(temp.type, temp.shape_vbuffer, temp.shape_face_camera, textures)
+	}
+}
+
 function render_world_tl()
 {
+	if (rig_index >= 0 && render_mode != e_render_mode.CLICK && render_mode != e_render_mode.SELECT && render_mode != e_render_mode.PLACE_SELECT && render_mode != e_render_mode.PLACE_PARENT)
+		return 0
+
+	// The narrow bone boxes are picking proxies only. Never outline them
+    // when a parent is selected. Wired controls are picked in screen space.
+    if (rig_index >= 0 && (render_mode != e_render_mode.CLICK || rig_control || array_length(rig_wire) > 0))
+		return 0
 	var volume_capture = (render_mode = e_render_mode.VOLUMETRIC_FOG_ENTRY || render_mode = e_render_mode.VOLUMETRIC_FOG_EXIT);
 	var volumetricFogEnabled = (volumetric_fog_override != null ? volumetric_fog_override : value[e_value.FOG_VOLUME_ENABLED]);
 	if (volume_capture)
@@ -435,7 +581,11 @@ function render_world_tl()
 				var tex, matres, normres, texmat, normtex;
 				with (temp)
 				{
-					tex = temp_get_shape_tex(temp_get_shape_texobj(other.value_inherit[e_value.TEXTURE_OBJ]))
+					var diffuseasset = other.value_inherit[e_value.TEXTURE_OBJ]
+					if (other.rig_index = -1 && diffuseasset != 0 && rig_is_skin(diffuseasset))
+						tex = rig_material_image(diffuseasset)
+					else
+						tex = temp_get_shape_tex(temp_get_shape_texobj(diffuseasset))
 					
 					matres = temp_get_shape_tex_material_obj(other.value_inherit[e_value.TEXTURE_MATERIAL_OBJ])
 					texmat = matres != null ? temp_get_shape_tex(matres) : 0
@@ -450,7 +600,7 @@ function render_world_tl()
 				
 				if (type = e_tl_type.SURFACE && video_texture != null)
 					tex = video_texture
-				render_world_shape(temp.type, temp.shape_vbuffer, temp.shape_face_camera, [ tex, texmat, normtex ])
+				rig_render_shape([ tex, texmat, normtex ])
 				
 				break
 			}

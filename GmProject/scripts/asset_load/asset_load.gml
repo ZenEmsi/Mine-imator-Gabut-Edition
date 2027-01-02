@@ -23,10 +23,19 @@ function asset_load(fn = "")
 			fn = file_dialog_open_asset()
 	}
 	
-	if (fn = "" || !file_exists_lib(fn))
+	if (fn = "" || (!(history_redo && string_lower(filename_ext(fn)) = ".blend") && !file_exists_lib(fn)))
 		return false
 	
 	var ext = string_lower(filename_ext(fn));
+	var originalfile = fn;
+	var isblend = (ext = ".blend");
+	if (isblend)
+	{
+		fn = blender_import(fn, history_redo ? history_data.rig_snapshot : "")
+		if (fn = "")
+			return false
+		ext = ".miobject"
+	}
 	if (ext = ".zip")
 	{
 		// Query resource packs without extracting them first
@@ -119,7 +128,7 @@ function asset_load(fn = "")
 	}
 	
 	var hobj = null;
-	if (!history_redo)
+	if (!history_redo && !isblend)
 		hobj = history_set(asset_load)
 	
 	// Post 1.1.0 (JSON)
@@ -128,6 +137,21 @@ function asset_load(fn = "")
 	{
 		log("Opening asset", fn)
 		rootmap = project_load_start(fn)
+		if (isblend)
+		{
+			if (rootmap != null)
+			{
+				if (history_redo)
+					hobj = history_data
+				else
+				{
+					hobj = history_set(asset_load)
+					hobj.rig_snapshot = blender_snapshot()
+				}
+			}
+			if (rootmap = null)
+				blender_cleanup()
+		}
 		if (rootmap = null)
 			return false
 	}
@@ -245,10 +269,14 @@ function asset_load(fn = "")
 		}
 	}
 	
+	// Resources are copied from the staging directory by project_load_update
+	if (isblend)
+		blender_cleanup()
+
 	// Mark for undo
 	with (hobj)
 	{
-		filename = fn
+		filename = isblend ? originalfile : fn
 		history_save_loaded()
 	}
 	

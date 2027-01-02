@@ -926,6 +926,22 @@ function list_init(name)
 		}
 		
 		// Timeline frame skin
+		case "icskin":
+		{
+			var defaultskin = rig_default_skin(rig_root_for(tl_edit))
+			if (defaultskin != null)
+				menu_add_item(null, text_get("list/default", defaultskin.display_name), rig_material_image(defaultskin))
+			else
+				menu_add_item(null, text_get("list/default", text_get("icskin")))
+			for (var skinidx = 0; skinidx < ds_list_size(res_list.display_list); skinidx++)
+			{
+				var skinasset = res_list.display_list[|skinidx]
+				if (skinasset != defaultskin && rig_is_skin(skinasset))
+					menu_add_item(skinasset, skinasset.display_name, rig_material_image(skinasset))
+			}
+			break
+		}
+
 		case "frame_editor/character_tex":
 		case "frame_editor/equipment_tex":
 		case "frame_editor/special_block_tex":

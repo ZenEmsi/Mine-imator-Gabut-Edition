@@ -45,6 +45,27 @@ function view_click(view, cam, ctrl = false)
 	
 	var tl = surface_getpixel(surf, mouse_x - content_x, mouse_y - content_y);
 	
+	if (view.gizmos && setting_overlay_view_shapes)
+	{
+		// Match the gizmo hover/pick tolerance so thin pole wires are easy to grab.
+		var bestwire = 12;
+		var pickx = mouse_x - content_x;
+		var picky = mouse_y - content_y;
+		with (obj_timeline)
+		{
+			if (hide || lock || rig_mode_hidden || rig_mode_gizmo_hidden || !value_inherit[e_value.VISIBLE] || rig_index < 0 || array_length(rig_wire) = 0)
+				continue
+			var wireroot = rig_root_for(id);
+			if (wireroot = null || rig_wire_hidden(id, wireroot))
+				continue
+			var wiredist = rig_wire_lines(id, wireroot, true, pickx, picky);
+			if (wiredist < bestwire)
+			{
+				bestwire = wiredist
+				tl = id
+			}
+		}
+	}
 	if (tl > 0 && instance_exists(tl))
 	{
 		// Prefer a model root until it or one of its parts is selected
@@ -95,7 +116,7 @@ function view_click(view, cam, ctrl = false)
 						tl = structure
 				}
 			}
-			else if (!tl_edit)
+			else if (!tl_edit && tl.rig_index < 0)
 			{
 				while (tl.parent != app && !tl.parent.lock && tl_update_list_filter(tl.parent))
 					tl = tl.parent
@@ -115,3 +136,4 @@ function view_click(view, cam, ctrl = false)
 	
 	surface_free(surf)
 }
+

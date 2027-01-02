@@ -52,6 +52,48 @@ function project_save_timeline()
 			json_save_var("secondary_source", json_string_encode(ph_signature))
 		}
 		json_save_var("name", json_string_encode(name))
+		if (rig_index >= -1)
+		{
+			json_save_var("rig_rest", json_string_encode(rig_rest))
+			json_save_var("rig_index", rig_index)
+            if (rig_flags > 0)
+                json_save_var("rig_flags", rig_flags)
+            if (rig_arm_rest != "")
+                json_save_var("rig_arm_rest", json_string_encode(rig_arm_rest))
+			json_save_var_bool("rig_control", rig_control)
+			if (rig_mode_target != "")
+				json_save_var("rig_mode_target", rig_mode_target)
+			if (rig_mode_role > 0)
+				json_save_var("rig_mode_role", rig_mode_role)
+			if (rig_mode_role > 0)
+				json_save_var_bool("rig_mode_hidden", rig_mode_hidden)
+			if (rig_mode_role > 0)
+				json_save_var_bool("rig_mode_gizmo_hidden", rig_mode_gizmo_hidden)
+			if (rig_mode_target = save_id)
+				json_save_var_bool("rig_ik_default", rig_ik_default)
+            if (rig_tool > 0)
+                json_save_var("rig_tool", rig_tool)
+			if (rig_helper)
+				json_save_var_bool("rig_helper", true)
+			if (rig_solver >= 0)
+				json_save_var("rig_solver", rig_solver)
+			if (rig_stretch >= 0 && rig_mode_target = save_id)
+				json_save_var("rig_stretch", rig_stretch)
+			if (array_length(rig_wire) > 0)
+			{
+				json_save_var("rig_wire", rig_wire)
+				json_save_var("rig_color", rig_color)
+			}
+			json_save_var("rig_length", rig_length)
+			if (rig_index = -1)
+			{
+				json_save_var("rig_skin", rig_skin)
+				json_save_var("rig_metadata", rig_metadata)
+				json_save_var("rig_material_textures", rig_material_textures)
+				if (rig_extrude != "")
+					json_save_var("rig_extrude", rig_extrude)
+			}
+		}
 		if (type = e_tl_type.MODIFIER)
 			json_save_var("modifier_type", modifier_type)
 		
@@ -380,3 +422,4 @@ function project_save_timeline()
 		
 	json_save_object_done()
 }
+

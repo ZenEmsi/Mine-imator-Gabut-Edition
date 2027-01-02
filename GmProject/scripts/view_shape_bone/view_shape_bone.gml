@@ -2,7 +2,7 @@
 /// @arg length
 /// @arg matrix
 
-function view_shape_bone(pos, length, mat)
+function view_shape_bone(pos, length, mat, alongy = false)
 {
 	var bonemat, points, pointlines, points2d, points2derror;
 	bonemat = matrix_multiply(matrix_create(vec3(0), vec3(0), vec3(length)), mat)
@@ -35,6 +35,8 @@ function view_shape_bone(pos, length, mat)
 	
 	for (var i = 0; i < 6; i++)
 	{
+		if (alongy)
+			points[i] = point3D(points[i][X], points[i][Z], points[i][Y])
 		points[i] = point3D_add(pos, point3D_mul_matrix(points[i], bonemat))
 		points2d[i] = view_shape_project(points[i])
 		points2derror[i] = point3D_project_error
