@@ -605,7 +605,7 @@ struct BlenderExtrude
             // Pixels that leave the head can be seen from behind
             if (loose) surface(0,true);
             for (int k=0; k<4; ++k) {
-                const int next=(k+1)%4, far=(k+2)%4, last=(k+3)%4;
+                const int next=(k+1)%4, oppositeCorner=(k+2)%4, last=(k+3)%4;
                 const int other=joined(number,k);
                 const Spot a=spot(number,k), b=spot(number,next);
                 if (other<0) {
@@ -613,7 +613,7 @@ struct BlenderExtrude
                     if (held>=depth) continue;
                     // Start a little inside the head, so that no light comes through below
                     const float foot=held>0 ? held : loose ? 0.f : -.25f;
-                    const V outside=at(number,a,0)+at(number,b,0)-at(number,spot(number,far),0)-at(number,spot(number,last),0);
+                    const V outside=at(number,a,0)+at(number,b,0)-at(number,spot(number,oppositeCorner),0)-at(number,spot(number,last),0);
                     for (int step=0; step<steps; ++step) {
                         const Spot s[2]={between(a,b,step,steps),between(a,b,step+1,steps)};
                         const float t[2]={float(step)/steps,float(step+1)/steps};
@@ -625,7 +625,7 @@ struct BlenderExtrude
                                             : V::crossProduct(p[2]-p[0],p[3]-p[1]).normalized();
                         }
                         const QVector2D shown[4]={uv[k]*(1-t[0])+uv[next]*t[0],uv[k]*(1-t[1])+uv[next]*t[1],
-                                                  uv[last]*(1-t[1])+uv[far]*t[1],uv[last]*(1-t[0])+uv[far]*t[0]};
+                                                  uv[last]*(1-t[1])+uv[oppositeCorner]*t[1],uv[last]*(1-t[0])+uv[oppositeCorner]*t[0]};
                         face(p,normal,outside,shown);
                     }
                     continue;
@@ -664,9 +664,9 @@ struct BlenderExtrude
                     const Post from=post(step), to=post(step+1);
                     const float t[2]={float(step)/pieces,float(step+1)/pieces};
                     auto shade=[&](const QVector2D& start, const QVector2D& end, int i) { return start*(1-t[i])+end*t[i]; };
-                    plain(from.one,to.one,to.both,from.both,from.one-from.foot,shade(uv[k],uv[next],0),shade(uv[k],uv[next],1),shade(uv[last],uv[far],1),shade(uv[last],uv[far],0));
-                    const QVector2D near[2]={second.uv[others[0]],second.uv[others[1]]}, away[2]={second.uv[across(0)],second.uv[across(1)]};
-                    plain(from.two,to.two,to.both,from.both,from.two-from.foot,shade(near[0],near[1],0),shade(near[0],near[1],1),shade(away[0],away[1],1),shade(away[0],away[1],0));
+                    plain(from.one,to.one,to.both,from.both,from.one-from.foot,shade(uv[k],uv[next],0),shade(uv[k],uv[next],1),shade(uv[last],uv[oppositeCorner],1),shade(uv[last],uv[oppositeCorner],0));
+                    const QVector2D nearUV[2]={second.uv[others[0]],second.uv[others[1]]}, away[2]={second.uv[across(0)],second.uv[across(1)]};
+                    plain(from.two,to.two,to.both,from.both,from.two-from.foot,shade(nearUV[0],nearUV[1],0),shade(nearUV[0],nearUV[1],1),shade(away[0],away[1],1),shade(away[0],away[1],0));
                 }
                 for (int end=0; end<2; ++end) {
                     const int third=thirds[end];
