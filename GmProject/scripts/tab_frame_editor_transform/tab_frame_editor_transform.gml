@@ -1278,14 +1278,14 @@ function tab_frame_editor_transform()
 {
 	dy -= 8
 	
-	if (tl_edit.rig_index >= -1 && frame_inline_target = null)
+	if (tl_edit.rig_index >= -1 && frame_inline_target = null && !tab.ice_panel.enabled)
 	{
 		dy += 24
 		if (tl_edit.rig_index >= 0)
 			draw_button_text("Reset bones", dx, dy, action_rig_reset, false)
 		draw_button_text("Reset rig", dx + dw / 2, dy, action_rig_reset, true)
 		var rigowner = rig_root_for(tl_edit);
-        if (tl_edit.rig_tool > 0 && rigowner != null && !tab.ice_panel.enabled)
+        if (tl_edit.rig_tool > 0 && rigowner != null)
         {
             dy += 24
             draw_button_text(rigowner.rig_details ? "Controls: All" : "Controls: Basic", dx, dy, action_rig_details, false)
