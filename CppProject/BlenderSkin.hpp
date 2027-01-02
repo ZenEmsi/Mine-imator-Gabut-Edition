@@ -27,12 +27,15 @@ struct BlenderSkin
 
         struct Point { V position; int first, count, shape, shapes, anchor; };
         struct Node { V normal; float u, v; int point, morph, morphs, plane; };
-        struct Triangle { quint32 node[3]; int lash, pixel; };
+        struct Triangle { quint32 node[3]; int lash, pixel, part; };
         QVector<Point> points;
         QVector<Node> nodes;
         QVector<Triangle> triangles;
         QVector<int> bones, grids, shapes, limbs; // Everything that can move this material
         QVector<float> state;       // Values of the above at the last rebuild
+        QVector<int> parts;         // Parts of the rig with conditions of their own, -1 is always there
+        QVector<bool> present;      // Which of those the triangles were chosen for
+        QVector<int> order, spots;  // Nodes and points of the visible triangles
         bool teeth=false, tongue=false, eyes=false, lashes=false, head=false, torso=false;
         int lash=-1;
         bool hat=false;             // Flat pixels make room for those that bend away
@@ -50,7 +53,7 @@ struct BlenderSkin
     bool evaluated=false;           // Whether the rig is a MIR3 one
     QVector<Mat> bind;
     QVector<Group> groups;
-    QSet<int> skinGroups, teethGroups, tongueGroups, eyeWhiteGroups;
+    QSet<int> skinGroups, teethGroups, tongueGroups, eyeWhiteGroups, blushGroups;
     BlenderExtrude extrude;
     bool valid=false;
 
@@ -77,7 +80,9 @@ struct BlenderSkin
         if (bytes.startsWith("MIR3")) return skin.load(bytes,metadata) ? skin.bind.size() : 0;
         if (!skin.read(bytes)) return 0;
         const auto profile=QJsonDocument::fromJson(metadata).object()["controls"].toObject();
-        return skin.bind.size()+profile["properties"].toArray().size();
+        const int inner=profile["inner"].toInt();
+        if (inner<0 || inner>=skin.bind.size()) return 0;
+        return skin.bind.size()-inner+profile["properties"].toArray().size();
     }
 
     bool load(const QByteArray& bytes, const QByteArray& metadata)
@@ -107,11 +112,18 @@ struct BlenderSkin
         return valid;
     }
 
+    // Bones that the editor has a track for
+    int tracked() const { return bind.size()-controls.inner; }
+
     // Poses are relative to the rig. Returns the indices of the rebuilt groups
     QVector<int> update(const QVector<Mat>& pose, const Mat& world)
     {
         palette.resize(bind.size());
-        for (int i=0; i<bind.size(); ++i) palette[i]=pose[i]*bind[i];
+        for (int i=0; i<bind.size(); ++i) {
+            // Bones without a track stay where their parent carries them
+            const int parent=i<tracked() ? -1 : controls.parents[i];
+            palette[i]=i<tracked() ? pose[i]*bind[i] : parent>=0 ? palette[parent] : Mat();
+        }
         controls.evaluate(palette,world);
         controls.followHead(palette);
         QVector<int> rebuilt;
@@ -195,7 +207,7 @@ struct BlenderSkin
     // Keyed value of a property. Returns whether it is a new one
     bool setProperty(int index, double value)
     {
-        if (!evaluated) return controls.setProperty(index-bind.size(),value);
+        if (!evaluated) return controls.setProperty(index-tracked(),value);
         const int i=index-graph.bones.size();
         if (i<0 || i>=graph.properties.size() || graph.propertyValues[i]==value) return false;
         graph.propertyValues[i]=value;
@@ -485,7 +497,13 @@ private:
             groups.append(group);
         }
         struct Lookup { QHash<QByteArray,int> points, nodes; QSet<int> bones, grids, shapes, limbs; };
+        for (const auto& part : qAsConst(controls.parts))
+            for (const auto& rule : part.rules)
+                if (rule.property==controls.blushProperty && part.start>=0 && part.start<corners.size()) blushGroups.insert(corners[part.start].material);
         QVector<Lookup> lookup(groups.size());
+        QVector<int> owners(corners.size(),-1);
+        for (int i=0; i<controls.parts.size(); ++i)
+            for (int corner=qMax(0,controls.parts[i].start); corner<qMin(controls.parts[i].end,owners.size()); ++corner) owners[corner]=i;
         auto put=[](QByteArray& key, const void* data, int size) {
             key.append(static_cast<const char*>(data),size);
         };
@@ -493,7 +511,8 @@ private:
             const int owner=order.value(corners[i].material);
             Group& group=groups[owner];
             Lookup& seen=lookup[owner];
-            Group::Triangle triangle{{0,0,0},controls.lashStyle(i),hatTriangles.value(i,-1)};
+            Group::Triangle triangle{{0,0,0},controls.lashStyle(i),hatTriangles.value(i,-1),owners[i]};
+            if (!group.parts.contains(owners[i])) group.parts.append(owners[i]);
             for (int k=0; k<3; ++k) {
                 const Corner& c=corners[i+k];
                 QByteArray key;
@@ -577,6 +596,18 @@ private:
     bool moved(Group& group)
     {
         state.clear();
+        bool any=group.layer>=0;
+        for (int part : qAsConst(group.parts)) {
+            const bool present=part<0 || controls.met(controls.parts[part].rules);
+            any=any || present;
+            state.append(float(present));
+        }
+        // What is not there does not have to follow the pose
+        if (!any) {
+            if (state==group.state) return false;
+            group.state=state;
+            return true;
+        }
         auto add=[&](const Mat& m) {
             const float* data=m.constData();
             for (int column=0; column<4; ++column)
@@ -606,29 +637,52 @@ private:
         return !same;
     }
 
+    // Collect the triangles that are there right now, and only what they use
+    void choose(Group& group)
+    {
+        QVector<int> nodes(group.nodes.size(),-1);
+        QVector<bool> points(group.points.size(),false);
+        group.indices.clear();
+        group.order.clear();
+        group.spots.clear();
+        group.indices.reserve(group.triangles.size()*3);
+        for (const auto& triangle : qAsConst(group.triangles)) {
+            if ((triangle.lash>=0 && triangle.lash!=group.lash) || (triangle.pixel>=0 && bentAway(triangle.pixel))) continue;
+            if (!group.present[group.parts.indexOf(triangle.part)]) continue;
+            for (quint32 node : triangle.node) {
+                if (nodes[int(node)]<0) {
+                    nodes[int(node)]=group.order.size();
+                    group.order.append(int(node));
+                    const int point=group.nodes[int(node)].point;
+                    if (!points[point]) group.spots.append(point);
+                    points[point]=true;
+                }
+                group.indices.append(quint32(nodes[int(node)]));
+            }
+        }
+        group.vertices.resize(group.order.size());
+    }
+
     void deform(Group& group)
     {
         if (group.layer>=0) {
             deformPixels(group);
             return;
         }
-        if (group.indices.isEmpty() || group.lashes || group.hat) {
-            const int lash=controls.shownLash();
-            if (group.indices.isEmpty() || group.lash!=lash || (group.hat && group.version!=pixelVersion)) {
-                group.lash=lash;
-                group.version=pixelVersion;
-                group.indices.clear();
-                group.indices.reserve(group.triangles.size()*3);
-                for (const auto& triangle : qAsConst(group.triangles))
-                    if ((triangle.lash<0 || triangle.lash==lash) && (triangle.pixel<0 || !bentAway(triangle.pixel)))
-                        for (quint32 node : triangle.node) group.indices.append(node);
-            }
-            if (group.indices.isEmpty()) return;
+        const int lash=group.lashes ? controls.shownLash() : -1;
+        QVector<bool> present;
+        for (int part : qAsConst(group.parts)) present.append(part<0 || controls.met(controls.parts[part].rules));
+        if (group.present!=present || group.lash!=lash || (group.hat && group.version!=pixelVersion)) {
+            group.present=present;
+            group.lash=lash;
+            group.version=pixelVersion;
+            choose(group);
         }
+        if (group.indices.isEmpty()) return;
         // Blend the bones once for every distinct point
         blends.resize(group.points.size());
         const bool bend=group.torso && !controls.spine.isEmpty();
-        for (int i=0; i<group.points.size(); ++i) {
+        for (int i : qAsConst(group.spots)) {
             const auto& point=group.points[i];
             V p=point.position;
             for (int j=point.shape; j<point.shape+point.shapes; ++j)
@@ -662,8 +716,8 @@ private:
         }
         const Mat head=group.head ? palette[controls.head] : Mat();
         const Mat headInverse=group.head ? head.inverted() : Mat();
-        for (int i=0; i<group.nodes.size(); ++i) {
-            const auto& node=group.nodes[i];
+        for (int i=0; i<group.order.size(); ++i) {
+            const auto& node=group.nodes[group.order[i]];
             const Blend& blend=blends[node.point];
             Vertex& out=group.vertices[i];
             V p=blend.position, uv(node.u,node.v,0);

@@ -120,7 +120,14 @@ function rig_render_shape(textures)
 					var guide_buffer = guides ? blender_buffer(id, matrix, -1 - material) : 0
 					var skin_texture = override_texture != spr_shape && blender_skin_material(id, material) ? override_texture : source_texture
 					if (material_buffer != 0)
+					{
+						var opacity = blender_opacity(id, material)
+						if (opacity < 1 && render_mode != e_render_mode.CLICK)
+							render_set_uniform_color(e_uniform.BLEND_COLOR, shader_blend_color, shader_blend_alpha * opacity)
 						render_world_shape(temp.type, material_buffer, false, [ skin_texture, 0, 0 ])
+						if (opacity < 1 && render_mode != e_render_mode.CLICK)
+							render_set_uniform_color(e_uniform.BLEND_COLOR, shader_blend_color, shader_blend_alpha)
+					}
 					if (guide_buffer != 0)
 						render_world_shape(temp.type, guide_buffer, false, [ skin_texture, 0, 0 ])
 				}

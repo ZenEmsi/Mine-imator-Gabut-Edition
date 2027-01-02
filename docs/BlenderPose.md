@@ -8,7 +8,7 @@ rig_flags stores connected (1), parent-space location (2), disabled rotation inh
 
 ## Exported size and skinning
 
-Ice Cube rigs only export the bones that deform a mesh, draw a handle, feed an exported control or are a parent of such a bone. Other armatures keep every bone. Materials shared between meshes export one texture.
+Ice Cube rigs only export the bones that deform a mesh, draw a handle, feed an exported control or are a parent of such a bone. Only bones with a handle become tracks. The others follow them in rig.json and the mesh data, counted by controls.inner, and the editor keeps them in place below their parent. Other armatures keep every bone. Materials shared between meshes export one texture.
 
 rig_skin and rig_metadata are base64 text. Data starting with MIZ1 is followed by a qCompress block, anything else is the uncompressed data of earlier projects. Editors older than this format cannot open projects that contain it.
 
@@ -32,7 +32,16 @@ An Ice Cube rig has about 2700 control lines. blender_wire projects and draws al
 
 ## Ice Cube properties
 
-Ice Cube rigs have tracks with rig_mode_role 4 after their bones, whose horizontal position is a value. One per limb blends it from FK (0) to IK (1) and refers to the IK target with rig_mode_target, the others are body settings. rig_metadata lists them in controls.properties. The influence tracks start with the instant transition, so a limb changes at its keyframe. Earlier projects have no such tracks and keep the mode stored in rig_solver.
+Ice Cube rigs have tracks with rig_mode_role 4 after their bones, whose horizontal position is a value. One per limb blends it from FK (0) to IK (1) and refers to the IK target with rig_mode_target, the others are the settings of the Ice Cube panel. rig_metadata lists them in controls.properties with the names of their choices. The influence tracks start with the instant transition, so a limb changes at its keyframe. Earlier projects have no such tracks and keep the mode stored in rig_solver.
+
+Every setting of the rig's own panel takes effect in the editor, nothing has to be imported again. SETTINGS in BlenderRig.py lists them. The importer switches the rig to a neutral state, shows everything the settings switch between at once and records it:
+
+- controls.parts holds ranges of mesh corners that only exist with some settings, such as the arms of every type or the faces a mask removes. Each condition is a property, a kind and an operand: a mask of allowed values (0), a bit that has to be set (1) or a value that has to be exceeded (2). handles_when has the same conditions for handles.
+- A recorded face shape can have a gain, a list of a property with the values for nothing and for all of it. What a setting does to a control of the face is one more grid with the difference, so jaw strength, round jaw and jaw shape multiply while the others add up.
+- shapes move vertices by a setting, relative to the value in base that the mesh was exported with.
+- constraints, shifts of the arms, folds and spine_ease are recorded for every arm type or for both ends of bend smoothness and body bend shape. sizes has the scale of the rig with and without Minecraft proportions.
+
+Settings show up in the timeline once they have a second keyframe. Rigs imported before these settings existed only show the ones they have, they need to be imported again for the rest.
 
 blender_limb and blender_limb_pose give the controls of the other system and the channels that put them where the limb is, which action_rig_limb uses to switch a limb without moving it. A stretched leg with a turned foot, or a knee bent sideways, cannot be expressed by the other system exactly.
 

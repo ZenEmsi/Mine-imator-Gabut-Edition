@@ -515,7 +515,7 @@ function action_ice_lash(style)
 function ice_select_button(roottrack, bonename, caption)
 {
 	var bone = rig_find_bone(roottrack, bonename)
-	if (bone != null && !bone.lock && !bone.hide)
+	if (bone != null && !bone.lock && !bone.hide && blender_shown(roottrack, bone.rig_index))
 		togglebutton_add(caption, null, bone, bone = tl_edit, action_tl_select_single)
 }
 
@@ -570,7 +570,6 @@ function action_ice_limb(choice)
 
 function ice_workflow(roottrack)
 {
-	tab.rig_panel.property_index = 0
 	tab_control_togglebutton()
 	togglebutton_add("icbasic", null, false, !roottrack.rig_details, action_ice_detail)
 	togglebutton_add("icall", null, true, roottrack.rig_details, action_ice_detail)
@@ -640,24 +639,44 @@ function ice_workflow(roottrack)
 	tab_next()
 }
 
-// Sliders of the body, which earlier rigs do not have
-function ice_shapes(roottrack)
+// Remember the tracks of the settings that an Ice Cube has by their name in the
+// rig. Earlier imports only have some of them
+function ice_settings_collect(roottrack)
 {
-	tab.rig_panel.property_index = 0
+	var tracks = tab.ice_panel.setting_tracks;
+	ds_map_clear(tracks)
+	if (!blender_begin(roottrack, roottrack.rig_skin, roottrack.rig_metadata))
+		return 0
 	for (var i = 0; i < ds_list_size(roottrack.tree_list); i++)
 	{
 		var track = roottrack.tree_list[|i];
 		if (track.rig_mode_role = 4 && track.rig_mode_target = "")
-			rig_property_draw(roottrack, track)
+			tracks[?blender_property_name(roottrack, track.rig_index, -1)] = track.id
 	}
 }
 
-function ice_has_shapes(roottrack)
+function ice_has_setting(key)
 {
-	for (var i = 0; i < ds_list_size(roottrack.tree_list); i++)
-		if (roottrack.tree_list[|i].rig_mode_role = 4 && roottrack.tree_list[|i].rig_mode_target = "")
-			return true
-	return false
+	return ds_map_exists(tab.ice_panel.setting_tracks, key)
+}
+
+function ice_setting(roottrack, key)
+{
+	if (ice_has_setting(key))
+		rig_property_draw(roottrack, tab.ice_panel.setting_tracks[?key])
+}
+
+// A section of settings, without those that the rig does not have
+function ice_settings(roottrack, section, keys)
+{
+	var found = false;
+	for (var i = 0; i < array_length(keys); i++)
+		if (ice_has_setting(keys[i]))
+			found = true
+	if (!found || !ice_section(section))
+		return 0
+	for (var i = 0; i < array_length(keys); i++)
+		ice_setting(roottrack, keys[i])
 }
 
 /// Skin pixels of the head that stand out as boxes, see BlenderExtrude.hpp
@@ -1078,15 +1097,31 @@ function ice_eye_colors(roottrack)
     frame_editor_inline_end()
 }
 
+function ice_body(roottrack)
+{
+	if (!ice_has_setting("arm_type"))
+	{
+		tab_control(ui_small_height)
+		draw_label(text_get("icreimport"), dx, dy + ui_small_height / 2, fa_left, fa_middle, c_text_secondary, a_text_secondary, font_label)
+		tab_next()
+	}
+	ice_settings(roottrack, "ichands", ["arm_type", "left_fingers", "right_fingers"])
+	ice_settings(roottrack, "icshape", ["hip", "breast_size", "breast_angle", "upper_body_width", "lower_body_width", "minecraft_accurate_scaling"])
+	ice_settings(roottrack, "icbending", ["bend_smoothness", "body_bend_shape", "body_squish", "head_squish"])
+}
+
 function ice_style(roottrack)
 {
+	if (ice_section("icskin"))
+	{
+		frame_editor_inline_begin(tl_edit, roottrack)
+		tab_frame_editor_texture()
+		frame_editor_inline_end()
+	}
 	if (ice_can_extrude(roottrack) && ice_section("icextrude"))
 		ice_extrude(roottrack)
-	if (ice_has_shapes(roottrack) && ice_section("icshape"))
-		ice_shapes(roottrack)
+	ice_settings(roottrack, "icheadshape", ["head_taper", "head_bulge"])
 	var bone = rig_find_bone(roottrack, "Face Panel")
-	if (bone != null && ice_section("iceyecolors"))
-		ice_eye_colors(roottrack)
 	if (bone != null && ice_section("iclook"))
 	{
 		tab_control(ui_large_height * 4)
@@ -1095,175 +1130,20 @@ function ice_style(roottrack)
 		draw_togglebutton("iclook", dx, dy, true, false)
 		tab_next()
 	}
+	if (bone != null && ice_section("iceyecolors"))
+		ice_eye_colors(roottrack)
+	ice_settings(roottrack, "iceyeshape", ["eye_bulge", "eye_depth", "blink_position", "fluid_face_strength", "eyebrow_height", "eyebrow_taper"])
 	bone = rig_find_bone(roottrack, "Left Eye Blink")
 	if (bone != null && ice_section("iclashes"))
 	{
-		tab_control(ui_large_height * 3)
+		tab_control_togglebutton(3)
 		for (var i = 0; i < 5; i++)
 			togglebutton_add("iclash" + string(i), null, i, round(bone.value[e_value.POS_Z]) = i, action_ice_lash, Z, rig_face_lash_name(i))
-		draw_togglebutton("iclashes", dx, dy, true, false)
+		draw_togglebutton("iclashesupper", dx, dy)
 		tab_next()
+		ice_setting(roottrack, "eyelashes_lower")
 	}
-	if (ice_section("icskin"))
-	{
-		frame_editor_inline_begin(tl_edit, roottrack)
-		tab_frame_editor_texture()
-		frame_editor_inline_end()
-	}
-}
-
-// Import-only settings are drafted per rig. Rebuild on explicit confirmation,
-// never on every slider tick. Save both packed payloads in a single undo step.
-function action_ice_rebuild(unused = 0)
-{
-    var ownertrack, newskin, newmeta;
-    if (history_undo || history_redo)
-    {
-        ownertrack = save_id_find(history_data.save_var_save_id[0])
-        if (ownertrack = null || ownertrack = noone)
-            return 0
-        newskin = history_undo ? history_data.save_var_old_value[0] : history_data.save_var_new_value[0]
-        newmeta = history_undo ? history_data.save_var_old_value[1] : history_data.save_var_new_value[1]
-    }
-    else
-    {
-        ownertrack = rig_root_for(tl_edit)
-        if (ownertrack = null)
-            return 0
-        var sourcefile = blender_ice_file()
-        if (sourcefile = "" || !blender_ice_apply(ownertrack, sourcefile, ownertrack.rig_metadata))
-            return 0
-        newskin = blender_ice_result(false)
-        newmeta = blender_ice_result(true)
-        with (history_save_var_start(action_ice_rebuild, false))
-        {
-            history_save_var(ownertrack, ownertrack.rig_skin, newskin)
-            history_save_var(ownertrack, ownertrack.rig_metadata, newmeta)
-        }
-    }
-    blender_release(ownertrack)
-    ownertrack.rig_skin = newskin
-    ownertrack.rig_metadata = newmeta
-    render_world_changed()
-}
-
-function action_ice_variant(unused)
-{
-    var ownertrack = rig_root_for(tl_edit)
-    var sourcefile = blender_ice_file()
-    if (ownertrack != null && sourcefile != "")
-        asset_load(sourcefile, ownertrack)
-}
-
-function action_ice_option(choice)
-{
-    var ownertrack = rig_root_for(tl_edit)
-    if (ownertrack != null)
-        blender_ice_edit(ownertrack, choice[0], choice[1], false)
-}
-
-function action_ice_amount(value, add)
-{
-    var ownertrack = rig_root_for(tl_edit)
-    if (ownertrack != null)
-        blender_ice_edit(ownertrack, app.frame_editor.ice_panel.ice_option, value, add)
-}
-
-function ice_settings(roottrack)
-{
-    if (!blender_begin(roottrack, roottrack.rig_skin, roottrack.rig_metadata))
-        return 0
-    var panel = tab.ice_panel
-    tab_control(ui_small_height)
-    draw_label(text_get("icsethint"), dx, dy + ui_small_height/2, fa_left, fa_middle, c_text_secondary, a_text_secondary, font_label)
-    tab_next()
-    tab_control(ui_large_height * 2)
-    togglebutton_add("icapply", null, 0, false, action_ice_rebuild)
-    togglebutton_add("icnewrig", null, 0, false, action_ice_variant)
-    togglebutton_add("icrevert", null, [-1,0], false, action_ice_option)
-    togglebutton_add("icfromfile", null, [-2,0], false, action_ice_option)
-    draw_togglebutton("icsetactions", dx, dy, true, false)
-    // Apply and New rig may have replaced the owner or released its cache.
-    if (!instance_exists(roottrack) || !blender_begin(roottrack, roottrack.rig_skin, roottrack.rig_metadata))
-        return 0
-    tab_next()
-    tab.rig_panel.property_index = 0
-    var sections = ["icsetbody", "icsethead", "icseteyes", "icsetmouth", "icsetemotions"]
-    var expanded = false
-    for (var i = 0; i < 128; i++)
-    {
-        var sectionid = blender_ice_option(roottrack, i, 0)
-        if (sectionid < 0)
-            break
-        var choices = blender_ice_option(roottrack, i, 1)
-        if (choices < 0)
-        {
-            expanded = ice_section(sections[sectionid])
-            continue
-        }
-        if (!expanded)
-            continue
-        var key = "icsetting" + string(i)
-        var channel = blender_ice_option(roottrack, i, 6)
-        if (channel >= 0)
-        {
-            var live = null
-            for (var k = 0; k < ds_list_size(roottrack.tree_list); k++)
-            {
-                var child = roottrack.tree_list[|k]
-                if (child.rig_mode_role = 4 && child.rig_index = channel)
-                {
-                    live = child
-                    break
-                }
-            }
-            if (live != null)
-            {
-                rig_property_draw(roottrack, live, true)
-                continue
-            }
-        }
-        if (channel = -2)
-        {
-            var blinkbone = rig_find_bone(roottrack, "Left Eye Blink")
-            if (blinkbone != null)
-            {
-                language_english_map[?key] = "[Key] " + blender_ice_label(i, -1)
-                tab_control_togglebutton(3)
-                for (var lash = 0; lash < 5; lash++)
-                    togglebutton_add("iclash" + string(lash), null, lash, round(blinkbone.value[e_value.POS_Z]) = lash, action_ice_lash, Z, rig_face_lash_name(lash))
-                draw_togglebutton(key, dx, dy)
-                tab_next()
-                continue
-            }
-        }
-        var hasvalue = blender_ice_option(roottrack, i, 4)
-        var currentval = blender_ice_option(roottrack, i, 5)
-        var caption = blender_ice_label(i, -1)
-        language_english_map[?key] = hasvalue ? caption : caption + " (" + text_get("icfromfile") + ")"
-        if (choices = 0)
-        {
-            while (array_length(panel.ice_boxes) <= i)
-                array_push(panel.ice_boxes, new_textbox_ndecimals())
-            panel.ice_option = i
-            tab_control_meter()
-            draw_meter(key, dx, dy, dw, currentval, blender_ice_option(roottrack, i, 2), blender_ice_option(roottrack, i, 3), 0, 0.05, panel.ice_boxes[i], action_ice_amount)
-        }
-        else if (choices = 2 && hasvalue)
-        {
-            tab_control_switch()
-            if (draw_switch(key, dx, dy, currentval > 0, null))
-                blender_ice_edit(roottrack, i, currentval > 0 ? 0 : 1, false)
-        }
-        else
-        {
-            tab_control_togglebutton(choices > 3 ? ceil(choices / 2) : 1)
-            for (var j = 0; j < choices; j++)
-                togglebutton_add(key + "/" + string(j), null, [i,j], hasvalue && currentval = j, action_ice_option, X, blender_ice_label(i,j))
-            draw_togglebutton(key, dx, dy)
-        }
-        tab_next()
-    }
+	ice_settings(roottrack, "icmouthshape", ["cartoon_mouth", "o_mouth_shape", "round_jaw", "jaw_strength", "jaw_shape", "mouth_depth", "inner_mouth_depth", "bevel_mouth_strength", "teeth_curve", "lipstick", "lipstick_thickness"])
 }
 
 function tab_frame_editor_ice_cube()
@@ -1277,19 +1157,21 @@ function tab_frame_editor_ice_cube()
 	tab_control(ui_large_height)
 	togglebutton_columns = 4
 	togglebutton_add("icworkflow", null, 0, page = 0, action_ice_page)
-	togglebutton_add("icface", null, 1, page = 1, action_ice_page)
-	togglebutton_add("icstyle", null, 2, page = 2, action_ice_page)
-	togglebutton_add("icsettings", null, 3, page = 3, action_ice_page)
+	togglebutton_add("icbodypage", null, 1, page = 1, action_ice_page)
+	togglebutton_add("icface", null, 2, page = 2, action_ice_page)
+	togglebutton_add("icstyle", null, 3, page = 3, action_ice_page)
 	draw_togglebutton("icpages", dx, dy, true, false)
 	tab_next()
+	tab.rig_panel.property_index = 0
+	ice_settings_collect(roottrack)
 	if (page = 0)
 		ice_workflow(roottrack)
 	else if (page = 1)
-		tab_frame_editor_face()
+		ice_body(roottrack)
 	else if (page = 2)
-		ice_style(roottrack)
+		tab_frame_editor_face()
 	else
-		ice_settings(roottrack)
+		ice_style(roottrack)
 }
 
 function tab_frame_editor_face()
@@ -1379,14 +1261,14 @@ function tab_frame_editor_face()
 		if (bone != null)
 		{
 			tab_control_meter()
-			draw_meter("icbendleft", dx, dy, dw, bone.value[e_value.POS_Y], -1.92, 1.92, 0, 0.1, tab.ice_panel.tbx_icbendleft, action_ice_bendleft)
+			draw_meter("icbrowbendleft", dx, dy, dw, bone.value[e_value.POS_Y], -1.92, 1.92, 0, 0.1, tab.ice_panel.tbx_icbendleft, action_ice_bendleft)
 			tab_next()
 		}
 		bone = rig_find_bone(roottrack, "Right Eyebrow Bend")
 		if (bone != null)
 		{
 			tab_control_meter()
-			draw_meter("icbendright", dx, dy, dw, bone.value[e_value.POS_Y], -1.92, 1.92, 0, 0.1, tab.ice_panel.tbx_icbendright, action_ice_bendright)
+			draw_meter("icbrowbendright", dx, dy, dw, bone.value[e_value.POS_Y], -1.92, 1.92, 0, 0.1, tab.ice_panel.tbx_icbendright, action_ice_bendright)
 			tab_next()
 		}
 	}
@@ -1434,6 +1316,7 @@ function tab_frame_editor_face()
 			draw_meter("rigfaceteeth_lower", dx, dy, dw, bone.value[e_value.POS_Y], -1.6, 1.6, 0, 0.1, tab.ice_panel.tbx_face_teeth_lower, action_rig_face_teeth_lower)
 			tab_next()
 		}
+		ice_setting(roottrack, "tongue")
 		bone = rig_find_bone(roottrack, "Tongue Bendy Tail")
 		if (bone != null)
 		{
@@ -1442,6 +1325,7 @@ function tab_frame_editor_face()
 			tab_next()
 		}
 	}
+	ice_settings(roottrack, "icemotions", ["emotion_eye_shape", "blush_strength", "emotion_anger", "emotion_eyebags", "left_tear", "right_tear", "emotion_lines_L", "emotion_lines_R"])
 }
 
 
@@ -1460,11 +1344,16 @@ function rig_has_properties(track)
 function rig_property_set(track, value, add)
 {
 	axis_edit = X
+	var animated = ds_list_size(track.keyframe_list) > 1;
 	frame_editor_inline_begin(tl_edit, track)
 	tl_value_set_start(rig_property_set, true)
 	tl_value_set(e_value.POS_X, value, add)
 	tl_value_set_done()
 	frame_editor_inline_end()
+
+	// Settings of an Ice Cube join the timeline once they are animated
+	if (track.rig_helper && (ds_list_size(track.keyframe_list) > 1) != animated)
+		tl_update_list()
 }
 
 function action_rig_property(value, add)
@@ -1472,7 +1361,12 @@ function action_rig_property(value, add)
 	rig_property_set(app.frame_editor.rig_panel.property_track, value, add)
 }
 
-function rig_property_draw(roottrack, track, marked = false)
+function action_rig_choice(choice)
+{
+	rig_property_set(choice[0], choice[1], false)
+}
+
+function rig_property_draw(roottrack, track)
 {
 	var panel = tab.rig_panel;
 	var value, low, high, step;
@@ -1483,7 +1377,24 @@ function rig_property_draw(roottrack, track, marked = false)
 
 	// The names come from the rig and have no translation
 	var key = "rigproperty" + string(track.save_id);
-	language_english_map[?key] = marked ? "[Key] " + track.name : track.name
+	language_english_map[?key] = track.name
+	var choices = blender_property(roottrack, track.rig_index, 4);
+	if (choices > 0)
+	{
+		// One of the choices, or any of them at the same time
+		var many = blender_property(roottrack, track.rig_index, 5) > 0;
+		tab_control_togglebutton(choices > 3 ? ceil(choices / 2) : 1)
+		for (var i = 0; i < choices; i++)
+		{
+			var bit = power(2, i);
+			var active = many ? floor(value / bit) mod 2 = 1 : round(value) = i;
+			var picked = many ? value + (active ? -bit : bit) : i;
+			togglebutton_add(key + "/" + string(i), null, [track, picked], active, action_rig_choice, X, blender_property_name(roottrack, track.rig_index, i))
+		}
+		draw_togglebutton(key, dx, dy)
+		tab_next()
+		return 0
+	}
 	if (step = 1 && low = 0 && high = 1)
 	{
 		tab_control_switch()

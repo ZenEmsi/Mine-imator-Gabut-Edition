@@ -42,7 +42,6 @@ namespace CppProject
 namespace {
 struct Skin {
     BlenderSkin mesh;
-    QJsonObject iceOriginal, iceDraft;
     Matrix world;
     QVector<Matrix> pose;
     QMap<int,IntType> buffers;
@@ -254,7 +253,7 @@ StringType blender_snapshot()
     return QString::fromLatin1(readFile(staging->filePath("import.miobject")));
 }
 
-// The native panel and import dialog share the same choices, keys and limits.
+// Settings of the import dialog, with the same keys as in BlenderRig.py
 struct IceOption {
     int section;
     QString label, key;
@@ -337,62 +336,7 @@ static const QVector<IceOption>& iceOptions()
     return options;
 }
 
-StringType blender_ice_label(IntType index, IntType item)
-{
-    if (index<0 || index>=iceOptions().size()) return "";
-    const auto& opt=iceOptions()[int(index)];
-    if (item<0) return opt.label;
-    if (opt.key=="arm_type") return opt.choices.value(int(item)).section(' ',0,0);
-    return opt.choices.value(int(item));
-}
-
-RealType blender_ice_option(IntType id, IntType index, IntType what)
-{
-    if (index<0 || index>=iceOptions().size()) return -1;
-    const auto& opt=iceOptions()[int(index)];
-    if (what==0) return opt.section;
-    if (what==1) return opt.key.isEmpty() ? -1 : opt.choices.size();
-    if (what==2) return opt.low;
-    if (what==3) return opt.high;
-    auto it=skins.find(id);
-    if (it==skins.end()) return -1;
-    // Existing animation channels take precedence over import-time settings.
-    if (what==6) {
-        const auto& mesh=it->second.mesh;
-        if (mesh.evaluated || opt.key.isEmpty()) return -1;
-        const auto& controls=mesh.controls;
-        if (opt.key=="eyelashes" && controls.lashChoice.control>=0 && !controls.lashes.isEmpty()) return -2;
-        for (int i=0; i<controls.properties.size(); ++i)
-            if (controls.properties[i].key==opt.key) return mesh.bind.size()+i;
-        return -1;
-    }
-    const auto& draft=it->second.iceDraft;
-    if (what==4) return draft.contains(opt.key);
-    return draft[opt.key].toDouble(opt.low);
-}
-
-void blender_ice_edit(IntType id, IntType index, RealType value, BoolType add)
-{
-    auto it=skins.find(id);
-    if (it==skins.end()) return;
-    auto& draft=it->second.iceDraft;
-    if (index==-1) { draft=it->second.iceOriginal; return; }
-    if (index==-2) { draft=QJsonObject(); return; }
-    if (index<0 || index>=iceOptions().size()) return;
-    const auto& opt=iceOptions()[int(index)];
-    if (opt.key.isEmpty()) return;
-    const double v=double(value)+(add ? draft[opt.key].toDouble(opt.low) : 0.);
-    draft[opt.key]=qBound(opt.low,v,opt.high);
-}
-
-StringType blender_ice_file()
-{
-    QSettings settings("Mine-imator","BlenderRig");
-    return QFileDialog::getOpenFileName(nullptr,"Select the original Ice Cube rig",
-        settings.value("lastBlend").toString(),"Blender (*.blend)");
-}
-
-static StringType importBlender(StringType filename, StringType snapshot, IntType iceOwner, bool inPlace)
+StringType blender_import(StringType filename, StringType snapshot)
 {
     staging.reset(new QTemporaryDir);
     auto fail=[](QString reason)->StringType {
@@ -437,8 +381,8 @@ static StringType importBlender(StringType filename, StringType snapshot, IntTyp
     };
     QObject::connect(&meshes,&QCheckBox::toggled,&options,enable);
     QObject::connect(&materials,&QCheckBox::toggled,&options,enable);
-    // Ice Cube panel settings change which geometry gets exported, so they are
-    // chosen here. "From file" keeps the value saved in the .blend
+    // Settings that an Ice Cube starts with. "From file" keeps the value saved
+    // in the .blend, and all of them can still be changed in the editor
     auto* panelBox=new QGroupBox("Ice Cube settings");
     (new QVBoxLayout(panelBox))->setContentsMargins(0,0,0,0);
     auto* panelArea=new QScrollArea;
@@ -496,12 +440,11 @@ static StringType importBlender(StringType filename, StringType snapshot, IntTyp
     layout.addWidget(&buttons);
     QObject::connect(&buttons,&QDialogButtonBox::accepted,&options,&QDialog::accept);
     QObject::connect(&buttons,&QDialogButtonBox::rejected,&options,&QDialog::reject);
-    if (!iceOwner && !options.exec()) { staging.reset(); return ""; }
+    if (!options.exec()) { staging.reset(); return ""; }
     settings.setValue("lastBlend",filename.QStr());
     QStringList flags;
     for (auto box : {&meshes,&materials,&textures,&hierarchy,&transforms})
         flags << (box->isChecked() && box->isEnabled() ? "1" : "0");
-    QStringList channels;
     QJsonObject settingsPanel;
     for (const auto& item : qAsConst(panel))
         if (item.second->isEnabled() && item.second->currentIndex()>0)
@@ -509,21 +452,6 @@ static StringType importBlender(StringType filename, StringType snapshot, IntTyp
     for (const auto& item : qAsConst(amounts))
         if (item.second->isEnabled() && item.second->value()>item.second->minimum()+0.01)
             settingsPanel[item.first]=item.second->value();
-    if (iceOwner) {
-        auto current=skins.find(iceOwner);
-        if (current==skins.end()) return fail("Select an Ice Cube rig first.");
-        settingsPanel=current->second.iceDraft;
-        const auto& controls=current->second.mesh.controls;
-        for (int i=0;i<controls.properties.size();++i) {
-            const auto& p=controls.properties[i];
-            if (p.key.isEmpty()) continue;
-            channels.append(p.key);
-            // Apply preserves the reference pose. A separate variant starts at this frame.
-            settingsPanel[p.key]=inPlace ? p.initial : controls.values[i];
-        }
-        if (!controls.lashes.isEmpty() && controls.lashChoice.control>=0)
-            settingsPanel["eyelashes"]=inPlace ? controls.lashDefault : controls.shownLash();
-    }
     QString script=dir.filePath("extract.py");
     if (!QFile::copy(":/BlenderRig.py",script) || !QFile::copy(":/BlenderGraph.py",dir.filePath("BlenderGraph.py")) ||
         !QFile::copy(":/BlenderMaterial.py",dir.filePath("BlenderMaterial.py")) ||
@@ -535,12 +463,10 @@ static StringType importBlender(StringType filename, StringType snapshot, IntTyp
     QObject::connect(&process,QOverload<int,QProcess::ExitStatus>::of(&QProcess::finished),
         &progress,&QDialog::accept);
     QObject::connect(&process,&QProcess::errorOccurred,&progress,&QDialog::reject);
-    QStringList panelKeys;
-    for (const auto& opt : iceOptions()) if (!opt.key.isEmpty()) panelKeys.append(opt.key);
     process.start(exe,QStringList{"--background","--factory-startup","--disable-autoexec",
         QFileInfo(filename.QStr()).absoluteFilePath(),"--python-exit-code","1","--python",script,
         "--",dir.path(),flags.join(","),
-        QString::fromUtf8(QJsonDocument(settingsPanel).toJson(QJsonDocument::Compact)),panelKeys.join(","),inPlace ? channels.join(",") : QString("*")});
+        QString::fromUtf8(QJsonDocument(settingsPanel).toJson(QJsonDocument::Compact))});
     if (!progress.exec()) {
         bool cancelled=progress.wasCanceled();
         process.kill();
@@ -553,17 +479,6 @@ static StringType importBlender(StringType filename, StringType snapshot, IntTyp
         QString error=QString::fromUtf8(readFile(dir.filePath("error.txt")));
         if (error.isEmpty()) error="Invalid rig package or Blender failure.\n"+QString::fromUtf8(process.readAllStandardError().right(800));
         return fail(error);
-    }
-    if (iceOwner) {
-        int matches=0, roots=0;
-        for (auto item : doc["timelines"].toArray()) {
-            auto t=item.toObject();
-            if (t["rig_index"].toInt()!=-1) continue;
-            ++roots;
-            auto meta=QJsonDocument::fromJson(BlenderSkin::unpack(t["rig_metadata"].toString())).object();
-            if (!meta["ice_settings"].toObject().isEmpty()) ++matches;
-        }
-        if (roots!=1 || matches!=1) return fail("Choose a .blend containing one Ice Cube rig.");
     }
     replaceMissingTextures(doc,dir);
     if (!stageTextures(doc,dir,false)) return fail("Invalid Blender texture package.");
@@ -584,75 +499,7 @@ static StringType importBlender(StringType filename, StringType snapshot, IntTyp
     return file.fileName();
 }
 
-StringType blender_import(StringType filename, StringType snapshot, IntType iceOwner)
-{
-    return importBlender(filename,snapshot,iceOwner,false);
-}
-
 void blender_cleanup() { staging.reset(); }
-
-// A mesh replacement must keep every existing animation track, bind pose and
-// material slot meaningful. A different skeleton needs a new rig instead.
-static bool iceCompatible(const QJsonObject& before, const QJsonObject& after)
-{
-    if (before["bones"]!=after["bones"] || before["bones"].toArray().isEmpty()) return false;
-    const auto a=before["controls"].toObject(), b=after["controls"].toObject();
-    if (a["parents"]!=b["parents"] || a["chains"].toArray().size()!=b["chains"].toArray().size()) return false;
-    const auto x=a["properties"].toArray(), y=b["properties"].toArray();
-    if (x.size()!=y.size()) return false;
-    for (int i=0;i<x.size();++i) {
-        const auto old=x.at(i).toObject(), next=y.at(i).toObject();
-        if (old["name"]!=next["name"] || old["key"]!=next["key"]) return false;
-        // A keyed body channel overrides its imported default.
-        if (old.contains("key") && std::abs(old["initial"].toDouble()-next["initial"].toDouble())>.00001)
-            return false;
-    }
-    auto materials=[](const QJsonObject& doc) {
-        QMap<int,QString> names;
-        for (auto entry : doc["meshes"].toArray()) {
-            const auto mesh=entry.toObject();
-            for (auto slot : mesh["materials"].toArray()) {
-                const auto m=slot.toObject();
-                names.insert(m["group"].toInt(),mesh["name"].toString()+"/"+m["name"].toString());
-            }
-        }
-        return names;
-    };
-    return materials(before)==materials(after);
-}
-
-static QString iceResult[2];
-BoolType blender_ice_apply(IntType id, StringType filename, StringType metadata)
-{
-    iceResult[0].clear();
-    iceResult[1].clear();
-    auto path=importBlender(filename,"",id,true);
-    if (path.IsEmpty()) return false;
-    const auto doc=QJsonDocument::fromJson(readFile(path.QStr())).object();
-    blender_cleanup();
-    const auto before=QJsonDocument::fromJson(BlenderSkin::unpack(metadata.QStr())).object();
-    for (auto item : doc["timelines"].toArray()) {
-        const auto track=item.toObject();
-        if (track["rig_index"].toInt()!=-1) continue;
-        const auto meta=track["rig_metadata"].toString();
-        const auto after=QJsonDocument::fromJson(BlenderSkin::unpack(meta)).object();
-        if (!iceCompatible(before,after)) break;
-        iceResult[0]=track["rig_skin"].toString();
-        iceResult[1]=meta;
-        return !iceResult[0].isEmpty();
-    }
-    QMessageBox::information(nullptr,"Ice Cube settings",
-        "The new rig has different bones, materials or body defaults. Your rig is unchanged. "
-        "Use New rig to import it separately, or edit [Key] values directly in Settings.");
-    return false;
-}
-
-StringType blender_ice_result(BoolType metadata)
-{
-    QString result;
-    result.swap(iceResult[metadata ? 1 : 0]);
-    return result;
-}
 
 MatrixType blender_frame(MatrixType parent,MatrixType bind,MatrixType arm,MatrixType rest,IntType flags,BoolType location)
 {
@@ -752,15 +599,6 @@ BoolType blender_begin(IntType id, StringType data, StringType metadata)
         const auto meta=BlenderSkin::unpack(metadata.QStr());
         if (skin.mesh.load(BlenderSkin::unpack(data.QStr()),meta)) {
             skin.pose.fill(Matrix::Identity(),skin.mesh.bind.size());
-            if (meta.contains("\"ice_settings\"")) {
-                const auto values=QJsonDocument::fromJson(meta).object()["ice_settings"].toObject();
-                for (const auto& opt : iceOptions()) {
-                    const auto value=values[opt.key];
-                    if (!opt.key.isEmpty() && value.isDouble())
-                        skin.iceOriginal[opt.key]=qBound(opt.low,value.toDouble(),opt.high);
-                }
-                skin.iceDraft=skin.iceOriginal;
-            }
         }
     }
     return it->second.mesh.valid;
@@ -976,7 +814,7 @@ static void upload(Skin& skin, const BlenderSkin::Group& group)
         out.v=v.v;
         // Use rest coordinates so turning the head or crossing the gaze never swaps irises.
         if (stacked) {
-            const bool left=group.points[group.nodes[i].point].position.x()>=0;
+            const bool left=group.points[group.nodes[group.order[i]].point].position.x()>=0;
             out.v=(qBound(.001f,v.v,.999f)+(left ? 0.f : 1.f))*.5f;
         }
         out.SetNormal(v.normal.x(),v.normal.y(),v.normal.z());
@@ -1045,21 +883,45 @@ MatrixType blender_bone(IntType id, IntType index, IntType kind, MatrixType fall
     return kind==2 ? turned(result) : result;
 }
 
-// Smallest (0), largest (1) and default (2) value of a property, or its step (3)
+// Smallest (0), largest (1) and default (2) value of a property, its step (3),
+// how many choices it has (4) and whether those are on and off by themselves (5)
 RealType blender_property(IntType id, IntType index, IntType what)
 {
     auto it=skins.find(id);
-    if (it==skins.end()) return what==0 || what==2 ? 0 : 1;
+    if (it==skins.end()) return what==1 || what==3 ? 1 : 0;
     if (!it->second.mesh.evaluated) {
         const auto& controls=it->second.mesh.controls;
-        const int i=int(index)-it->second.mesh.bind.size();
-        if (i<0 || i>=controls.properties.size()) return what==0 || what==2 ? 0 : 1;
+        const int i=int(index)-it->second.mesh.tracked();
+        if (i<0 || i>=controls.properties.size()) return what==1 || what==3 ? 1 : 0;
         const auto& property=controls.properties[i];
+        if (what==4) return property.choices.size();
+        if (what==5) return property.flags;
         return what==0 ? property.low : what==1 ? property.high : what==2 ? property.initial : property.step;
     }
     const auto& graph=it->second.mesh.graph;
     const auto property=graph.properties.value(int(index)-graph.bones.size());
+    if (what>3) return 0;
     return what==0 ? property.low : what==1 ? property.high : what==2 ? property.initial : property.step;
+}
+
+// Name of one of the choices of a property, or the setting it stands for (-1)
+StringType blender_property_name(IntType id, IntType index, IntType choice)
+{
+    auto it=skins.find(id);
+    if (it==skins.end() || it->second.mesh.evaluated) return "";
+    const auto& properties=it->second.mesh.controls.properties;
+    const int i=int(index)-it->second.mesh.tracked();
+    if (i<0 || i>=properties.size()) return "";
+    return choice<0 ? properties[i].key : properties[i].choices.value(int(choice));
+}
+
+// How much of a material there is, for those that a setting fades in
+RealType blender_opacity(IntType id, IntType material)
+{
+    auto it=skins.find(id);
+    if (it==skins.end() || !it->second.mesh.blushGroups.contains(int(material))) return 1;
+    const auto& controls=it->second.mesh.controls;
+    return qBound(0.f,controls.propertyValue(controls.blushProperty,1),1.f);
 }
 
 BoolType blender_evaluate(IntType id, MatrixType root)

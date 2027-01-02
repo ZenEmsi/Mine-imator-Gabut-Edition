@@ -252,8 +252,12 @@ def check_ik_wires_in_fk_mode():
         processor["export"](Path(folder))
         doc = json.loads((Path(folder)/"rig.json").read_text("utf8"))
         root = next(t for t in doc["timelines"] if t["rig_index"] == -1)
-        meshes = json.loads(root["rig_metadata"])["meshes"]
-        assert [item["name"] for item in meshes] == ["Head"], [item["name"] for item in meshes]
+        metadata = json.loads(root["rig_metadata"])
+        meshes = metadata["meshes"]
+        # A hidden tongue is exported as well, for when its setting is switched on
+        assert [item["name"] for item in meshes] == ["Head", "Tongue"], [item["name"] for item in meshes]
+        names = [item["key"] for item in metadata["controls"]["properties"]]
+        assert metadata["controls"]["parts"] == [[3, 6, [[names.index("tongue"), 0, 2]]]]
         assert meshes[0]["triangles"] == 1
         assert abs(matrix(meshes[0]["transform"])[2][3]) < 1e-5
         data = (Path(folder)/"0.bin").read_bytes()

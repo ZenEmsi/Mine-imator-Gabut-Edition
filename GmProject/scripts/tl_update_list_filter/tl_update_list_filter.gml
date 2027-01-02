@@ -10,8 +10,9 @@ function tl_update_list_filter(tl)
 	if (tl.rig_mode_hidden && app.timeline_search = "")
 		return false
 
-	// Keep solver bones in the hierarchy and expose them in name searches.
-	if ((tl.rig_helper || rig_detail_hidden(tl)) && app.timeline_search = "")
+	// Keep solver bones in the hierarchy and expose them in name searches
+	// Settings of an Ice Cube show up as soon as they are animated
+	if (((tl.rig_helper && (tl.rig_mode_role != 4 || ds_list_size(tl.keyframe_list) < 2)) || rig_detail_hidden(tl)) && app.timeline_search = "")
 		return false
 
 	// Ghost timeline filter

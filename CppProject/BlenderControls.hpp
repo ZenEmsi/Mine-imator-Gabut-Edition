@@ -25,23 +25,96 @@ struct BlenderControls
         bool lockEnd=true; // IK target also turns the hand/foot
         QVector<int> hand; // Finger bones hanging from the wrist cage sample
         int influence=-1;  // Property that blends from FK to IK, or -1 for the modes of earlier exports
-        V shift, shiftWide; // Sideways movement by the arm type, and by one unit of body width
+        QVector<V> shifts;  // Sideways movement by the arm type
+        V shiftWide;        // The same for one unit of body width
         QVector<int> below; // The base and every bone that hangs from it
         V foldAxis;         // Hinge of the elbow or knee
         QVector<float> foldAngles;
         QVector<QVector<Mat>> foldFixes; // Per angle, what a plain hinge misses at each spline bone
+        QVector<QVector<Mat>> smoothFixes; // The same for a completely smooth bend
         QVector<float> foldCrease; // Per angle, the strength of the crease correction
         float crease=0;
     };
-    struct Property { QString key; float low, high, initial, step; };
+    struct Property {
+        QString key; float low, high, initial, step;
+        QStringList choices; // Names of the values, or of the bits when it is a set of flags
+        bool flags=false;
+    };
     QVector<Property> properties;
     QVector<float> values; // Keyed values of the properties
-    int widthProperty=-1;
+    int widthProperty=-1, armProperty=-1, smoothProperty=-1, bendProperty=-1, blushProperty=-1, sizeProperty=-1;
+    float sizes[2]={1,1}; // Scale of the rig with its own and with Minecraft proportions
+    int inner=0;          // Bones without a track, they are behind all others
+
+    int propertyIndex(const QString& key) const
+    {
+        for (int i=0; i<properties.size(); ++i)
+            if (properties[i].key==key) return i;
+        return -1;
+    }
+
+    float propertyValue(int i, float fallback=0) const { return i>=0 && i<values.size() ? values[i] : fallback; }
+
+    // A factor of something recorded that fades in between two values of a property
+    struct Gain { int property; float none, all; };
+    using Gains=QVector<Gain>;
+
+    Gains readGains(const QJsonValue& list) const
+    {
+        Gains result;
+        for (auto value : list.toArray()) {
+            const auto a=value.toArray();
+            const Gain gain{a.size()==3 ? a[0].toInt(-1) : -1,float(a[1].toDouble()),float(a[2].toDouble())};
+            if (gain.property>=0 && gain.property<properties.size() && gain.none!=gain.all) result.append(gain);
+        }
+        return result;
+    }
+
+    float gained(const Gains& gains) const
+    {
+        float result=1;
+        for (const Gain& g : gains) result*=qBound(0.f,(values[g.property]-g.none)/(g.all-g.none),1.f);
+        return result;
+    }
+
+    // What a property has to be for something to exist: one of the values in a
+    // mask (0), a set bit (1) or more than a bound (2)
+    struct Rule { int property, kind; int operand; };
+    using Rules=QVector<Rule>;
+
+    Rules readRules(const QJsonValue& list) const
+    {
+        Rules result;
+        for (auto value : list.toArray()) {
+            const auto a=value.toArray();
+            if (a.size()==3 && a[0].toInt(-1)>=0 && a[0].toInt()<properties.size())
+                result.append(Rule{a[0].toInt(),a[1].toInt(),a[2].toInt()});
+        }
+        return result;
+    }
+
+    bool met(const Rules& rules) const
+    {
+        for (const Rule& rule : rules) {
+            const float value=values[rule.property];
+            const int whole=qBound(0,qRound(value),1<<20);
+            if (rule.kind==0 && (whole>30 || !(rule.operand>>whole&1))) return false;
+            if (rule.kind==1 && !(whole>>qBound(0,rule.operand,20)&1)) return false;
+            if (rule.kind==2 && value<=rule.operand+.0005f) return false;
+        }
+        return true;
+    }
+
+    // Corners of the mesh that only exist with some settings, and such handles
+    struct Part { int start, end; Rules rules; };
+    QVector<Part> parts;
+    QHash<int,Rules> handleRules;
     // Movement of mesh corners by a body setting, or by a stretched head or torso
     struct Shape {
         int property=-1;
         bool head=false;
-        float start=0, end=0;
+        float start=0, end=0, base=0; // The mesh was exported with the base value
+        Gains gains;
         QHash<int,int> corners;
         QVector<V> offsets;
         float value=0;
@@ -113,6 +186,7 @@ struct BlenderControls
         QVector<int> morphSides; // Eye that each slot belongs to
         Mat blinkRest[2];
         float shut[2]={0,0};     // How far both eyes are closed
+        Gains gains;             // Settings that this grid depends on
         int morphCount=0;        // Shapes with open eyes, those with shut eyes follow
         bool morphTurning=false; // The horizontal positions are angles of the control
 
@@ -188,9 +262,11 @@ struct BlenderControls
         }
 
         // Bilinear weights of the sampled shapes for the current control position
-        void weighMorph(const QVector<Mat>& palette)
+        void weighMorph(const QVector<Mat>& palette, float gain=1)
         {
             if (morphControl<0) return;
+            morphActive.clear();
+            if (gain<=0) return;
             V pivot=morphRest.column(3).toVector3D();
             Mat frame=(morphParent>=0 ? palette[morphParent] : Mat())*morphRest;
             V drag=frame.inverted().map(palette[morphControl].map(pivot));
@@ -214,9 +290,8 @@ struct BlenderControls
                 shut[i]=qBound(0.f,-place.inverted().map(palette[morphBlinks[i].first].map(at)).y()/3.2f,1.f);
             }
             const auto x=axis(drag.x(),morphX), y=axis(drag.y(),morphY);
-            morphActive.clear();
             for (int i=0; i<morphCount && i<morphStill.size(); ++i) {
-                const float weight=x[i%x.size()]*y[i/x.size()];
+                const float weight=x[i%x.size()]*y[i/x.size()]*gain;
                 const bool still=morphStill[i] && (morphBlinks.isEmpty() || morphStill[i+morphCount]);
                 if (!still && weight>.00001f) morphActive.append(qMakePair(i,weight));
             }
@@ -325,7 +400,7 @@ struct BlenderControls
         QVector<ConstraintMap> maps;
         QVector<int> children; // Every bone below this one
     };
-    QVector<Constrained> constrained;
+    QVector<QVector<Constrained>> constrained; // By arm type, unless there is only one
     QVector<int> parents;
 
     void loadConstraints(const QJsonObject& profile, const QVector<Mat>& bind)
@@ -338,7 +413,12 @@ struct BlenderControls
             int parent=list[i].toInt(-1);
             parents.append(parent>=0 && parent<bind.size() && parent!=i ? parent : -1);
         }
-        for (auto item : profile["constraints"].toArray()) {
+        // Earlier exports have one list instead of one per arm type
+        auto sets=profile["constraints"].toArray();
+        if (!sets.isEmpty() && sets[0].isObject()) sets=QJsonArray{sets};
+        for (auto set : sets) {
+          constrained.append(QVector<Constrained>());
+          for (auto item : set.toArray()) {
             auto data=item.toObject();
             Constrained bone{data["bone"].toInt(-1),{},{}};
             if (bone.bone<0 || bone.bone>=bind.size()) continue;
@@ -361,7 +441,8 @@ struct BlenderControls
                 }
                 if (map.source>=0 && map.source<bind.size()) bone.maps.append(map);
             }
-            constrained.append(bone);
+            constrained.last().append(bone);
+          }
         }
     }
 
@@ -394,10 +475,12 @@ struct BlenderControls
         return false;
     }
 
+    int armType(int count) const { return qBound(0,qRound(propertyValue(armProperty)),count-1); }
+
     void applyConstraints(QVector<Mat>& palette) const
     {
-        if (parents.size()!=palette.size() || rest.size()!=palette.size()) return;
-        for (const Constrained& item : constrained) {
+        if (parents.size()!=palette.size() || rest.size()!=palette.size() || constrained.isEmpty()) return;
+        for (const Constrained& item : constrained[armType(constrained.size())]) {
             V move, turn;
             for (const ConstraintMap& map : item.maps) {
                 Channels source=channels(palette,map.source);
@@ -512,11 +595,27 @@ struct BlenderControls
         for (auto value : profile["properties"].toArray()) {
             const auto o=value.toObject();
             Property property{o["key"].toString(),float(o["low"].toDouble()),float(o["high"].toDouble()),
-                              float(o["initial"].toDouble()),float(o["step"].toDouble())};
-            if (property.key=="upper_body_width") widthProperty=properties.size();
+                              float(o["initial"].toDouble()),float(o["step"].toDouble()),{},o["flags"].toBool()};
+            for (auto name : o["choices"].toArray()) property.choices.append(name.toString());
             properties.append(property);
             values.append(property.initial);
         }
+        widthProperty=propertyIndex("upper_body_width");
+        armProperty=propertyIndex("arm_type");
+        smoothProperty=propertyIndex("bend_smoothness");
+        bendProperty=propertyIndex("body_bend_shape");
+        blushProperty=propertyIndex("blush_strength");
+        const auto size=profile["sizes"].toArray();
+        if (size.size()==2 && size[0].toDouble()>0 && size[1].toDouble()>0) {
+            sizeProperty=propertyIndex("minecraft_accurate_scaling");
+            for (int i=0; i<2; ++i) sizes[i]=float(size[i].toDouble());
+        }
+        for (auto value : profile["parts"].toArray()) {
+            const auto a=value.toArray();
+            if (a.size()==3) parts.append(Part{a[0].toInt(),a[1].toInt(),readRules(a[2])});
+        }
+        for (auto value : profile["handles_when"].toArray())
+            handleRules.insert(value.toObject()["bone"].toInt(-1),readRules(value.toObject()["when"]));
         for (auto value : profile["shapes"].toArray()) {
             const auto o=value.toObject();
             const auto corners=o["corners"].toArray(), slots_=o["slots"].toArray();
@@ -525,7 +624,9 @@ struct BlenderControls
             shape.start=float(o["start"].toDouble());
             shape.end=float(o["end"].toDouble());
             shape.head=o["key"].toString()=="head_squish";
+            shape.gains=readGains(o["gain"]);
             if (shape.property>=properties.size() || corners.size()!=slots_.size()) continue;
+            shape.base=float(o["base"].toDouble(shape.property>=0 ? properties[shape.property].initial : 0.));
             for (auto offset : o["offsets"].toArray()) shape.offsets.append(vector3(offset));
             for (int i=0; i<corners.size(); ++i) {
                 const int slot=slots_[i].toInt(-1);
@@ -551,6 +652,8 @@ struct BlenderControls
     // Whether the handle of a bone does something in the current mix of IK and FK
     bool shown(int bone) const
     {
+        const auto rules=handleRules.constFind(bone);
+        if (rules!=handleRules.constEnd() && !met(rules.value())) return false;
         for (const Limb& c : limbs) {
             if (c.influence<0) continue;
             if (bone==c.target || bone==c.pole || (bone==c.roll && bone>=0)) return influence(c)>0;
@@ -560,7 +663,7 @@ struct BlenderControls
     }
 
     // Recorded places of the spline bones, as the difference to what a hinge gives
-    void loadFold(Limb& c, const QJsonObject& fold)
+    void loadFold(Limb& c, const QJsonObject& fold, bool smooth=false)
     {
         const auto angles=fold["angles"].toArray(), places=fold["places"].toArray();
         const V axis=vector3(fold["axis"]);
@@ -582,6 +685,10 @@ struct BlenderControls
                 fix.append(limbDriver(c,c.spline[i],Mat(),hinge,hinge).inverted()*place);
             }
             fixes.append(fix);
+        }
+        if (smooth) {
+            if (fixes.size()==c.foldFixes.size()) c.smoothFixes=fixes;
+            return;
         }
         c.foldAxis=axis.normalized();
         for (auto angle : angles) c.foldAngles.append(float(angle.toDouble()));
@@ -693,8 +800,11 @@ struct BlenderControls
             int i=value.toInt(-1);
             return i>=0 && i<bind.size() ? i : -1;
         };
+        loadProperties(profile);
         mouthGrid.loadMorph(profile["morph"].toObject(),bind);
+        mouthGrid.gains=readGains(profile["morph"].toObject()["gain"]);
         loadConstraints(profile,bind);
+        if (parents.size()==bind.size()) inner=qBound(0,profile["inner"].toInt(),bind.size());
         loadProjection(profile["projection"].toObject());
         loadStyles(profile["styles"].toObject(),bind);
         if (mouthGrid.morphControl>=0) sampled.insert(mouthGrid.morphControl,true);
@@ -704,15 +814,15 @@ struct BlenderControls
             if (grid.morphControl<0 || grid.morphCorners.isEmpty()) continue;
             // A texture-only grid does not replace the control's constraints
             if (!item.toObject()["uv_only"].toBool()) sampled.insert(grid.morphControl,true);
+            grid.gains=readGains(item.toObject()["gain"]);
             expressions.append(grid);
         }
-        loadProperties(profile);
         for (auto value : profile["chains"].toArray()) {
             auto c=value.toObject();
             Limb limb{index(c["upper"]),index(c["lower"]),index(c["target"]),index(c["pole"]),
                       index(c["end"]),index(c["twist"]),index(c["base"]),index(c["root"]),
                       index(c["roll"]),index(c["tip"]),c["ik"].toBool(),c["stretch"].toBool(),{},3.14159265f,c["lock"].toBool(true),{},
-                      -1,{},{},{},{},{},{},{},0};
+                      -1,{},{},{},{},{},{},{},{},0};
             if (limb.upper<0 || limb.lower<0 || limb.target<0 || limb.pole<0 ||
                 limb.end<0 || limb.twist<0 || limb.base<0 || limb.root<0) continue;
             for (auto item : c["spline"].toArray())
@@ -722,7 +832,8 @@ struct BlenderControls
                 if (index(item)>=0) limb.hand.append(index(item));
             const int influence=c["influence"].toInt(-1);
             if (influence>=0 && influence<properties.size()) limb.influence=influence;
-            limb.shift=vector3(c["shift"]);
+            for (auto shift : c["shifts"].toArray()) limb.shifts.append(vector3(shift));
+            if (limb.shifts.isEmpty()) limb.shifts.append(vector3(c["shift"]));
             limb.shiftWide=vector3(c["shift_width"]);
             if (parents.size()==bind.size())
                 for (int i=0; i<parents.size(); ++i)
@@ -733,7 +844,10 @@ struct BlenderControls
         int number=0;
         for (auto value : profile["chains"].toArray()) {
             const auto c=value.toObject();
-            if (number<limbs.size() && limbs[number].upper==index(c["upper"])) loadFold(limbs[number++],c["fold"].toObject());
+            if (number<limbs.size() && limbs[number].upper==index(c["upper"])) {
+                loadFold(limbs[number],c["fold"].toObject());
+                loadFold(limbs[number++],c["fold_smooth"].toObject(),true);
+            }
         }
         head=index(profile["head"]);
         if (limbs.isEmpty() && head<0) return;
@@ -788,7 +902,11 @@ struct BlenderControls
         chest=index(profile["chest"]);
         torso=index(profile["torso"]);
         const auto ease=profile["spine_ease"].toArray();
-        for (int i=0; i<2 && ease.size()==2; ++i) spineEase[i]=float(ease[i].toDouble());
+        const auto full=profile["spine_ease_full"].toArray();
+        for (int i=0; i<2 && ease.size()==2; ++i) {
+            spineEase[i]=float(ease[i].toDouble());
+            spineEaseFull[i]=full.size()==2 ? float(full[i].toDouble()) : spineEase[i];
+        }
     }
 
     static bool changed(const Mat& m)
@@ -814,6 +932,7 @@ struct BlenderControls
     V spineStart, spineAxis;
     float spineLength=0;
     float spineEase[2]={0,0}; // Curve handles of the bendy bone, unknown in earlier exports
+    float spineEaseFull[2]={0,0}; // The same with all of the body bend shape
 
     void bendSpine(const Mat& bottom,const Mat& top,V origin,V end)
     {
@@ -830,13 +949,15 @@ struct BlenderControls
         V startTangent=spineAxis*distance;
         V endTangent=relative.mapVector(spineAxis).normalized()*distance;
         QQuaternion rotation=QQuaternion::fromRotationMatrix(relative.normalMatrix()).normalized();
-        const bool eased=spineEase[0]>0 && spineEase[1]>0;
+        float ease[2];
+        for (int i=0; i<2; ++i) ease[i]=spineEase[i]+(spineEaseFull[i]-spineEase[i])*propertyValue(bendProperty);
+        const bool eased=ease[0]>0 && ease[1]>0;
         if (eased) {
             // Handle lengths that make two equal tangents a circle
             const float angle=std::acos(qBound(-1.f,V::dotProduct(startTangent.normalized(),endTangent.normalized()),1.f));
             const float circle=angle<.001f ? 1.f : angle>3.14f ? 2.f : 2*std::tan(angle/4)/std::sin(angle/2);
-            startTangent*=spineEase[0]*circle;
-            endTangent*=spineEase[1]*circle;
+            startTangent*=ease[0]*circle;
+            endTangent*=ease[1]*circle;
         }
         auto along=[&](float t) {
             const float u=1.f-t;
@@ -898,19 +1019,19 @@ struct BlenderControls
     void evaluate(QVector<Mat>& palette, const Mat& world)
     {
         readStyles(palette);
-        mouthGrid.weighMorph(palette);
-        for (auto& grid : expressions) grid.weighMorph(palette);
+        mouthGrid.weighMorph(palette,gained(mouthGrid.gains));
+        for (auto& grid : expressions) grid.weighMorph(palette,gained(grid.gains));
         applyConstraints(palette);
         for (Shape& shape : shapes)
             if (shape.property>=0) {
-                // Integrate each sampled slope only over its interval, relative to the imported pose.
+                // Integrate each sampled slope only over its interval, relative to the exported mesh.
                 const auto limit=[&](float v) { return shape.start<shape.end ? qBound(shape.start,v,shape.end) : v; };
-                shape.value=limit(values[shape.property])-limit(properties[shape.property].initial);
+                shape.value=limit(values[shape.property])-limit(shape.base);
             }
         if (limbs.isEmpty() && head<0) return;
         // Slim arms and a wider chest place the arms differently
         for (const Limb& c : limbs) {
-            V shift=c.shift;
+            V shift=c.shifts[armType(c.shifts.size())];
             if (widthProperty>=0) shift+=c.shiftWide*values[widthProperty];
             if (shift.length()<.0001f) continue;
             Mat move;
@@ -1051,10 +1172,16 @@ struct BlenderControls
             if (!c.foldFixes.isEmpty()) fold=foldStep(c,foldAngle(c,upper,lower));
             const float t=fold.second;
             c.crease=c.foldCrease.isEmpty() ? 0.f : c.foldCrease[fold.first]*(1-t)+c.foldCrease[fold.first+1]*t;
+            // Smoother bends also lose the correction that keeps the crease sharp
+            const float smooth=propertyValue(smoothProperty);
+            if (smoothProperty>=0) c.crease*=(1-smooth)*(smooth<0 ? 1-smooth : 1.f);
+            const auto fixed=[&](const QVector<QVector<Mat>>& fixes, int k) { return fixes[fold.first][k]*(1-t)+fixes[fold.first+1][k]*t; };
             for (int k=0; k<c.spline.size(); ++k) {
                 const int i=c.spline[k];
                 Mat driver=limbDriver(c,i,upper,lower,extremity*turn);
-                if (!c.foldFixes.isEmpty()) driver=driver*(c.foldFixes[fold.first][k]*(1-t)+c.foldFixes[fold.first+1][k]*t);
+                if (!c.foldFixes.isEmpty())
+                    driver=driver*(c.smoothFixes.isEmpty() ? fixed(c.foldFixes,k)
+                                                           : fixed(c.foldFixes,k)*(1-smooth)+fixed(c.smoothFixes,k)*smooth);
                 palette[i]=driver*invBase*raw[i];
             }
         }
@@ -1220,7 +1347,7 @@ struct BlenderControls
             if (shape.property<0) shape.value=0;
         auto stretched=[&](bool ofHead, float scale) {
             for (Shape& shape : shapes)
-                if (shape.property<0 && shape.head==ofHead) shape.value=qBound(-1.f,(scale-1)/2,1.f);
+                if (shape.property<0 && shape.head==ofHead) shape.value=qBound(-1.f,(scale-1)/2,1.f)*gained(shape.gains);
         };
         if (head>=0 && squish>=0) {
             Mat relative=raw[head].inverted()*raw[squish];
@@ -1241,6 +1368,20 @@ struct BlenderControls
             bendSpine(raw[torso],raw[chest],origin,end);
             if ((end-origin).length()>.0001f)
                 stretched(false,((raw[torso].inverted()*raw[chest]).map(end)-origin).length()/(end-origin).length());
+        }
+        // The track of the rig already has the size it was imported with
+        const auto sized=[&](float value) { return sizes[0]+(sizes[1]-sizes[0])*qBound(0.f,value,1.f); };
+        const float size=sizeProperty>=0 ? sized(values[sizeProperty])/sized(properties[sizeProperty].initial) : 1.f;
+        if (std::abs(size-1)>.00001f) {
+            // The whole rig gets smaller around its origin, along with every handle
+            Mat resized;
+            resized.scale(size);
+            for (int i=0; i<raw.size(); ++i) if (!display.contains(i)) show(i,raw[i]);
+            const Mat around=world*resized*world.inverted();
+            for (Mat& place : display) place=around*place;
+            for (Mat& bone : palette) bone=resized*bone;
+            for (Mat& section : spine) section=resized*section;
+            for (int i=0; i<spine.size(); ++i) spineNormals[i]=spine[i].normalMatrix();
         }
     }
 };

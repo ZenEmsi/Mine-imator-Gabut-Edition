@@ -28,6 +28,56 @@ static bool constraintTest()
     return (pose[2].map(V(1,0,0))-V(1,0,0)).length()<.001f;
 }
 
+// Settings show parts of the mesh, fade recorded shapes in and keep bones without a track in place
+static bool settingsTest()
+{
+    using Skin = CppProject::BlenderSkin;
+    QByteArray bytes("MIR2");
+    QDataStream out(&bytes,QIODevice::Append);
+    out.setByteOrder(QDataStream::LittleEndian);
+    out.setFloatingPointPrecision(QDataStream::SinglePrecision);
+    out << quint32(3);
+    for (int bone=0; bone<3; ++bone)
+        for (int i=0; i<16; ++i) out << float(i%5==0);
+    // Three triangles of one material on the bone without a track
+    for (int i=0; i<9; ++i) {
+        out << float(i%3==1) << float(i%3==2) << float(i/3) << 0.f << 0.f << 1.f << 0.f << 0.f;
+        out << quint32(0) << quint32(1) << quint32(2) << 1.f;
+    }
+    auto property=[](const char* key, double high, double step) {
+        return QJsonObject{{"key",key},{"name",key},{"low",0},{"high",high},{"initial",0},{"step",step},{"choices",QJsonArray{"A","B","C"}}};
+    };
+    auto shift=[](double x) { return QJsonArray{x,0,0,0,0}; };
+    const QJsonObject grid{{"control",1},{"parent",-1},{"head",0},{"x",QJsonArray{-1,1}},{"y",QJsonArray{-1,1}},
+        {"shapes",QJsonArray{shift(0),shift(2),shift(0),shift(2)}},{"corners",QJsonArray{0}},{"slots",QJsonArray{0}},
+        {"uv_only",true},{"gain",QJsonArray{QJsonArray{1,0,1},QJsonArray{0,1,0}}}};
+    const QJsonObject profile{{"inner",1},{"parents",QJsonArray{-1,-1,0}},{"expressions",QJsonArray{grid}},
+        {"properties",QJsonArray{property("kind",2,1),property("amount",1,.01),property("lines",7,1)}},
+        {"parts",QJsonArray{QJsonArray{3,6,QJsonArray{QJsonArray{0,0,2},QJsonArray{1,2,0}}},QJsonArray{6,9,QJsonArray{QJsonArray{2,1,2}}}}},
+        {"handles_when",QJsonArray{QJsonObject{{"bone",1},{"when",QJsonArray{QJsonArray{0,0,1}}}}}}};
+    const auto metadata=QJsonDocument(QJsonObject{{"controls",profile}}).toJson();
+    Skin skin;
+    // Two bones and three settings have tracks
+    if (Skin::check(bytes,metadata)!=5 || !skin.load(bytes,metadata) || skin.tracked()!=2) return false;
+    QVector<Skin::Mat> pose(3);
+    pose[0].translate(5,0,0);
+    pose[1].translate(1,1,0);
+    skin.update(pose,Skin::Mat());
+    const auto& group=skin.groups[0];
+    if (group.indices.size()!=3 || group.vertices.size()!=3 || std::abs(group.vertices[0].position.x()-5)>.001f || !skin.controls.shown(1)) return false;
+    // The second triangle needs the right kind and some amount of it, the third a bit
+    skin.setProperty(2,1);
+    skin.update(pose,Skin::Mat());
+    if (group.indices.size()!=3 || skin.controls.shown(1)) return false;
+    skin.setProperty(3,.5);
+    skin.setProperty(4,4);
+    if (skin.update(pose,Skin::Mat()).isEmpty() || group.indices.size()!=9) return false;
+    // Half of the amount moves the first corner half way, but not for another kind
+    skin.setProperty(2,0);
+    skin.update(pose,Skin::Mat());
+    return group.indices.size()==6 && std::abs(group.vertices[0].position.x()-6)<.001f && skin.update(pose,Skin::Mat()).isEmpty();
+}
+
 // Corners share vertices, and a pose only rebuilds the materials it changes
 static bool skinTest()
 {
@@ -371,6 +421,8 @@ int main()
     std::puts("PASS Blender property-driven location and manual axes");
     if (!constraintTest()) return 40;
     if (!skinTest()) return 47;
+    if (!settingsTest()) return 48;
+    std::puts("PASS settings that show parts, fade shapes in and hide handles");
     std::puts("PASS shared skin vertices, partial rebuilds, lash styles and compressed data");
     using Rig = CppProject::BlenderControls;
     using V = Rig::V;
