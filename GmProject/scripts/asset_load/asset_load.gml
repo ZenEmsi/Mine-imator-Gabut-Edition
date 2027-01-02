@@ -1,7 +1,7 @@
 /// @desc Adds a file to the project. A file browser appears if no filename is given.
 /// @arg [filename]
 
-function asset_load(fn = "")
+function asset_load(fn = "", iceowner = 0)
 {
 	if (history_undo)
 	{
@@ -31,7 +31,7 @@ function asset_load(fn = "")
 	var isblend = (ext = ".blend");
 	if (isblend)
 	{
-		fn = blender_import(fn, history_redo ? history_data.rig_snapshot : "")
+		fn = blender_import(fn, history_redo ? history_data.rig_snapshot : "", history_redo ? 0 : iceowner)
 		if (fn = "")
 			return false
 		ext = ".miobject"

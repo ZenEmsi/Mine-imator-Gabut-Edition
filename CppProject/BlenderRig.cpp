@@ -40,6 +40,7 @@ namespace CppProject
 namespace {
 struct Skin {
     BlenderSkin mesh;
+    QJsonObject iceOriginal, iceDraft;
     Matrix world;
     QVector<Matrix> pose;
     QMap<int,IntType> buffers;
@@ -249,7 +250,135 @@ StringType blender_snapshot()
     return QString::fromLatin1(readFile(staging->filePath("import.miobject")));
 }
 
-StringType blender_import(StringType filename, StringType snapshot)
+// The native panel and import dialog share the same choices, keys and limits.
+struct IceOption {
+    int section;
+    QString label, key;
+    QStringList choices;
+    double low, high;
+};
+static const QVector<IceOption>& iceOptions()
+{
+    static const QVector<IceOption> options=[] {
+        QVector<IceOption> items;
+        int section=-1;
+        auto title=[&](QString label) {
+            items.append(IceOption{++section,label,{},{},0,0});
+        };
+        auto choice=[&](QString label, QString key, QStringList values) {
+            items.append(IceOption{section,label,key,values,0,double(values.size()-1)});
+        };
+        auto amount=[&](QString label, QString key, double high=1., double low=0.) {
+            items.append(IceOption{section,label,key,{},low,high});
+        };
+        const QStringList toggle{"Off","On"};
+        title("Body");
+        choice("Arm type","arm_type",{"Wide / Steve (4x4)","Slim / Alex (4x3)","Thin (3x3)"});
+        choice("Left fingers","left_fingers",toggle);
+        choice("Right fingers","right_fingers",toggle);
+        amount("Hip size","hip",2.0);
+        amount("Breast size","breast_size",1.5);
+        amount("Breast angle","breast_angle",1.5);
+        amount("Upper body width","upper_body_width");
+        amount("Lower body width","lower_body_width");
+        amount("Bend smoothness","bend_smoothness",1.0,-0.1);
+        amount("Body bend shape","body_bend_shape");
+        choice("Body squish","body_squish",toggle);
+        choice("Minecraft scale","minecraft_accurate_scaling",toggle);
+        title("Head");
+        choice("Head squish","head_squish",toggle);
+        amount("Head taper","head_taper");
+        amount("Head bulge","head_bulge");
+        amount("Blush","blush_strength");
+        title("Eyes");
+        choice("Eyelashes","eyelashes",{"None","Standard","Andromeda","Bushy"});
+        choice("Lower eyelashes","eyelashes_lower",{"None","Standard","Bushy"});
+        amount("Eye bulge","eye_bulge");
+        amount("Eye depth","eye_depth");
+        amount("Blink position","blink_position",0.5);
+        amount("Eyebrow height","eyebrow_height",1.0,-1.0);
+        amount("Eyebrow taper","eyebrow_taper",1.0,-1.0);
+        amount("Fluid face strength","fluid_face_strength");
+        title("Mouth");
+        choice("Tongue","tongue",toggle);
+        choice("Round jaw","round_jaw",toggle);
+        amount("Jaw strength","jaw_strength");
+        amount("Jaw shape","jaw_shape");
+        amount("Mouth depth","mouth_depth",1.0,-0.65);
+        amount("Inner mouth depth","inner_mouth_depth");
+        amount("Mouth bevel","bevel_mouth_strength");
+        amount("Teeth curve","teeth_curve");
+        choice("O mouth shape","o_mouth_shape",toggle);
+        choice("Cartoon mouth","cartoon_mouth",toggle);
+        choice("Lipstick","lipstick",toggle);
+        amount("Lipstick thickness","lipstick_thickness",2.0);
+        title("Emotions");
+        choice("Eye shape","emotion_eye_shape",{"Normal","Dizzy","X","Happy","Dollar","Star","Heart"});
+        choice("Anger","emotion_anger",toggle);
+        choice("Eyebags","emotion_eyebags",toggle);
+        amount("Left tear","left_tear");
+        amount("Right tear","right_tear");
+        for (QString side : {"L","R"}) {
+            const QString name=side=="L" ? "Left " : "Right ";
+            choice(name+"eye shocked","emotion_eye_shocked_"+side,toggle);
+            choice(name+"eye lines","emotion_eye_line_"+side,toggle);
+            choice(name+"eye points","emotion_eye_point_"+side,toggle);
+            choice(name+"eyebrow shocked","emotion_eyebrow_shocked_"+side,toggle);
+            choice(name+"eyebrow lines","emotion_eyebrow_line_"+side,toggle);
+            choice(name+"upper eyebrow lines","emotion_eyebrow_line_U_"+side,toggle);
+            choice(name+"eyebrow points","emotion_eyebrow_point_"+side,toggle);
+        }
+        return items;
+    }();
+    return options;
+}
+
+StringType blender_ice_label(IntType index, IntType item)
+{
+    if (index<0 || index>=iceOptions().size()) return "";
+    const auto& opt=iceOptions()[int(index)];
+    if (item<0) return opt.label;
+    if (opt.key=="arm_type") return opt.choices.value(int(item)).section(' ',0,0);
+    return opt.choices.value(int(item));
+}
+
+RealType blender_ice_option(IntType id, IntType index, IntType what)
+{
+    if (index<0 || index>=iceOptions().size()) return -1;
+    const auto& opt=iceOptions()[int(index)];
+    if (what==0) return opt.section;
+    if (what==1) return opt.key.isEmpty() ? -1 : opt.choices.size();
+    if (what==2) return opt.low;
+    if (what==3) return opt.high;
+    auto it=skins.find(id);
+    if (it==skins.end()) return -1;
+    const auto& draft=it->second.iceDraft;
+    if (what==4) return draft.contains(opt.key);
+    return draft[opt.key].toDouble(opt.low);
+}
+
+void blender_ice_edit(IntType id, IntType index, RealType value, BoolType add)
+{
+    auto it=skins.find(id);
+    if (it==skins.end()) return;
+    auto& draft=it->second.iceDraft;
+    if (index==-1) { draft=it->second.iceOriginal; return; }
+    if (index==-2) { draft=QJsonObject(); return; }
+    if (index<0 || index>=iceOptions().size()) return;
+    const auto& opt=iceOptions()[int(index)];
+    if (opt.key.isEmpty()) return;
+    const double v=double(value)+(add ? draft[opt.key].toDouble(opt.low) : 0.);
+    draft[opt.key]=qBound(opt.low,v,opt.high);
+}
+
+StringType blender_ice_file()
+{
+    QSettings settings("Mine-imator","BlenderRig");
+    return QFileDialog::getOpenFileName(nullptr,"Select the original Ice Cube rig",
+        settings.value("lastBlend").toString(),"Blender (*.blend)");
+}
+
+StringType blender_import(StringType filename, StringType snapshot, IntType iceOwner)
 {
     staging.reset(new QTemporaryDir);
     auto fail=[](QString reason)->StringType {
@@ -338,70 +467,23 @@ StringType blender_import(StringType filename, StringType snapshot)
         panelLayout->addLayout(row);
         amounts.append(qMakePair(key,box));
     };
-    const QStringList toggle{"Off","On"};
-    title("Body");
-    choice("Arm type","arm_type",{"Wide / Steve (4x4)","Slim / Alex (4x3)","Thin (3x3)"});
-    choice("Left fingers","left_fingers",toggle);
-    choice("Right fingers","right_fingers",toggle);
-    amount("Hip size","hip",2.0);
-    amount("Breast size","breast_size",1.5);
-    amount("Breast angle","breast_angle",1.5);
-    amount("Upper body width","upper_body_width");
-    amount("Lower body width","lower_body_width");
-    amount("Bend smoothness","bend_smoothness",1.0,-0.1);
-    amount("Body bend shape","body_bend_shape");
-    choice("Body squish","body_squish",toggle);
-    choice("Minecraft scale","minecraft_accurate_scaling",toggle);
-    title("Head");
-    choice("Head squish","head_squish",toggle);
-    amount("Head taper","head_taper");
-    amount("Head bulge","head_bulge");
-    amount("Blush","blush_strength");
-    title("Eyes");
-    choice("Eyelashes","eyelashes",{"None","Standard","Andromeda","Bushy"});
-    choice("Lower eyelashes","eyelashes_lower",{"None","Standard","Bushy"});
-    amount("Eye bulge","eye_bulge");
-    amount("Eye depth","eye_depth");
-    amount("Blink position","blink_position",0.5);
-    amount("Eyebrow height","eyebrow_height",1.0,-1.0);
-    amount("Eyebrow taper","eyebrow_taper",1.0,-1.0);
-    amount("Fluid face strength","fluid_face_strength");
-    title("Mouth");
-    auto* tongue=choice("Tongue","tongue",toggle);
-    tongue->setCurrentIndex(2);
-    tongue->setToolTip("On imports the tongue mesh. From file follows the Blender visibility setting.");
-    choice("Round jaw","round_jaw",toggle);
-    amount("Jaw strength","jaw_strength");
-    amount("Jaw shape","jaw_shape");
-    amount("Mouth depth","mouth_depth",1.0,-0.65);
-    amount("Inner mouth depth","inner_mouth_depth");
-    amount("Mouth bevel","bevel_mouth_strength");
-    amount("Teeth curve","teeth_curve");
-    choice("O mouth shape","o_mouth_shape",toggle);
-    choice("Cartoon mouth","cartoon_mouth",toggle);
-    choice("Lipstick","lipstick",toggle);
-    amount("Lipstick thickness","lipstick_thickness",2.0);
-    title("Emotions");
-    choice("Eye shape","emotion_eye_shape",{"Normal","Dizzy","X","Happy","Dollar","Star","Heart"});
-    choice("Anger","emotion_anger",toggle);
-    choice("Eyebags","emotion_eyebags",toggle);
-    amount("Left tear","left_tear");
-    amount("Right tear","right_tear");
-    for (QString side : {"L","R"}) {
-        const QString name=side=="L" ? "Left " : "Right ";
-        choice(name+"eye shocked","emotion_eye_shocked_"+side,toggle);
-        choice(name+"eye lines","emotion_eye_line_"+side,toggle);
-        choice(name+"eye points","emotion_eye_point_"+side,toggle);
-        choice(name+"eyebrow shocked","emotion_eyebrow_shocked_"+side,toggle);
-        choice(name+"eyebrow lines","emotion_eyebrow_line_"+side,toggle);
-        choice(name+"upper eyebrow lines","emotion_eyebrow_line_U_"+side,toggle);
-        choice(name+"eyebrow points","emotion_eyebrow_point_"+side,toggle);
+    for (const auto& opt : iceOptions()) {
+        if (opt.key.isEmpty()) title(opt.label);
+        else if (opt.choices.isEmpty()) amount(opt.label,opt.key,opt.high,opt.low);
+        else {
+            auto* box=choice(opt.label,opt.key,opt.choices);
+            if (opt.key=="tongue") {
+                box->setCurrentIndex(2);
+                box->setToolTip("On imports the tongue mesh. From file follows the Blender visibility setting.");
+            }
+        }
     }
     QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
     layout.addWidget(&buttons);
     QObject::connect(&buttons,&QDialogButtonBox::accepted,&options,&QDialog::accept);
     QObject::connect(&buttons,&QDialogButtonBox::rejected,&options,&QDialog::reject);
-    if (!options.exec()) { staging.reset(); return ""; }
+    if (!iceOwner && !options.exec()) { staging.reset(); return ""; }
+    settings.setValue("lastBlend",filename.QStr());
     QStringList flags;
     for (auto box : {&meshes,&materials,&textures,&hierarchy,&transforms})
         flags << (box->isChecked() && box->isEnabled() ? "1" : "0");
@@ -412,6 +494,11 @@ StringType blender_import(StringType filename, StringType snapshot)
     for (const auto& item : qAsConst(amounts))
         if (item.second->isEnabled() && item.second->value()>item.second->minimum()+0.01)
             settingsPanel[item.first]=item.second->value();
+    if (iceOwner) {
+        auto current=skins.find(iceOwner);
+        if (current==skins.end()) return fail("Select an Ice Cube rig first.");
+        settingsPanel=current->second.iceDraft;
+    }
     QString script=dir.filePath("extract.py");
     if (!QFile::copy(":/BlenderRig.py",script) || !QFile::copy(":/BlenderGraph.py",dir.filePath("BlenderGraph.py")) ||
         !QFile::copy(":/BlenderMaterial.py",dir.filePath("BlenderMaterial.py")) ||
@@ -423,10 +510,12 @@ StringType blender_import(StringType filename, StringType snapshot)
     QObject::connect(&process,QOverload<int,QProcess::ExitStatus>::of(&QProcess::finished),
         &progress,&QDialog::accept);
     QObject::connect(&process,&QProcess::errorOccurred,&progress,&QDialog::reject);
+    QStringList panelKeys;
+    for (const auto& opt : iceOptions()) if (!opt.key.isEmpty()) panelKeys.append(opt.key);
     process.start(exe,QStringList{"--background","--factory-startup","--disable-autoexec",
         QFileInfo(filename.QStr()).absoluteFilePath(),"--python-exit-code","1","--python",script,
         "--",dir.path(),flags.join(","),
-        QString::fromUtf8(QJsonDocument(settingsPanel).toJson(QJsonDocument::Compact))});
+        QString::fromUtf8(QJsonDocument(settingsPanel).toJson(QJsonDocument::Compact)),panelKeys.join(",")});
     if (!progress.exec()) {
         bool cancelled=progress.wasCanceled();
         process.kill();
@@ -439,6 +528,17 @@ StringType blender_import(StringType filename, StringType snapshot)
         QString error=QString::fromUtf8(readFile(dir.filePath("error.txt")));
         if (error.isEmpty()) error="Invalid rig package or Blender failure.\n"+QString::fromUtf8(process.readAllStandardError().right(800));
         return fail(error);
+    }
+    if (iceOwner) {
+        int matches=0, roots=0;
+        for (auto item : doc["timelines"].toArray()) {
+            auto t=item.toObject();
+            if (t["rig_index"].toInt()!=-1) continue;
+            ++roots;
+            auto meta=QJsonDocument::fromJson(BlenderSkin::unpack(t["rig_metadata"].toString())).object();
+            if (!meta["ice_settings"].toObject().isEmpty()) ++matches;
+        }
+        if (roots!=1 || matches!=1) return fail("Choose a .blend containing one Ice Cube rig.");
     }
     replaceMissingTextures(doc,dir);
     if (!stageTextures(doc,dir,false)) return fail("Invalid Blender texture package.");
@@ -460,6 +560,69 @@ StringType blender_import(StringType filename, StringType snapshot)
 }
 
 void blender_cleanup() { staging.reset(); }
+
+// A mesh replacement must keep every existing animation track, bind pose and
+// material slot meaningful. A different skeleton needs a new rig instead.
+static bool iceCompatible(const QJsonObject& before, const QJsonObject& after)
+{
+    if (before["bones"]!=after["bones"] || before["bones"].toArray().isEmpty()) return false;
+    const auto a=before["controls"].toObject(), b=after["controls"].toObject();
+    if (a["parents"]!=b["parents"] || a["chains"].toArray().size()!=b["chains"].toArray().size()) return false;
+    const auto x=a["properties"].toArray(), y=b["properties"].toArray();
+    if (x.size()!=y.size()) return false;
+    for (int i=0;i<x.size();++i) {
+        const auto old=x.at(i).toObject(), next=y.at(i).toObject();
+        if (old["name"]!=next["name"] || old["key"]!=next["key"]) return false;
+        // A keyed body channel overrides its imported default.
+        if (old.contains("key") && std::abs(old["initial"].toDouble()-next["initial"].toDouble())>.00001)
+            return false;
+    }
+    auto materials=[](const QJsonObject& doc) {
+        QMap<int,QString> names;
+        for (auto entry : doc["meshes"].toArray()) {
+            const auto mesh=entry.toObject();
+            for (auto slot : mesh["materials"].toArray()) {
+                const auto m=slot.toObject();
+                names.insert(m["group"].toInt(),mesh["name"].toString()+"/"+m["name"].toString());
+            }
+        }
+        return names;
+    };
+    return materials(before)==materials(after);
+}
+
+static QString iceResult[2];
+BoolType blender_ice_apply(IntType id, StringType filename, StringType metadata)
+{
+    iceResult[0].clear();
+    iceResult[1].clear();
+    auto path=blender_import(filename,"",id);
+    if (path.IsEmpty()) return false;
+    const auto doc=QJsonDocument::fromJson(readFile(path.QStr())).object();
+    blender_cleanup();
+    const auto before=QJsonDocument::fromJson(BlenderSkin::unpack(metadata.QStr())).object();
+    for (auto item : doc["timelines"].toArray()) {
+        const auto track=item.toObject();
+        if (track["rig_index"].toInt()!=-1) continue;
+        const auto meta=track["rig_metadata"].toString();
+        const auto after=QJsonDocument::fromJson(BlenderSkin::unpack(meta)).object();
+        if (!iceCompatible(before,after)) break;
+        iceResult[0]=track["rig_skin"].toString();
+        iceResult[1]=meta;
+        return !iceResult[0].isEmpty();
+    }
+    QMessageBox::information(nullptr,"Ice Cube settings",
+        "The new rig has different bones, materials or body defaults. Your rig is unchanged. "
+        "Use New rig to import it separately, or change keyed body values under Style > Body shape.");
+    return false;
+}
+
+StringType blender_ice_result(BoolType metadata)
+{
+    QString result;
+    result.swap(iceResult[metadata ? 1 : 0]);
+    return result;
+}
 
 MatrixType blender_frame(MatrixType parent,MatrixType bind,MatrixType arm,MatrixType rest,IntType flags,BoolType location)
 {
@@ -554,8 +717,19 @@ BoolType blender_begin(IntType id, StringType data, StringType metadata)
     if (it==skins.end()) {
         it=skins.emplace(id,Skin()).first;
         Skin& skin=it->second;
-        if (skin.mesh.load(BlenderSkin::unpack(data.QStr()),BlenderSkin::unpack(metadata.QStr())))
+        const auto meta=BlenderSkin::unpack(metadata.QStr());
+        if (skin.mesh.load(BlenderSkin::unpack(data.QStr()),meta)) {
             skin.pose.fill(Matrix::Identity(),skin.mesh.bind.size());
+            if (meta.contains("\"ice_settings\"")) {
+                const auto values=QJsonDocument::fromJson(meta).object()["ice_settings"].toObject();
+                for (const auto& opt : iceOptions()) {
+                    const auto value=values[opt.key];
+                    if (!opt.key.isEmpty() && value.isDouble())
+                        skin.iceOriginal[opt.key]=qBound(opt.low,value.toDouble(),opt.high);
+                }
+                skin.iceDraft=skin.iceOriginal;
+            }
+        }
     }
     return it->second.mesh.valid;
 }

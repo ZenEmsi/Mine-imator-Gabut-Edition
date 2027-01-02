@@ -1862,7 +1862,7 @@ def export_evaluated(arm, root, tracks, folder, number, resources, texture_issue
                 graph=profile, parts=parts, lattices=exporter.lattices, shapes=shapes)
 
 
-def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, transforms=True, panel=None):
+def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, transforms=True, panel=None, ice_keys=None):
     scene = bpy.context.scene
     arms = [o for o in scene.objects if o.type == "ARMATURE" and o.data.bones]
     arms = [arm for arm in arms if not serves_ice_cube(arm)]
@@ -1882,6 +1882,13 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
     tracks = []
     warnings = set()
     for number, arm in enumerate(arms):
+        # Capture the selected settings before sampling expressions and lash styles.
+        ice_settings = {}
+        if "face_rig" in arm:
+            for key in ice_keys or panel or ():
+                value = arm.get(key)
+                if type(value) in (bool, int, float) and np.isfinite(value):
+                    ice_settings[key] = float(value)
         template = uid()
         used = set()
         rig_material_textures = []
@@ -2123,7 +2130,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                     profile["morph"] = grid
                 else:
                     profile.setdefault("expressions", []).append(grid)
-            root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, meshes=associated, controls=profile),
+            root["rig_metadata"] = json.dumps(dict(version=1, bones=metadata, meshes=associated, controls=profile, ice_settings=ice_settings),
                                               ensure_ascii=False, allow_nan=False)
             root["rig_material_textures"] = rig_material_textures
         templates.append(bone_template(template, arm.name))
@@ -2136,7 +2143,8 @@ if __name__ == "__main__":
     folder, mode, *extra = sys.argv[sys.argv.index("--")+1:]
     try:
         export(Path(folder), *(flag == "1" for flag in mode.split(",")),
-               panel=json.loads(extra[0]) if extra else None)
+               panel=json.loads(extra[0]) if extra else None,
+               ice_keys=extra[1].split(",") if len(extra) > 1 else None)
     except Exception as exc:
         Path(folder, "error.txt").write_text(str(exc), "utf8")
         raise

@@ -783,6 +783,8 @@ function app_startup_interface_tabs()
 		{
 			enabled = false
 			ice_page = 0
+			ice_boxes = []
+			ice_option = -1
 			extrude_layer = 1
 			extrude_side = 0
 			extrude_width = 1

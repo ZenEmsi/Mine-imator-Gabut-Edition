@@ -3,6 +3,7 @@
 Requires the unmodified Ice Cube 2.1.1 asset and a Blender build with Cycles.
 """
 import json
+import re
 import runpy
 import tempfile
 from pathlib import Path
@@ -14,12 +15,27 @@ scene = bpy.context.scene
 previous = scene.render.engine, scene.cycles.samples
 with tempfile.TemporaryDirectory() as folder:
     path = Path(folder)
-    processor["export"](path, panel=dict(arm_type=1, left_fingers=1, right_fingers=0,
+    # Mirror the shared native schema, including per-side emotion switches.
+    source = (Path(__file__).resolve().parents[1] / "CppProject/BlenderRig.cpp").read_text("utf8")
+    schema = source.split("static const QVector<IceOption>& iceOptions()")[1].split("return items;")[0]
+    keys = []
+    for line in schema.splitlines():
+        match = re.search(r'(?:amount|choice)\(.*?,"([^"]+)"', line)
+        if match:
+            keys.extend([match[1] + side for side in "LR"] if "+side" in line else [match[1]])
+    assert len(set(keys)) == len(keys) == 55
+    processor["export"](path, ice_keys=keys, panel=dict(arm_type=1, left_fingers=1, right_fingers=0,
                                          eyelashes=2, round_jaw=1, tongue=1))
     assert (scene.render.engine, scene.cycles.samples) == previous
     doc = json.loads((path / "rig.json").read_text("utf8"))
     root = next(t for t in doc["timelines"] if t["rig_index"] == -1)
     rig = json.loads(root["rig_metadata"])
+    settings = rig["ice_settings"]
+    assert set(keys) == set(settings), set(keys) - set(settings)
+    assert settings["arm_type"] == 1 and settings["left_fingers"] == 1 and settings["right_fingers"] == 0
+    assert settings["eyelashes"] == 2 and settings["round_jaw"] == 1 and settings["tongue"] == 1
+    assert all(k in settings for k in ("emotion_eye_shape", "emotion_eyebrow_line_U_R", "head_taper", "mouth_depth"))
+    print("PASS Ice Cube panel settings preserved before sampling")
     meshes = {m["name"]: m for m in rig["meshes"] if m["triangles"]}
     assert {"Left Arm 4x3 Fingers", "Right Arm 4x3", "Tongue", "Eyelashes Andromeda"} <= meshes.keys()
     # Extrusion needs a separate material group for each editable guide.

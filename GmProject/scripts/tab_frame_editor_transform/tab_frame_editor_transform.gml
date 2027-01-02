@@ -1012,6 +1012,126 @@ function ice_style(roottrack)
 	}
 }
 
+// Import-only settings are drafted per rig. Rebuild on explicit confirmation,
+// never on every slider tick. Save both packed payloads in a single undo step.
+function action_ice_rebuild(unused = 0)
+{
+    var ownertrack, newskin, newmeta;
+    if (history_undo || history_redo)
+    {
+        ownertrack = save_id_find(history_data.save_var_save_id[0])
+        if (ownertrack = null || ownertrack = noone)
+            return 0
+        newskin = history_undo ? history_data.save_var_old_value[0] : history_data.save_var_new_value[0]
+        newmeta = history_undo ? history_data.save_var_old_value[1] : history_data.save_var_new_value[1]
+    }
+    else
+    {
+        ownertrack = rig_root_for(tl_edit)
+        if (ownertrack = null)
+            return 0
+        var sourcefile = blender_ice_file()
+        if (sourcefile = "" || !blender_ice_apply(ownertrack, sourcefile, ownertrack.rig_metadata))
+            return 0
+        newskin = blender_ice_result(false)
+        newmeta = blender_ice_result(true)
+        with (history_save_var_start(action_ice_rebuild, false))
+        {
+            history_save_var(ownertrack, ownertrack.rig_skin, newskin)
+            history_save_var(ownertrack, ownertrack.rig_metadata, newmeta)
+        }
+    }
+    blender_release(ownertrack)
+    ownertrack.rig_skin = newskin
+    ownertrack.rig_metadata = newmeta
+    render_world_changed()
+}
+
+function action_ice_variant(unused)
+{
+    var ownertrack = rig_root_for(tl_edit)
+    var sourcefile = blender_ice_file()
+    if (ownertrack != null && sourcefile != "")
+        asset_load(sourcefile, ownertrack)
+}
+
+function action_ice_option(choice)
+{
+    var ownertrack = rig_root_for(tl_edit)
+    if (ownertrack != null)
+        blender_ice_edit(ownertrack, choice[0], choice[1], false)
+}
+
+function action_ice_amount(value, add)
+{
+    var ownertrack = rig_root_for(tl_edit)
+    if (ownertrack != null)
+        blender_ice_edit(ownertrack, app.frame_editor.ice_panel.ice_option, value, add)
+}
+
+function ice_settings(roottrack)
+{
+    if (!blender_begin(roottrack, roottrack.rig_skin, roottrack.rig_metadata))
+        return 0
+    var panel = tab.ice_panel
+    tab_control(ui_small_height)
+    draw_label(text_get("icsethint"), dx, dy + ui_small_height/2, fa_left, fa_middle, c_text_secondary, a_text_secondary, font_label)
+    tab_next()
+    tab_control(ui_large_height * 2)
+    togglebutton_add("icapply", null, 0, false, action_ice_rebuild)
+    togglebutton_add("icnewrig", null, 0, false, action_ice_variant)
+    togglebutton_add("icrevert", null, [-1,0], false, action_ice_option)
+    togglebutton_add("icfromfile", null, [-2,0], false, action_ice_option)
+    draw_togglebutton("icsetactions", dx, dy, true, false)
+    // Apply and New rig may have replaced the owner or released its cache.
+    if (!instance_exists(roottrack) || !blender_begin(roottrack, roottrack.rig_skin, roottrack.rig_metadata))
+        return 0
+    tab_next()
+    var sections = ["icsetbody", "icsethead", "icseteyes", "icsetmouth", "icsetemotions"]
+    var expanded = false
+    for (var i = 0; i < 128; i++)
+    {
+        var sectionid = blender_ice_option(roottrack, i, 0)
+        if (sectionid < 0)
+            break
+        var choices = blender_ice_option(roottrack, i, 1)
+        if (choices < 0)
+        {
+            expanded = ice_section(sections[sectionid])
+            continue
+        }
+        if (!expanded)
+            continue
+        var key = "icsetting" + string(i)
+        var hasvalue = blender_ice_option(roottrack, i, 4)
+        var currentval = blender_ice_option(roottrack, i, 5)
+        var caption = blender_ice_label(i, -1)
+        language_english_map[?key] = hasvalue ? caption : caption + " (" + text_get("icfromfile") + ")"
+        if (choices = 0)
+        {
+            while (array_length(panel.ice_boxes) <= i)
+                array_push(panel.ice_boxes, new_textbox_ndecimals())
+            panel.ice_option = i
+            tab_control_meter()
+            draw_meter(key, dx, dy, dw, currentval, blender_ice_option(roottrack, i, 2), blender_ice_option(roottrack, i, 3), 0, 0.05, panel.ice_boxes[i], action_ice_amount)
+        }
+        else if (choices = 2 && hasvalue)
+        {
+            tab_control_switch()
+            if (draw_switch(key, dx, dy, currentval > 0, null))
+                blender_ice_edit(roottrack, i, currentval > 0 ? 0 : 1, false)
+        }
+        else
+        {
+            tab_control_togglebutton(choices > 3 ? ceil(choices / 2) : 1)
+            for (var j = 0; j < choices; j++)
+                togglebutton_add(key + "/" + string(j), null, [i,j], hasvalue && currentval = j, action_ice_option, X, blender_ice_label(i,j))
+            draw_togglebutton(key, dx, dy)
+        }
+        tab_next()
+    }
+}
+
 function tab_frame_editor_ice_cube()
 {
 	if (tl_edit = null || frame_inline_target != null)
@@ -1021,17 +1141,21 @@ function tab_frame_editor_ice_cube()
 		return 0
 	var page = tab.ice_panel.ice_page
 	tab_control(ui_large_height)
+	togglebutton_columns = 4
 	togglebutton_add("icworkflow", null, 0, page = 0, action_ice_page)
 	togglebutton_add("icface", null, 1, page = 1, action_ice_page)
 	togglebutton_add("icstyle", null, 2, page = 2, action_ice_page)
+	togglebutton_add("icsettings", null, 3, page = 3, action_ice_page)
 	draw_togglebutton("icpages", dx, dy, true, false)
 	tab_next()
 	if (page = 0)
 		ice_workflow(roottrack)
 	else if (page = 1)
 		tab_frame_editor_face()
-	else
+	else if (page = 2)
 		ice_style(roottrack)
+	else
+		ice_settings(roottrack)
 }
 
 function tab_frame_editor_face()
