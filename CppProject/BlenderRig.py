@@ -510,6 +510,10 @@ def clamped(point, box):
 
 
 MOUTH_PARTS = ("Mouth", "Jaw", "Teeth", "Tongue")
+LINE_PARTS = ("Emotion Lines Left", "Emotion Lines Right")
+# Handles that shape the lids of one eye: a whole lid, and its two ends
+LID_CONTROLS = tuple(f"{side} Eye {lid}{end}" for side in ("Left", "Right") for lid in ("Upper", "Lower")
+                     for end in ("", " 1", " 3"))
 
 
 def mouth_grid(arm):
@@ -541,6 +545,7 @@ class FaceSampler:
 
     def __init__(self, arm):
         self.arm, self.boxes, self.stretching = arm, {}, {}
+        self.cutters, self.reach = {}, {}
         self.scene = bpy.data.scenes.new("MI face")
         self.scene.collection.objects.link(arm)
         self.layer = self.scene.view_layers[0]
@@ -613,7 +618,8 @@ class FaceSampler:
             for obj in changed:
                 for mod in obj.modifiers:
                     if mod.type == "BOOLEAN" and mod.operation == "INTERSECT" and mod.object:
-                        self.boxes[obj] = self.cutter_box(mod)
+                        self.boxes[obj] = self.reach[obj] = self.cutter_box(mod)
+                        self.cutters[obj] = mod.object
                     if mod.type in {"WELD", "BOOLEAN"}:
                         obj.driver_remove(f'modifiers["{mod.name}"].show_viewport')
                         mod.show_viewport = False
@@ -621,6 +627,9 @@ class FaceSampler:
         choose(arm, **before)
         for obj in objects:
             self.scene.collection.objects.unlink(obj)
+        for cutter in {self.cutters[o] for o in objects if o in self.cutters}:
+            if cutter.name in self.scene.collection.objects:
+                self.scene.collection.objects.unlink(cutter)
         for obj in changed:
             del shapes[obj]
         return shapes, places
@@ -631,6 +640,13 @@ class FaceSampler:
         arm.data.pose_position = "REST"
         self.layer.update()
         rest = {o: tuple(map(len, self.evaluated(o, False))) for o in objects}
+        for cutter in {self.cutters[o] for o in objects if o in self.cutters}:
+            if cutter.name not in self.scene.collection.objects:
+                self.scene.collection.objects.link(cutter)
+        # Blender leaves hidden objects without their modifiers
+        hidden = {o: o.hide_viewport for o in (self.cutters[o] for o in objects if o in self.cutters)}
+        for cutter in hidden:
+            cutter.hide_viewport = False
         arm.data.pose_position = "POSE"
         control = arm.pose.bones[control_name]
         shapes, changed = {o: ([], []) for o in objects}, set()
@@ -656,11 +672,20 @@ class FaceSampler:
                         changed.add(obj)
                     points = points @ np.asarray(to_rest.to_3x3()).T + np.asarray(to_rest.translation)
                     if obj in self.boxes:
-                        points = np.clip(points, *self.boxes[obj])
+                        low, high = self.boxes[obj]
+                        if obj in self.cutters:
+                            cut = self.evaluated(self.cutters[obj], False)[0]
+                            cut = cut @ np.asarray(to_rest.to_3x3()).T + np.asarray(to_rest.translation)
+                            low, high = cut.min(0) + 0.002, cut.max(0) - 0.002
+                            self.reach[obj] = (np.minimum(self.reach[obj][0], low).tolist(),
+                                               np.maximum(self.reach[obj][1], high).tolist())
+                        points = np.clip(points, low, high)
                     shapes[obj][0].append(points * 16)
                     shapes[obj][1].append(uvs)
         for name in (control_name, *closing):
             arm.pose.bones[name].matrix_basis = Matrix.Identity(4)
+        for cutter, was in hidden.items():
+            cutter.hide_viewport = was
         return shapes, places, changed
 
 
@@ -683,7 +708,7 @@ def facial_grids(arm, face, channels, when):
     grids, lids_shut = [], {}
     names = list(arm.data.bones.keys())
     follows = {channels.find(key) for key in ("eyelashes_lower", "emotion_eyebags", "left_tear", "right_tear")} - {-1}
-    lid_parts = [o for o in face if o.name in {"Head", "Eyewhites", "Eyes", *LASH_STYLES}
+    lid_parts = [o for o in face if o.name in {"Head", "Eyewhites", "Eyes", *LASH_STYLES, *LINE_PARTS}
                  or any(condition[0] in follows for condition in when.get(o, ()))]
     skin_parts = [o for o in lid_parts if o.name != "Eyes"]
     bare_parts = [o for o in skin_parts if o.name not in LASH_STYLES
@@ -791,8 +816,8 @@ def facial_grids(arm, face, channels, when):
     record("Mouth Control", "turn", ("Cartoon Mouth",), turning=True, state=cartoon)
     record("Tongue Bendy Tail", .1, ("Tongue",))
     for name in ("Left Eyebrow Bend", "Right Eyebrow Bend"):
-        record(name, .12, ("Eyebrows",), more=[fluid()])
-    record("Eyebrows", .1, ("Eyebrows",), more=[fluid()])
+        record(name, .12, ("Eyebrows", *LINE_PARTS), more=[fluid()])
+    record("Eyebrows", .1, ("Eyebrows", *LINE_PARTS), more=[fluid()])
     record("Eyebrow Pos", .4, (), more=[fluid()])
     for name in ("Eyes", "Left Iris", "Right Iris"):
         record(name, fluid_reach(arm, "Left Iris" if name == "Eyes" else name, .1), (), more=[fluid()])
@@ -805,6 +830,8 @@ def facial_grids(arm, face, channels, when):
     for name in ("Eyelid Upper Control", "Eyelid Lower Control"):
         # A blink pulls the lids to one line, whatever their own controls do
         record(name, .1, lid_parts, blinks, gain=channels.gain(**calm), more=[emotion])
+    for name in LID_CONTROLS:
+        record(name, .1, lid_parts, residual=True)
     record("F_Emote", .1, ("Head", "Teeth", "Mouth Inside", "Tongue", "Lipstick"))
     for name in ("Left Eye Blink", "Right Eye Blink"):
         record(name, .2, [*lid_parts, "Eyebrows"], gain=channels.gain(**calm), alone=("Eyebrows",), more=[
@@ -815,7 +842,7 @@ def facial_grids(arm, face, channels, when):
         calm, _ = sampler.sample(bare_parts, "Left Eye Blink", still)
         lids_shut = {o.name: shut[o][0][0] - calm[o][0][0] for o in bare_parts if o in shut and o in calm}
     sampler.remove()
-    return grids, sampler.boxes, lids_shut
+    return grids, sampler.boxes, sampler.reach, lids_shut
 
 
 def display_scale(arm):
@@ -1798,7 +1825,8 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
         if chains:
             face = has_face and (b.name in {"Mouth", "Mouth Upper", "Mouth Lower", "Mouth Left", "Mouth Right",
                     "Eyes", "Eye Widen", "Eye Widen Left", "Eye Widen Right", "Eye Position", "Eyebrow Pos", "Eyebrows", "Eyelid Upper Control", "Eyelid Lower Control"}
-                    or b.name in {side+part for side in ("Left ", "Right ") for part in ("Eye", "Iris", "Eyebrow", "Eyebrow Bend")})
+                    or b.name in {side+part for side in ("Left ", "Right ") for part in ("Eye", "Iris", "Eyebrow", "Eyebrow Bend")}
+                    or b.name in LID_CONTROLS)
             face = face or (has_face and any(b.name == side + " Mouth " + part + " " + str(n)
                                       for side in ("Left", "Right") for part in ("Upper", "Lower") for n in range(1,4)))
             face = face or (panel and b.name in PANEL)
@@ -1815,7 +1843,8 @@ def control_profile(arm, bones, tracks, used, has_face=False, fingers=()):
                     rotate = not face and b.name.endswith((" FK", " Twist", " Control", " Footroll", " Shoulder")) or b.name in {"Head","Waist","Hip"}
                     detail = (i in finger_controls and not b.name.endswith("Fingers Main")) or b.name.endswith((" Twist"," Footroll"," Shoulder"," Wrist Control"," Ankle Control")) or b.name in {
                         "Eye Widen","Eye Widen Left","Eye Widen Right","Head Squish","Waist","Teeth Upper M","Teeth Lower M","Tongue Bendy Tail",
-                        "Left Eye","Right Eye","Mouth Upper","Mouth Lower","Mouth Left","Mouth Right"}
+                        "Left Eye","Right Eye","Mouth Upper","Mouth Lower","Mouth Left","Mouth Right"} or (
+                        b.name in LID_CONTROLS and b.name.endswith((" 1"," 3")))
                     tracks[i]["rig_tool"] = (2 if rotate and b.name != "Mouth Control" else 1) + 2*detail
                 tracks[i]["rig_color"] = handle_color(pose)
         if chains or used:
@@ -2430,7 +2459,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 projection = dict(planes=[], corners=[], ids=[])
                 lids_shut = {}
                 if hierarchy and face:
-                    grids, boxes, lids_shut = facial_grids(arm, sorted(face, key=lambda o: o.name), channels, when)
+                    grids, boxes, reach, lids_shut = facial_grids(arm, sorted(face, key=lambda o: o.name), channels, when)
                 if hierarchy and arm.get("face_rig"):
                     changes["head_squish"] = head_shapes(arm, face)
                     changes.update(face_shapes(arm, face, channels))
@@ -2516,7 +2545,7 @@ def export(folder, meshes=True, materials=True, textures=True, hierarchy=True, t
                 names = [b.name for b in bones]
                 profile["parents"] = [names.index(b.parent.name) if b.parent else -1 for b in bones]
             if meshes and profile and "Teeth" in bpy.data.objects and bpy.data.objects["Teeth"] in boxes:
-                profile["teeth_box"] = [[float(v)*16 for v in row] for row in boxes[bpy.data.objects["Teeth"]]]
+                profile["teeth_box"] = [[float(v)*16 for v in row] for row in reach[bpy.data.objects["Teeth"]]]
             if meshes and projection["corners"] and profile:
                 profile["projection"] = projection
             names = [b.name for b in bones]

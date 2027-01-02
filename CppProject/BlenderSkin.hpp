@@ -94,6 +94,7 @@ struct BlenderSkin
         const auto profile=doc["controls"].toObject();
         controls.load(profile,bind);
         findParts(doc["meshes"].toArray(),profile);
+        liftDecals();
         loadAnchors(profile["anchors"].toObject());
         findPixels(doc["meshes"].toArray());
         build();
@@ -280,6 +281,7 @@ private:
     QVector<Mat> palette;
     QVector<QMatrix3x3> normals;
     QVector<Blend> blends;
+    QSet<int> decalGroups;
     QVector<float> state;
     BlenderControls::MouthBounds teethBounds;
     QString pixelText;
@@ -355,6 +357,8 @@ private:
                 if (name=="Tongue") tongueGroups.insert(group);
                 if (name=="Eyewhites") eyeWhiteGroups.insert(group);
                 if (material["name"].toString().section('.',0,0)=="Skin") skinGroups.insert(group);
+                const QString kind=material["name"].toString().section('.',0,0);
+                if (kind.endsWith("Eyelash") || kind=="Skin Features") decalGroups.insert(group);
             }
         }
         const auto box=profile["teeth_box"].toArray();
@@ -367,6 +371,14 @@ private:
         if (!teethBounds.valid)
             for (const Corner& c : qAsConst(corners))
                 if (teethGroups.contains(c.material)) teethBounds.include(c.position);
+    }
+
+    // Lashes and emotion lines lie on the face itself and would flicker through
+    // it, so they are drawn a little in front of where Ice Cube has them
+    void liftDecals()
+    {
+        for (Corner& c : corners)
+            if (decalGroups.contains(c.material)) c.position.setY(c.position.y()-.04f);
     }
 
     void loadAnchors(const QJsonObject& data)

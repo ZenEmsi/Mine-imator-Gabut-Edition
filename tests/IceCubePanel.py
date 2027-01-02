@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory() as folder:
     outer = len(rig["bones"]) - rig["controls"]["inner"]
     bones = [t for t in doc["timelines"] if t["rig_index"] >= 0 and t.get("rig_mode_role") != 4]
     assert [t["name"] for t in bones] == [b["name"] for b in rig["bones"][:outer]]
-    assert all("rig_wire" in t for t in bones) and outer < 100
+    assert all("rig_wire" in t for t in bones) and outer < 112
     parents = rig["controls"]["parents"]
     assert all(parents[i] < i for i in range(outer, len(parents)))
     hidden = {rig["bones"][item["bone"]]["name"]: [tuple(rule) for rule in item["when"]] for item in rig["controls"]["handles_when"]}
