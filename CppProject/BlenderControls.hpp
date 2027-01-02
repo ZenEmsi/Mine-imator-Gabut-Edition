@@ -415,7 +415,7 @@ struct BlenderControls
         }
         // Earlier exports have one list instead of one per arm type
         auto sets=profile["constraints"].toArray();
-        if (!sets.isEmpty() && sets[0].isObject()) sets=QJsonArray{sets};
+        if (!sets.isEmpty() && sets[0].isObject()) sets=QJsonArray{QJsonValue(sets)};
         for (auto set : sets) {
           constrained.append(QVector<Constrained>());
           for (auto item : set.toArray()) {

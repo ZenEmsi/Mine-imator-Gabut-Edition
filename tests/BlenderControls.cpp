@@ -53,28 +53,29 @@ static bool settingsTest()
         {"uv_only",true},{"gain",QJsonArray{QJsonArray{1,0,1},QJsonArray{0,1,0}}}};
     const QJsonObject profile{{"inner",1},{"parents",QJsonArray{-1,-1,0}},{"expressions",QJsonArray{grid}},
         {"properties",QJsonArray{property("kind",2,1),property("amount",1,.01),property("lines",7,1)}},
-        {"parts",QJsonArray{QJsonArray{3,6,QJsonArray{QJsonArray{0,0,2},QJsonArray{1,2,0}}},QJsonArray{6,9,QJsonArray{QJsonArray{2,1,2}}}}},
-        {"handles_when",QJsonArray{QJsonObject{{"bone",1},{"when",QJsonArray{QJsonArray{0,0,1}}}}}}};
+        {"parts",QJsonArray{QJsonArray{3,6,QJsonArray{QJsonArray{0,0,2},QJsonArray{1,2,0}}},QJsonArray{6,9,QJsonArray{QJsonValue(QJsonArray{2,1,2})}}}},
+        {"handles_when",QJsonArray{QJsonObject{{"bone",1},{"when",QJsonArray{QJsonValue(QJsonArray{0,0,1})}}}}}};
     const auto metadata=QJsonDocument(QJsonObject{{"controls",profile}}).toJson();
     Skin skin;
     // Two bones and three settings have tracks
-    if (Skin::check(bytes,metadata)!=5 || !skin.load(bytes,metadata) || skin.tracked()!=2) return false;
+    if (Skin::check(bytes,metadata)!=5 || !skin.load(bytes,metadata) || skin.tracked()!=2) { std::printf("Failed at line %d\n",__LINE__); return false; }
     QVector<Skin::Mat> pose(3);
     pose[0].translate(5,0,0);
     pose[1].translate(1,1,0);
     skin.update(pose,Skin::Mat());
     const auto& group=skin.groups[0];
-    if (group.indices.size()!=3 || group.vertices.size()!=3 || std::abs(group.vertices[0].position.x()-5)>.001f || !skin.controls.shown(1)) return false;
+    if (group.indices.size()!=3 || group.vertices.size()!=3 || std::abs(group.vertices[0].position.x()-5)>.001f || !skin.controls.shown(1)) { std::printf("Failed at line %d\n",__LINE__); return false; }
     // The second triangle needs the right kind and some amount of it, the third a bit
     skin.setProperty(2,1);
     skin.update(pose,Skin::Mat());
-    if (group.indices.size()!=3 || skin.controls.shown(1)) return false;
+    if (group.indices.size()!=3 || skin.controls.shown(1)) { std::printf("Failed at line %d\n",__LINE__); return false; }
     skin.setProperty(3,.5);
     skin.setProperty(4,4);
-    if (skin.update(pose,Skin::Mat()).isEmpty() || group.indices.size()!=9) return false;
+    if (skin.update(pose,Skin::Mat()).isEmpty() || group.indices.size()!=9) { std::printf("Failed at line %d\n",__LINE__); return false; }
     // Half of the amount moves the first corner half way, but not for another kind
     skin.setProperty(2,0);
     skin.update(pose,Skin::Mat());
+    std::printf("Settings: final indices %d, first vertex x %.4f\n",int(group.indices.size()),group.vertices[0].position.x());
     return group.indices.size()==6 && std::abs(group.vertices[0].position.x()-6)<.001f && skin.update(pose,Skin::Mat()).isEmpty();
 }
 
@@ -419,9 +420,9 @@ int main()
     std::puts("PASS independent eyelid deformation, UVs and control handles");
     if (!locationTest()) return 48;
     std::puts("PASS Blender property-driven location and manual axes");
-    if (!constraintTest()) return 40;
-    if (!skinTest()) return 47;
-    if (!settingsTest()) return 48;
+    if (!constraintTest()) { std::puts("FAIL constraintTest"); return 40; }
+    if (!skinTest()) { std::puts("FAIL skinTest"); return 47; }
+    if (!settingsTest()) { std::puts("FAIL settingsTest"); return 48; }
     std::puts("PASS settings that show parts, fade shapes in and hide handles");
     std::puts("PASS shared skin vertices, partial rebuilds, lash styles and compressed data");
     using Rig = CppProject::BlenderControls;
