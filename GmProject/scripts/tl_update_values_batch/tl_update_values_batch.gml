@@ -45,6 +45,10 @@ function tl_update_values_batch(transitions = false)
 		return 0
 	}
 
+	if (rig_index = -1 && rig_skin != "")
+		for (var vid = e_value.ICE_LEFT_IRIS; vid <= e_value.ICE_UNLINKED; vid++)
+			tl_update_values_ease(vid, true)
+
 	// Position
 	if (value_type[e_value_type.TRANSFORM_POS])
 		for (var vid = e_value.POS_X; vid <= e_value.POS_Z; vid++)

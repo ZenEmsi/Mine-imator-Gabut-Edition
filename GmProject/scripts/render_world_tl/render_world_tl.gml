@@ -115,6 +115,7 @@ function rig_render_shape(textures)
 				{
 					var texture_object = save_id_find(rig_material_textures[material])
 					var source_texture = rig_material_image(texture_object)
+					source_texture = blender_eye_texture(id, material, source_texture, value, e_value.ICE_LEFT_IRIS)
 					var material_buffer = blender_buffer(id, matrix, material)
 					var guide_buffer = guides ? blender_buffer(id, matrix, -1 - material) : 0
 					var skin_texture = override_texture != spr_shape && blender_skin_material(id, material) ? override_texture : source_texture

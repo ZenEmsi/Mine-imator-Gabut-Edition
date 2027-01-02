@@ -60,6 +60,11 @@ function tl_value_default(valueid)
 		case e_value.FOG_NOISE_DISTORTION: return 0
 		case e_value.FOG_NOISE_POWER: return 1
 		case e_value.FOG_WIND_ENABLED: return false
+		case e_value.ICE_LEFT_IRIS:
+		case e_value.ICE_RIGHT_IRIS: return make_color_rgb(70, 51, 130)
+		case e_value.ICE_PUPIL: return c_black
+		case e_value.ICE_SCLERA:
+		case e_value.ICE_GLINT:
 		case e_value.GLOW_COLOR:
 		case e_value.RGB_MUL:
 		case e_value.HSB_MUL: 

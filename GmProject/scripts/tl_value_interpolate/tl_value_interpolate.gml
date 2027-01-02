@@ -19,6 +19,11 @@ function tl_value_interpolate(valueid, p, valuestart, valueend)
 		case e_value.HSB_MUL:
 		case e_value.MIX_COLOR:
 		case e_value.GLOW_COLOR:
+		case e_value.ICE_LEFT_IRIS:
+		case e_value.ICE_RIGHT_IRIS:
+		case e_value.ICE_PUPIL:
+		case e_value.ICE_SCLERA:
+		case e_value.ICE_GLINT:
 		case e_value.SUBSURFACE_COLOR:
 		case e_value.FOG_RAMP_LOW:
 		case e_value.FOG_RAMP_HIGH:
@@ -145,6 +150,7 @@ function tl_value_interpolate(valueid, p, valuestart, valueend)
 		case e_value.CAM_FX_DISTORT_REPEAT:
 		case e_value.CAM_FX_COLOR_INVERT:
 		case e_value.ROT_INTERPOLATION:
+		case e_value.ICE_UNLINKED:
 		case e_value.ROT_NEXT_INTERPOLATION:
 		case e_value.ENV_IMAGE_SHOW:
 		case e_value.ENV_SKY_MOON_PHASE:

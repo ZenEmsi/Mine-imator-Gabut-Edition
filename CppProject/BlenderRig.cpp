@@ -21,6 +21,8 @@
 #include <memory>
 #include "BlenderSkin.hpp"
 #include "BlenderWire.hpp"
+#include "IceEyePalette.hpp"
+#include "Asset/Sprite.hpp"
 #include "Generated/Scripts.hpp"
 #include "AppHandler.hpp"
 #include "Render/PrimitiveRenderer.hpp"
@@ -44,6 +46,8 @@ struct Skin {
     Matrix world;
     QVector<Matrix> pose;
     QMap<int,IntType> buffers;
+    struct EyeCache { IntType source=-1, sprite=0; IceEyePalette palette; };
+    QMap<int,EyeCache> eyeTextures;
     bool dirty = true, stale = true; // Pose changed, buffers not updated since
     QSet<int> rebuilt;               // Groups waiting for their buffer
     QHash<int,QPair<Matrix,Matrix>> frames; // Original and moved frames of the handles
@@ -684,6 +688,8 @@ void blender_release(IntType id)
     auto it=skins.find(id);
     if (it==skins.end()) return;
     for (auto buffer : it->second.buffers) vertex_delete_buffer(buffer);
+    for (const auto& eye : qAsConst(it->second.eyeTextures))
+        if (eye.sprite) sprite_delete(eye.sprite);
     skins.erase(it);
 }
 
@@ -894,6 +900,51 @@ void blender_stretch(IntType id, IntType index, IntType stretch)
 }
 
 // Write a deformed material to its vertex buffer, which is kept between poses
+// Shared by viewport and export. Never edit the project's texture resource.
+IntType blender_eye_texture(IntType id, IntType material, IntType source, VarType channels, IntType first)
+{
+    auto it=skins.find(id);
+    if (it==skins.end()) return source;
+    auto& skin=it->second;
+    const int slot=int(material);
+    const bool white=skin.mesh.eyeWhiteGroups.contains(slot);
+    if (!white && !skin.mesh.controls.eyeGroups.contains(slot)) return source;
+    const ArrType& values=channels.Arr();
+    if (first<0 || first+10>values.Size()) return source;
+    IceEyePalette palette;
+    for (int i=0;i<5;++i) {
+        if (white!=(i==3)) continue;
+        palette.colors[i]=int(values.RealValue(first+i));
+        palette.amounts[i]=qBound(0,qRound(double(values.RealValue(first+i+5))*255),255);
+    }
+    auto& cache=skin.eyeTextures[slot];
+    if (cache.source==source && cache.palette==palette) return cache.sprite ? cache.sprite : source;
+    const bool wasStacked=cache.sprite!=0;
+    if (cache.sprite) sprite_delete(cache.sprite);
+    cache.sprite=0;
+    cache.source=source;
+    cache.palette=palette;
+    if (palette.active(white)) {
+        auto* sprite=FindSprite(source);
+        if (sprite && !sprite->frames.isEmpty()) {
+            QImage image=sprite->frames[0]->image;
+            if (image.isNull() && sprite->frames[0]->pageLoc) {
+                image=QImage(sprite->size,QImage::Format_ARGB32);
+                for (int y=0;y<image.height();++y)
+                    for (int x=0;x<image.width();++x) image.setPixelColor(x,y,sprite->GetPixel(0,QPoint(x,y)));
+            }
+            auto tinted=palette.paint(image,white);
+            if (!tinted.isNull()) cache.sprite=(new Sprite(tinted,QPoint()))->id;
+        }
+    }
+    if (!white && wasStacked!=(cache.sprite!=0)) {
+        for (int i=0;i<skin.mesh.groups.size();++i)
+            if (skin.mesh.groups[i].material==slot) skin.rebuilt.insert(i);
+        skin.stale=true;
+    }
+    return cache.sprite ? cache.sprite : source;
+}
+
 static void upload(Skin& skin, const BlenderSkin::Group& group)
 {
     IntType& id=skin.buffers[group.material];
@@ -912,6 +963,7 @@ static void upload(Skin& skin, const BlenderSkin::Group& group)
     else if (App && VB) VB->Invalidate(id);
     buffer->numVertices=group.vertices.size();
     buffer->numIndices=group.indices.size();
+    const bool stacked=group.eyes && skin.eyeTextures.value(group.material).sprite!=0;
     buffer->vertexData.Alloc(buffer->numVertices,false);
     buffer->indexData.Alloc(buffer->numIndices,false);
     for (int i=0; i<group.vertices.size(); ++i) {
@@ -922,6 +974,11 @@ static void upload(Skin& skin, const BlenderSkin::Group& group)
         out.z=v.position.z();
         out.u=v.u;
         out.v=v.v;
+        // Use rest coordinates so turning the head or crossing the gaze never swaps irises.
+        if (stacked) {
+            const bool left=group.points[group.nodes[i].point].position.x()>=0;
+            out.v=(qBound(.001f,v.v,.999f)+(left ? 0.f : 1.f))*.5f;
+        }
         out.SetNormal(v.normal.x(),v.normal.y(),v.normal.z());
         buffer->vertexData[i]=out;
     }

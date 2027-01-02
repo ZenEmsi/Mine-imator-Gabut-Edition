@@ -429,6 +429,7 @@
         "blender_limb": { "return": "int", "args": ["int","int","int"] },
         "blender_limb_pose": { "return": "matrix", "args": ["int","int","int"] },
         "blender_skin_material": { "return": "bool", "args": ["int","int"] },
+        "blender_eye_texture": { "return": "int", "args": ["int","int","int","variant","int"], "varCreateRef": true },
         "blender_buffer": { "return": "int", "args": ["int","matrix","int"] },
         "blender_release": { "return": "void", "args": ["int"] },
         "file_exists": { "return": "bool", "args": [ "string" ] },

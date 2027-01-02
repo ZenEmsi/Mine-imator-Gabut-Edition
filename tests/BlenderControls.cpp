@@ -1,5 +1,6 @@
 #include "../CppProject/BlenderSkin.hpp"
 #include "../CppProject/BlenderWire.hpp"
+#include "../CppProject/IceEyePalette.hpp"
 #include <QTransform>
 #include <QPolygonF>
 #include <cstdio>
@@ -340,6 +341,26 @@ static bool pixelTest()
 
 int main()
 {
+    {
+        CppProject::IceEyePalette palette;
+        QImage src(4,1,QImage::Format_ARGB32);
+        src.setPixel(0,0,qRgb(70,51,130));
+        src.setPixel(1,0,qRgb(13,13,13));
+        src.setPixel(2,0,qRgba(245,245,245,128));
+        src.setPixel(3,0,qRgba(1,2,3,0));
+        if (palette.active(false) || palette.active(true)) return 112;
+        palette.colors={0x0000ff,0xff0000,0x00ff00,0x00ffff,0xff00ff};
+        palette.amounts.fill(255);
+        const auto atlas=palette.paint(src,false);
+        if (atlas.height()!=2 || atlas.pixel(0,0)!=qRgb(255,0,0) || atlas.pixel(0,1)!=qRgb(0,0,255)
+            || atlas.pixel(1,0)!=qRgb(0,255,0) || atlas.pixel(2,1)!=qRgba(255,0,255,128)
+            || atlas.pixel(3,1)!=src.pixel(3,0)) return 113;
+        src.fill(qRgb(190,190,190));
+        if (palette.paint(src,true).pixel(0,0)!=qRgb(190,190,0)) return 114;
+        palette.amounts.fill(0);
+        if (palette.paint(src,true)!=src) return 115;
+        std::puts("PASS independent Ice Cube irises, pupil, glints, alpha, shaded whites and reset");
+    }
     if (!pixelTest()) return 57;
     std::puts("PASS extruded skin pixels");
     if (!wireTest()) return 56;

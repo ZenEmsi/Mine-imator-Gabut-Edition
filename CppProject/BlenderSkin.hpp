@@ -50,7 +50,7 @@ struct BlenderSkin
     bool evaluated=false;           // Whether the rig is a MIR3 one
     QVector<Mat> bind;
     QVector<Group> groups;
-    QSet<int> skinGroups, teethGroups, tongueGroups;
+    QSet<int> skinGroups, teethGroups, tongueGroups, eyeWhiteGroups;
     BlenderExtrude extrude;
     bool valid=false;
 
@@ -341,6 +341,7 @@ private:
                 if (group<=0) continue;
                 if (name=="Teeth") teethGroups.insert(group);
                 if (name=="Tongue") tongueGroups.insert(group);
+                if (name=="Eyewhites") eyeWhiteGroups.insert(group);
                 if (material["name"].toString().section('.',0,0)=="Skin") skinGroups.insert(group);
             }
         }

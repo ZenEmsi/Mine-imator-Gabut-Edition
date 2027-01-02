@@ -10,6 +10,7 @@ function tl_value_is_color(vid)
 			vid = e_value.HSB_MUL ||
 			vid = e_value.MIX_COLOR ||
 			vid = e_value.GLOW_COLOR ||
+			(vid >= e_value.ICE_LEFT_IRIS && vid <= e_value.ICE_GLINT) ||
 			vid = e_value.SUBSURFACE_COLOR ||
 			vid = e_value.FOG_RAMP_LOW ||
 			vid = e_value.FOG_RAMP_HIGH ||

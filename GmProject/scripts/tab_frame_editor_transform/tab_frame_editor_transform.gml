@@ -980,6 +980,104 @@ function ice_extrude(roottrack)
 	tab_next()
 }
 
+function action_ice_link_eyes(linked)
+{
+    tl_value_set_start(action_ice_link_eyes, false)
+    tl_value_set(e_value.ICE_UNLINKED, linked ? 0 : 1, false)
+    if (linked)
+    {
+        tl_value_set(e_value.ICE_RIGHT_IRIS, tl_edit.value[e_value.ICE_LEFT_IRIS], false)
+        tl_value_set(e_value.ICE_RIGHT_IRIS_MIX, tl_edit.value[e_value.ICE_LEFT_IRIS_MIX], false)
+    }
+    tl_value_set_done()
+}
+
+function action_ice_reset_colors(unused)
+{
+    tl_value_set_start(action_ice_reset_colors, false)
+    for (var v = e_value.ICE_LEFT_IRIS; v <= e_value.ICE_GLINT_MIX; v++)
+        tl_value_set(v, tl_value_default(v), false)
+    tl_value_set_done()
+}
+
+function action_ice_left_iris(color)
+{
+    tl_value_set_start(action_ice_left_iris, true)
+    tl_value_set(e_value.ICE_LEFT_IRIS, color, false)
+    tl_value_set(e_value.ICE_LEFT_IRIS_MIX, 1, false)
+    if (!tl_edit.value[e_value.ICE_UNLINKED])
+    {
+        tl_value_set(e_value.ICE_RIGHT_IRIS, color, false)
+        tl_value_set(e_value.ICE_RIGHT_IRIS_MIX, 1, false)
+    }
+    tl_value_set_done()
+}
+
+function action_ice_right_iris(color)
+{
+    tl_value_set_start(action_ice_right_iris, true)
+    tl_value_set(e_value.ICE_RIGHT_IRIS, color, false)
+    tl_value_set(e_value.ICE_RIGHT_IRIS_MIX, 1, false)
+    if (!tl_edit.value[e_value.ICE_UNLINKED])
+    {
+        tl_value_set(e_value.ICE_LEFT_IRIS, color, false)
+        tl_value_set(e_value.ICE_LEFT_IRIS_MIX, 1, false)
+    }
+    tl_value_set_done()
+}
+
+function action_ice_pupil(color)
+{
+    tl_value_set_start(action_ice_pupil, true)
+    tl_value_set(e_value.ICE_PUPIL, color, false)
+    tl_value_set(e_value.ICE_PUPIL_MIX, 1, false)
+    tl_value_set_done()
+}
+
+function action_ice_sclera(color)
+{
+    tl_value_set_start(action_ice_sclera, true)
+    tl_value_set(e_value.ICE_SCLERA, color, false)
+    tl_value_set(e_value.ICE_SCLERA_MIX, 1, false)
+    tl_value_set_done()
+}
+
+function action_ice_glint(color)
+{
+    tl_value_set_start(action_ice_glint, true)
+    tl_value_set(e_value.ICE_GLINT, color, false)
+    tl_value_set(e_value.ICE_GLINT_MIX, 1, false)
+    tl_value_set_done()
+}
+
+function ice_eye_colors(roottrack)
+{
+    frame_editor_inline_begin(tl_edit, roottrack)
+    tab_control_switch()
+    draw_switch("iclinkeyes", dx, dy, !tl_edit.value[e_value.ICE_UNLINKED], action_ice_link_eyes)
+    tab_next()
+    tab_control_color()
+    draw_button_color("ice_left_iris", dx, dy, dw, tl_edit.value[e_value.ICE_LEFT_IRIS], tl_value_default(e_value.ICE_LEFT_IRIS), false, action_ice_left_iris)
+    tab_next()
+    tab_control_color()
+    draw_button_color("ice_right_iris", dx, dy, dw, tl_edit.value[e_value.ICE_RIGHT_IRIS], tl_value_default(e_value.ICE_RIGHT_IRIS), false, action_ice_right_iris)
+    tab_next()
+    tab_control_color()
+    draw_button_color("ice_pupil", dx, dy, dw, tl_edit.value[e_value.ICE_PUPIL], tl_value_default(e_value.ICE_PUPIL), false, action_ice_pupil)
+    tab_next()
+    tab_control_color()
+    draw_button_color("ice_sclera", dx, dy, dw, tl_edit.value[e_value.ICE_SCLERA], tl_value_default(e_value.ICE_SCLERA), false, action_ice_sclera)
+    tab_next()
+    tab_control_color()
+    draw_button_color("ice_glint", dx, dy, dw, tl_edit.value[e_value.ICE_GLINT], tl_value_default(e_value.ICE_GLINT), false, action_ice_glint)
+    tab_next()
+    tab_control(ui_large_height)
+    togglebutton_add("icresetcolors", null, 0, false, action_ice_reset_colors)
+    draw_togglebutton("icresetcolors", dx, dy, true, false)
+    tab_next()
+    frame_editor_inline_end()
+}
+
 function ice_style(roottrack)
 {
 	if (ice_can_extrude(roottrack) && ice_section("icextrude"))
@@ -987,6 +1085,8 @@ function ice_style(roottrack)
 	if (ice_has_shapes(roottrack) && ice_section("icshape"))
 		ice_shapes(roottrack)
 	var bone = rig_find_bone(roottrack, "Face Panel")
+	if (bone != null && ice_section("iceyecolors"))
+		ice_eye_colors(roottrack)
 	if (bone != null && ice_section("iclook"))
 	{
 		tab_control(ui_large_height * 4)

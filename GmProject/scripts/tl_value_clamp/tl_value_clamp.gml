@@ -120,6 +120,11 @@ function tl_value_clamp(vid, val)
 		case e_value.MIX_COLOR:
 		case e_value.SUBSURFACE_COLOR:
 		case e_value.GLOW_COLOR:
+		case e_value.ICE_LEFT_IRIS:
+		case e_value.ICE_RIGHT_IRIS:
+		case e_value.ICE_PUPIL:
+		case e_value.ICE_SCLERA:
+		case e_value.ICE_GLINT:
 		case e_value.FOG_RAMP_LOW:
 		case e_value.FOG_RAMP_HIGH:
 		case e_value.FOG_VOLUME_COLOR:
